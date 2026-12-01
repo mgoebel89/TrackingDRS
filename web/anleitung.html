@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Anleitung · Projektarbeit MT</title>
+<link rel="stylesheet" href="/static/anleitung.css">
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<script src="/static/anleitung.js" defer></script>
+</head>
+<body>
+<a class="springen" href="#start">Zum Inhalt springen</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-start" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+  <symbol id="i-bespr" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+  <symbol id="i-anfr" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-wagen" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 11h10.6L20.5 7H7"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></symbol>
+  <symbol id="i-projekt" viewBox="0 0 24 24"><path d="M3 6.5V19h18V8.5h-9l-2-2.5H3z"/></symbol>
+  <symbol id="i-hilfe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/></symbol>
+  <symbol id="i-handy" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10.5 18.5h3"/></symbol>
+  <symbol id="i-buch" viewBox="0 0 24 24"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z"/></symbol>
+  <symbol id="i-laut" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+  <symbol id="i-stopp" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-auge" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-ampel" viewBox="0 0 24 24"><rect x="7.5" y="2.5" width="9" height="19" rx="3"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
+  <symbol id="i-kal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-frage" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.4M12 17v.01"/></symbol>
+  <symbol id="i-kiste" viewBox="0 0 24 24"><path d="m12 2.8 8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="m3.5 7.4 8.5 4.6 8.5-4.6M12 12v9.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-oeffnen" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5M12 10V4a1.5 1.5 0 0 1 3 0v6M15 10V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 13a1.5 1.5 0 0 1 2.4-1.8L9 14"/></symbol>
+</svg>
+
+<header class="kopf">
+  <div class="kopf-innen">
+    <span class="marke"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 10 L10 0 L10 10 Z"/></svg>Projektarbeit MT</span>
+    <span class="marke-unter">Anleitung für Teams</span>
+    <div class="kopf-knoepfe">
+      <a class="knopf" id="zurueck" href="#" hidden>Zurück<span class="knopf-text"> zum Projekt</span></a>
+      <button type="button" id="markiert-vorlesen" aria-label="Markiertes vorlesen" title="Text mit der Maus oder dem Finger markieren, dann hier tippen">
+        <svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span class="knopf-text">Markiertes vorlesen</span></button>
+      <button type="button" id="anzeige-knopf" aria-label="Anzeige anpassen" aria-expanded="false" aria-controls="anzeige">
+        <svg class="symbol" aria-hidden="true"><use href="#i-auge"/></svg><span class="knopf-text">Anzeige anpassen</span></button>
+    </div>
+  </div>
+  <div class="anzeige" id="anzeige" hidden>
+    <fieldset><legend>Schriftgröße</legend><div class="gruppe" data-einstellung="groesse">
+      <button type="button" data-wert="1" aria-label="Schrift normal">A</button>
+      <button type="button" data-wert="2" aria-label="Schrift groß" style="font-size:1.08rem">A</button>
+      <button type="button" data-wert="3" aria-label="Schrift sehr groß" style="font-size:1.25rem">A</button></div></fieldset>
+    <fieldset><legend>Zeilenabstand</legend><div class="gruppe" data-einstellung="abstand">
+      <button type="button" data-wert="normal">Normal</button><button type="button" data-wert="weit">Weit</button></div></fieldset>
+    <fieldset><legend>Kontrast</legend><div class="gruppe" data-einstellung="kontrast">
+      <button type="button" data-wert="normal">Normal</button><button type="button" data-wert="hoch">Hoch</button></div></fieldset>
+    <fieldset><legend>Schriftart</legend><div class="gruppe" data-einstellung="schrift">
+      <button type="button" data-wert="normal">Normal</button><button type="button" data-wert="lese" style="font-family:'Atkinson Hyperlegible',Verdana,sans-serif">Gut lesbar</button></div></fieldset>
+    <fieldset><legend>Vorlesen</legend><div class="gruppe" data-einstellung="tempo">
+      <button type="button" data-wert="0.8">Langsam</button><button type="button" data-wert="1">Normal</button></div></fieldset>
+  </div>
+</header>
+
+<div class="seite">
+  <nav class="inhalt" aria-label="Inhalt">
+    <details id="inhalt-klapp" open>
+      <summary class="inhalt-auf">Inhalt</summary>
+      <h2>Los geht's</h2>
+      <ol>
+        <li><a href="#start"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Ich will …</a></li>
+        <li><a href="#erste-schritte"><svg class="symbol" aria-hidden="true"><use href="#i-buch"/></svg>Erste Schritte</a></li>
+      </ol>
+      <h2>Nachschlagen</h2>
+      <ol>
+        <li><a href="#uebersicht"><svg class="symbol" aria-hidden="true"><use href="#i-start"/></svg>Übersicht</a></li>
+        <li><a href="#sheet"><svg class="symbol" aria-hidden="true"><use href="#i-sheet"/></svg>Tracking-Sheet</a></li>
+        <li><a href="#besprechung"><svg class="symbol" aria-hidden="true"><use href="#i-bespr"/></svg>Besprechung</a></li>
+        <li><a href="#anfragen"><svg class="symbol" aria-hidden="true"><use href="#i-anfr"/></svg>Anfragen</a></li>
+        <li><a href="#bestellung"><svg class="symbol" aria-hidden="true"><use href="#i-wagen"/></svg>Bestellung</a></li>
+        <li><a href="#projekt"><svg class="symbol" aria-hidden="true"><use href="#i-projekt"/></svg>Projekt</a></li>
+        <li><a href="#hilfe"><svg class="symbol" aria-hidden="true"><use href="#i-hilfe"/></svg>Hilfe rufen</a></li>
+        <li><a href="#handy"><svg class="symbol" aria-hidden="true"><use href="#i-handy"/></svg>Am Handy</a></li>
+        <li><a href="#woerter"><svg class="symbol" aria-hidden="true"><use href="#i-buch"/></svg>Wörter erklärt</a></li>
+      </ol>
+    </details>
+  </nav>
+
+  <main id="haupt">
+    
+
+    <section id="start" class="einstieg" aria-labelledby="t-start">
+      <div class="kopfzeile">
+        <h1 id="t-start" class="dreieck">So arbeitest du mit Projektarbeit MT</h1>
+        <button type="button" class="vorlesen" data-ziel="start"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p class="lead">In Projektarbeit MT plant dein Team sein Projekt. Jede Woche zeigst du, wie weit dein Team ist. Und du stellst dort deine Fragen an die Lehrkraft. Diese Anleitung erklärt alles in kurzen Schritten.</p>
+      <h2 class="versteckt">Ich will …</h2>
+      <div class="ich-will">
+        <a href="#ampel"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-ampel"/></svg></span>die Ampel für diese Woche setzen</a>
+        <a href="#problem"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-warn"/></svg></span>ein Problem melden</a>
+        <a href="#taetigkeit"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-plus"/></svg></span>eine Tätigkeit anlegen</a>
+        <a href="#termin"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-kal"/></svg></span>einen Besprechungstermin buchen</a>
+        <a href="#frage"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-frage"/></svg></span>der Lehrkraft eine Frage stellen</a>
+        <a href="#ausleihen"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-kiste"/></svg></span>Material ausleihen</a>
+        <a href="#bestellen"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-wagen"/></svg></span>etwas bestellen</a>
+        <a href="#hilfe"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-hilfe"/></svg></span>sofort Hilfe rufen</a>
+      </div>
+    </section>
+
+    <section id="erste-schritte" aria-labelledby="t-erste">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-buch"/></svg></span>
+        <h2 id="t-erste">Erste Schritte</h2>
+        <button type="button" class="vorlesen" data-ziel="erste-schritte"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p class="einleitung">Diese fünf Dinge brauchst du am Anfang. Alles andere kannst du später nachschlagen.</p>
+      <ol class="schritte">
+        <li>
+          <h3>Link öffnen und dein Team eintragen</h3>
+          <p>Deine Lehrkraft gibt dir einen Link oder einen QR-Code. Öffne ihn. Beim ersten Mal trägst du alle Teammitglieder mit Vor- und Nachnamen ein. Speichere den Link als Lesezeichen.</p>
+          <p class="hinweis wichtig"><svg class="symbol" aria-hidden="true"><use href="#i-warn"/></svg><span>Wer den Link hat, kann dein Projekt ändern. Gib ihn nicht an andere weiter.</span></p>
+        </li>
+        <li>
+          <h3>Tätigkeiten anlegen und planen</h3>
+          <p>Im Tracking-Sheet schreibst du auf, was zu tun ist. Jede Tätigkeit bekommt eine verantwortliche Person. Dann markierst du die Wochen, in denen daran gearbeitet wird. So entsteht ein blauer Balken.</p>
+          <a class="mehr" href="#taetigkeit">So legst du eine Tätigkeit an</a>
+        </li>
+        <li>
+          <h3>Jede Woche die Ampel setzen</h3>
+          <p>Für jede Tätigkeit dieser Woche wählst du eine Farbe. Grün heißt: alles nach Plan. Bei Gelb und Rot schreibst du das Problem und deine Lösung dazu. Bis wann, steht oben in den blauen Hinweisen.</p>
+          <a class="mehr" href="#ampel">So setzt du die Ampel</a>
+        </li>
+        <li>
+          <h3>Die Besprechung vorbereiten</h3>
+          <p>Jede Woche gibt es eine kurze Besprechung mit der Lehrkraft. Buche dafür in der Übersicht einen Termin. Schreib vorher unter „Besprechung“ auf, was dein Team geschafft hat und was nicht klappt.</p>
+          <a class="mehr" href="#besprechung">Mehr zur Besprechung</a>
+        </li>
+        <li>
+          <h3>Fragen stellen statt warten</h3>
+          <p>Fragen an die Lehrkraft schreibst du unter „Anfragen“. Die Antwort kommt auch dorthin. Brauchst du in der Projektzeit sofort jemanden, tippst du auf „Wir brauchen Hilfe“.</p>
+          <a class="mehr" href="#anfragen">Mehr zu Anfragen</a>
+        </li>
+      </ol>
+    </section>
+
+    <section id="uebersicht" aria-labelledby="t-uebersicht">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-start"/></svg></span>
+        <h2 id="t-uebersicht">Übersicht</h2>
+        <button type="button" class="vorlesen" data-ziel="uebersicht"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-reiter="uebersicht"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Die Übersicht ist deine Startseite. Hier siehst du auf einen Blick, was diese Woche wichtig ist.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="uebersicht">
+        <img src="/static/anl-uebersicht.png" width="1600" height="1025" alt="Die Übersicht: oben die Reiter, darunter blaue und rote Hinweise, links der Besprechungstermin und „Demnächst“, rechts „Diese Woche“ mit den Ampel-Knöpfen.">
+      </div></div>
+      <p class="bild-tipp"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Tipp auf einen roten Punkt. Die Erklärung steht darunter.</p>
+      <ol class="erklaerung" data-bild="uebersicht">
+        <li data-nr="1" data-wo="css=main nav.reiterleiste a.an" data-x="19.4" data-y="24.4"><span class="nr" aria-hidden="true">1</span><span><b>Reiter</b>Damit wechselst du zwischen den Bereichen. Eine rote Zahl heißt: Da gibt es etwas Neues für dich.</span></li>
+        <li data-nr="2" data-wo="css=.warnungen .banner" data-x="15.2" data-y="38.1"><span class="nr" aria-hidden="true">2</span><span><b>Hinweise</b>Blau erinnert dich an etwas, das bald fällig ist. Rot heißt: Das ist schon zu spät. Fällt eine Besprechung aus, steht es auch hier.</span></li>
+        <li data-nr="3" data-wo="css=.termin-banner button.haupt" data-x="42.5" data-y="67.7" id="termin"><span class="nr" aria-hidden="true">3</span><span><b>Termin buchen</b>Hier buchst du den Termin für die Besprechung dieser Woche. Du siehst nur freie Zeiten. Bis zum Buchungsschluss kannst du umbuchen.</span></li>
+        <li data-nr="4" data-wo="css=.dem-gruppe" data-x="16.6" data-y="83.6"><span class="nr" aria-hidden="true">4</span><span><b>Demnächst</b>Was in den nächsten zwei Wochen ansteht: ausfallende Projekttage, Meilensteine und Endtermine.</span></li>
+        <li data-nr="5" data-wo="css=.hz-amp" data-x="77.3" data-y="74.9"><span class="nr" aria-hidden="true">5</span><span><b>Diese Woche</b>Alle Tätigkeiten dieser Woche. Hier setzt du die Ampel besonders schnell, auch am Handy. Der Haken heißt: fertig.</span></li>
+        <li data-nr="6" data-wo="css=.hilfe-fab" data-x="90.9" data-y="95.1"><span class="nr" aria-hidden="true">6</span><span><b>Wir brauchen Hilfe</b>Ruft in der Projektzeit eine Lehrkraft zu deinem Team. <a href="#hilfe">So funktioniert es</a>.</span></li>
+        <li data-nr="7" data-wo="css=.reiter-hilfe" data-x="80.2" data-y="31.1"><span class="nr" aria-hidden="true">7</span><span><b>So geht …</b>Öffnet diese Anleitung an der Stelle, die zum Reiter passt.</span></li>
+      </ol>
+    </section>
+
+    <section id="sheet" aria-labelledby="t-sheet">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-sheet"/></svg></span>
+        <h2 id="t-sheet">Tracking-Sheet</h2>
+        <button type="button" class="vorlesen" data-ziel="sheet"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-reiter="sheet"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Das Tracking-Sheet ist der Plan deines Teams. Jede Zeile ist eine Tätigkeit. Jede Spalte ist eine Kalenderwoche (KW). Am besten bearbeitest du es am PC oder Tablet.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="sheet">
+        <img src="/static/anl-sheet.png" width="1600" height="1025" alt="Das Tracking-Sheet: oben Hinweise, darunter die Zellen-Leiste mit b, e, g, y, r. Links die Tätigkeiten nach Oberpunkten mit Kürzeln, rechts die Wochen mit farbigen Balken.">
+      </div></div>
+      <p class="bild-tipp"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Tipp auf einen roten Punkt. Die Erklärung steht darunter.</p>
+      <ol class="erklaerung" data-bild="sheet">
+        <li data-nr="1" data-wo="css=.warnungen .banner" data-x="3.4" data-y="38.1"><span class="nr" aria-hidden="true">1</span><span><b>Hinweise</b>Hier steht, wie viele Ampeln noch fehlen und bis wann.</span></li>
+        <li data-nr="2" data-wo="css=.r-palette" data-x="12.7" data-y="60.6"><span class="nr" aria-hidden="true">2</span><span><b>Zellen-Leiste</b>Erst eine Zelle anklicken, dann hier einen Buchstaben wählen. Am PC geht es auch mit der Taste.</span></li>
+        <li data-nr="3" data-wo="css=button.neu-auf" data-x="11.6" data-y="69.0"><span class="nr" aria-hidden="true">3</span><span><b>+ Tätigkeit</b>Leg unter diesem Oberpunkt eine neue Tätigkeit an.</span></li>
+        <li data-nr="4" data-wo="css=button.vchip|3" data-x="22.1" data-y="86.5"><span class="nr" aria-hidden="true">4</span><span><b>Verantwortlich</b>Das Kürzel zeigt, wer sich um die Tätigkeit kümmert. Antippen zum Ändern.</span></li>
+        <li data-nr="5" data-wo="css=th.jetzt" data-x="40.0" data-y="65.8"><span class="nr" aria-hidden="true">5</span><span><b>Diese Woche</b>Die hervorgehobene Spalte ist die laufende Woche. Nur bis hierhin gibt es Ampeln.</span></li>
+        <li data-nr="6" data-wo="css=.c.b.st-y" data-x="31.6" data-y="83.0"><span class="nr" aria-hidden="true">6</span><span><b>Balken und Ampel</b>Blau ist geplant. Die Ampel färbt die Woche grün, gelb oder rot.</span></li>
+        <li data-nr="7" data-wo="css=.r-tab .e-m" data-x="29.6" data-y="71.8"><span class="nr" aria-hidden="true">7</span><span><b>Endtermin</b>Das kleine e zeigt, bis wann die Tätigkeit fertig sein soll.</span></li>
+        <li data-nr="8" data-wo="css=th.frei" data-x="48.5" data-y="65.8"><span class="nr" aria-hidden="true">8</span><span><b>Schraffiert</b>In diesen Wochen gibt es keinen Projekttag, zum Beispiel in den Ferien.</span></li>
+        <li data-nr="9" data-wo="text=Oberpunkte|knopf" data-x="62.8" data-y="60.6"><span class="nr" aria-hidden="true">9</span><span><b>Oberpunkte</b>Oberpunkte umbenennen, ergänzen, verschieben oder entfernen. <a href="#oberpunkte">So geht es</a>.</span></li>
+      </ol>
+
+      <h3 class="dreieck">Die Zeichen im Tracking-Sheet</h3>
+      <div class="zeichen-rahmen">
+        <table class="zeichen">
+          <thead><tr><th scope="col">So sieht es aus</th><th scope="col">Taste</th><th scope="col">Das bedeutet es</th></tr></thead>
+          <tbody>
+            <tr><td><span class="balken b" aria-hidden="true"></span> blauer Balken</td><td><span class="taste">b</span></td><td>In dieser Woche ist die Tätigkeit geplant.</td></tr>
+            <tr><td><span class="e-marke" aria-hidden="true">e</span> Endtermin</td><td><span class="taste">e</span></td><td>Bis zu dieser Woche soll die Tätigkeit fertig sein.</td></tr>
+            <tr><td><span class="balken g" aria-hidden="true"></span> Grün</td><td><span class="taste">g</span></td><td>Alles läuft nach Plan.</td></tr>
+            <tr><td><span class="balken y" aria-hidden="true"></span> Gelb</td><td><span class="taste">y</span></td><td>Es gibt ein Problem, aber es gibt schon eine Lösung. Das Projekt ist nicht in Gefahr.</td></tr>
+            <tr><td><span class="balken r" aria-hidden="true"></span> Rot</td><td><span class="taste">r</span></td><td>Das Problem gefährdet dein Projekt. Dein Team braucht Hilfe.</td></tr>
+            <tr><td>✓ vor dem Namen</td><td>–</td><td>Die Tätigkeit ist erledigt.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="so-gehts">
+        <div class="karte" id="taetigkeit">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-plus"/></svg>Tätigkeit anlegen</h3>
+          <ol>
+            <li>Beim passenden Oberpunkt auf „+ Tätigkeit“ tippen.</li>
+            <li>Einen kurzen Namen schreiben, zum Beispiel „Schaltplan zeichnen“.</li>
+            <li>Beim Kürzel die verantwortliche Person wählen.</li>
+            <li>Über die geplanten Wochen ziehen. Es entsteht ein blauer Balken.</li>
+            <li>In der letzten Woche <span class="taste">e</span> für den Endtermin setzen.</li>
+          </ol>
+        </div>
+        <div class="karte" id="ampel">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-ampel"/></svg>Ampel setzen</h3>
+          <ol>
+            <li>Die Zelle der Tätigkeit in dieser Woche antippen.</li>
+            <li>Grün, Gelb oder Rot wählen.</li>
+            <li>Bei Gelb oder Rot öffnet sich ein Fenster. Dort meldest du das Problem.</li>
+          </ol>
+          <p>Am Handy geht es schneller in der Übersicht unter „Diese Woche“.</p>
+        </div>
+        <div class="karte" id="problem">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-warn"/></svg>Problem melden</h3>
+          <ol>
+            <li>Schreib in einem Satz, was nicht klappt.</li>
+            <li>Schreib, was dein Team dagegen tut. Das ist die Korrekturmaßnahme.</li>
+            <li>Wähl, wer sich darum kümmert.</li>
+          </ol>
+          <p>Die Lehrkraft sieht das Problem sofort im Cockpit.</p>
+        </div>
+        <div class="karte" id="oberpunkte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-sheet"/></svg>Oberpunkte ändern</h3>
+          <ol>
+            <li>Im Tracking-Sheet oben auf „Oberpunkte“ tippen.</li>
+            <li>Einen Namen antippen und neu schreiben, zum Beispiel „Konstruktion“ statt „Planen“.</li>
+            <li>Mit ↑ und ↓ die Reihenfolge ändern, mit „+ Oberpunkt“ einen neuen anlegen.</li>
+            <li>Beim Entfernen wählst du, wohin die Tätigkeiten wandern. Es geht nichts verloren.</li>
+          </ol>
+          <p>Fehlt der Knopf „Oberpunkte“, hat die Lehrkraft das für dein Projekt gesperrt.</p>
+        </div>
+        <div class="karte" id="tastatur">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Mit der Tastatur</h3>
+          <ol>
+            <li>Mit der Tab-Taste ins Tracking-Sheet springen.</li>
+            <li>Mit den Pfeiltasten eine Zelle wählen. Ein Screenreader liest vor, was darin steht.</li>
+            <li><span class="taste">b</span>, <span class="taste">e</span>, <span class="taste">g</span>, <span class="taste">y</span> oder <span class="taste">r</span> drücken. <span class="taste">Entf</span> leert die Zelle.</li>
+          </ol>
+          <p>Gelb ist im Sheet gestreift, Rot kariert. So erkennst du die Ampel auch ohne Farbe.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="besprechung" aria-labelledby="t-besprechung">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-bespr"/></svg></span>
+        <h2 id="t-besprechung">Besprechung</h2>
+        <button type="button" class="vorlesen" data-ziel="besprechung"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-reiter="besprechung"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Hier bereitest du die wöchentliche Besprechung vor. Je besser dein Team vorbereitet ist, desto kürzer und hilfreicher ist das Gespräch.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="besprechung">
+        <img src="/static/anl-besprechung.png" width="1600" height="1025" alt="Der Reiter Besprechung: oben die nächste Besprechung mit zwei Haken, darunter vier Kacheln: Stand eintragen, Frage oder Thema, Post-it an die Tafel, Foto an die Tafel.">
+      </div></div>
+      <p class="bild-tipp"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Tipp auf einen roten Punkt. Die Erklärung steht darunter.</p>
+      <ol class="erklaerung" data-bild="besprechung">
+        <li data-nr="1" data-wo="css=.b-termin" data-x="15.2" data-y="66.0"><span class="nr" aria-hidden="true">1</span><span><b>Nächste Besprechung</b>Woche und Termin. Fehlt der Termin, buche ihn in der <a href="#termin">Übersicht</a>.</span></li>
+        <li data-nr="2" data-wo="css=.b-marken" data-x="76.0" data-y="64.4"><span class="nr" aria-hidden="true">2</span><span><b>Haken</b>Grün heißt: erledigt. So siehst du, ob dein Team gut vorbereitet ist.</span></li>
+        <li data-nr="3" data-wo="css=.b-kachel.blau" data-x="21.9" data-y="82.9"><span class="nr" aria-hidden="true">3</span><span><b>Stand eintragen</b>Was hat dein Team geschafft? Was hakt? Zwei kurze Listen reichen.</span></li>
+        <li data-nr="4" data-wo="css=.b-kachel.gruen" data-x="40.6" data-y="82.9"><span class="nr" aria-hidden="true">4</span><span><b>Frage oder Thema</b>Notiere, worüber du sprechen willst.</span></li>
+        <li data-nr="5" data-wo="css=.b-kachel.gelb" data-x="59.4" data-y="82.9"><span class="nr" aria-hidden="true">5</span><span><b>Post-it an die Tafel</b>Eine Idee oder Frage, kurz und knapp. Sie hängt in der Besprechung an der Tafel.</span></li>
+        <li data-nr="6" data-wo="css=.b-kachel.rot" data-x="78.1" data-y="82.9"><span class="nr" aria-hidden="true">6</span><span><b>Foto an die Tafel</b>Zeig den Aufbau. Fotografiere keine Personen.</span></li>
+      </ol>
+      <p class="hinweis"><svg class="symbol" aria-hidden="true"><use href="#i-kal"/></svg><span>Manchmal gibt es in einer Woche keine Besprechung, zum Beispiel in einer Prüfungswoche. Das Projekt läuft trotzdem weiter: Setz deine Ampeln wie immer. Was du dann hier einträgst, kommt in die nächste Besprechung.</span></p>
+      <p>Nach der Besprechung steht das Ergebnis in der Übersicht unter „Letzte Besprechung“. Dort gibt es das Protokoll als PDF und die Tafel als Bild. Aufträge aus der Besprechung erscheinen bei den Hinweisen, bis sie erledigt sind.</p>
+    </section>
+
+    <section id="anfragen" aria-labelledby="t-anfragen">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-anfr"/></svg></span>
+        <h2 id="t-anfragen">Anfragen</h2>
+        <button type="button" class="vorlesen" data-ziel="anfragen"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-reiter="anfragen"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Über Anfragen sprichst du mit der Lehrkraft, auch außerhalb der Besprechung. Alles bleibt gespeichert, nichts geht verloren.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="anfragen">
+        <img src="/static/anl-anfragen.png" width="1600" height="1025" alt="Der Reiter Anfragen: drei Knöpfe für eine neue Anfrage, darunter die Liste der Anfragen mit rotem Punkt bei neuen Antworten und dem Stand rechts.">
+      </div></div>
+      <p class="bild-tipp"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Tipp auf einen roten Punkt. Die Erklärung steht darunter.</p>
+      <ol class="erklaerung" data-bild="anfragen">
+        <li data-nr="1" data-wo="css=nav.reiterleiste a.an .reiter-zahl" data-x="60.9" data-y="23.3"><span class="nr" aria-hidden="true">1</span><span><b>Rote Zahl</b>So viele neue Antworten der Lehrkraft warten auf dich.</span></li>
+        <li data-nr="2" data-wo="text=+ Rückfrage" data-x="25.0" data-y="60.5"><span class="nr" aria-hidden="true">2</span><span><b>Neue Anfrage</b>Rückfrage, Material ausleihen oder Abnahme. Wähl, was passt.</span></li>
+        <li data-nr="3" data-wo="css=button.vg-zeile.neu" data-x="16.6" data-y="76.0"><span class="nr" aria-hidden="true">3</span><span><b>Roter Punkt</b>Hier gibt es eine neue Antwort. Antippen öffnet den Verlauf.</span></li>
+        <li data-nr="4" data-wo="css=.vg-stand" data-x="78.1" data-y="74.7"><span class="nr" aria-hidden="true">4</span><span><b>Stand</b>Offen, in Bearbeitung oder erledigt. Dazu steht, wer sich kümmert.</span></li>
+      </ol>
+      <div class="so-gehts">
+        <div class="karte" id="frage">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-frage"/></svg>Frage stellen</h3>
+          <ol>
+            <li>Auf „+ Rückfrage“ tippen.</li>
+            <li>Einen kurzen Titel schreiben, zum Beispiel „Dürfen wir 24 V nehmen?“.</li>
+            <li>Darunter erklären, worum es geht. Ein Foto hilft oft.</li>
+            <li>Die Antwort kommt in denselben Verlauf.</li>
+          </ol>
+          <p>Ist eine Anfrage erledigt, aber die Frage noch offen? Öffne sie wieder und schreib den Grund dazu.</p>
+        </div>
+        <div class="karte" id="ausleihen">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-kiste"/></svg>Material ausleihen</h3>
+          <ol>
+            <li>Auf „+ Material ausleihen“ tippen.</li>
+            <li>Schreiben, was du brauchst und wie viel.</li>
+            <li>Von wann bis wann wählen.</li>
+            <li>Warten, bis die Lehrkraft es freigibt.</li>
+          </ol>
+        </div>
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-ampel"/></svg>Abnahme</h3>
+          <p>Ist ein Teil fertig, stellst du eine Abnahme. Die Lehrkraft prüft es dann und antwortet im Verlauf.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="bestellung" aria-labelledby="t-bestellung">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-wagen"/></svg></span>
+        <h2 id="t-bestellung">Bestellung</h2>
+        <button type="button" class="vorlesen" data-ziel="bestellung"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-reiter="bestellung"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Was dein Team kaufen muss, sammelst du in einer Bestellliste. Die Lehrkraft prüft jede Position und entscheidet.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="bestellung">
+        <img src="/static/anl-bestellung.png" width="1600" height="1025" alt="Der Reiter Bestellung: oben eine Frage an das Team, darunter die Bestellliste mit den Knöpfen Position und Liste einreichen, ganz unten die eingereichten Listen.">
+      </div></div>
+      <p class="bild-tipp"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Tipp auf einen roten Punkt. Die Erklärung steht darunter.</p>
+      <ol class="erklaerung" data-bild="bestellung">
+        <li data-nr="1" data-wo="text=Eine Frage an euch" data-x="18.9" data-y="60.5"><span class="nr" aria-hidden="true">1</span><span><b>Frage an euch</b>Manchmal fragt die Lehrkraft: Kann jemand aus dem Team das über seine Firma besorgen? Antworte unten bei der Liste.</span></li>
+        <li data-nr="2" data-wo="text=Noch kein Einreichfenster" data-x="16.6" data-y="73.3"><span class="nr" aria-hidden="true">2</span><span><b>Einreichfenster</b>Einreichen geht nur in einem bestimmten Zeitraum. Sammeln kannst du immer.</span></li>
+        <li data-nr="3" data-wo="text=+ Position" data-x="18.1" data-y="82.5"><span class="nr" aria-hidden="true">3</span><span><b>+ Position</b>Ein Teil auf die Liste setzen: Artikel, Bestellnummer, Menge, Lieferant und wofür.</span></li>
+        <li data-nr="4" data-wo="text=Liste einreichen" data-x="27.2" data-y="82.5"><span class="nr" aria-hidden="true">4</span><span><b>Liste einreichen</b>Schickt die Liste zur Prüfung. Danach kannst du sie nicht mehr ändern.</span></li>
+        <li data-nr="5" data-wo="text=Eingereichte Listen" data-x="16.6" data-y="98.7"><span class="nr" aria-hidden="true">5</span><span><b>Eingereichte Listen</b>Hier siehst du die Entscheidung je Position und ob das Teil schon bestellt, geliefert oder ausgegeben ist.</span></li>
+      </ol>
+      <div class="so-gehts">
+        <div class="karte" id="bestellen">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-wagen"/></svg>Etwas bestellen</h3>
+          <ol>
+            <li>Für jedes Teil „+ Position“ tippen und ausfüllen.</li>
+            <li>Bei „wofür“ die passende Tätigkeit wählen.</li>
+            <li>Im Einreichfenster auf „Liste einreichen“ tippen.</li>
+            <li>Später bei den eingereichten Listen nachsehen, was entschieden wurde.</li>
+          </ol>
+          <p>Der Preis ist nur zur Information.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="projekt" aria-labelledby="t-projekt">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-projekt"/></svg></span>
+        <h2 id="t-projekt">Projekt</h2>
+        <button type="button" class="vorlesen" data-ziel="projekt"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-reiter="projekt"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <div class="karte"><ul style="margin:0;padding-left:1.2em;display:grid;gap:8px">
+        <li><b>Mindmap:</b> Die Mindmap deines Teams vom Projektstart als Bild oder PDF.</li>
+        <li><b>Team:</b> Wer fehlt, trägst du mit „+ Person nachtragen“ nach. Einen falsch geschriebenen Namen tippst du an und korrigierst ihn.</li>
+        <li><b>Projektbeschreibung:</b> Was dein Team bauen soll.</li>
+        <li><b>Betreuung:</b> Welche Lehrkräfte dein Team betreuen.</li>
+      </ul></div>
+    </section>
+
+    <section id="hilfe" aria-labelledby="t-hilfe">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-hilfe"/></svg></span>
+        <h2 id="t-hilfe">Hilfe rufen</h2>
+        <button type="button" class="vorlesen" data-ziel="hilfe"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p class="einleitung">Unten rechts gibt es immer den Knopf „Wir brauchen Hilfe“. Er ruft während der Projektzeit eine Lehrkraft zu deinem Team.</p>
+      <div class="hilfe-zustaende">
+        <figure><span class="fab"><svg class="symbol" aria-hidden="true"><use href="#i-hilfe"/></svg>Wir brauchen Hilfe</span><figcaption>1. Antippen</figcaption></figure>
+        <span class="pfeil" aria-hidden="true">→</span>
+        <figure><span class="fab wartet"><svg class="symbol" aria-hidden="true"><use href="#i-hilfe"/></svg><span>Ihr seid Nr. 2<small>antippen zum Zurückziehen</small></span></span><figcaption>2. Dein Team steht in der Reihe</figcaption></figure>
+        <span class="pfeil" aria-hidden="true">→</span>
+        <figure><span class="fab kommt"><svg class="symbol" aria-hidden="true"><use href="#i-hilfe"/></svg><span>Frau Roth kommt<small>antippen zum Zurückziehen</small></span></span><figcaption>3. Eine Lehrkraft ist unterwegs</figcaption></figure>
+      </div>
+      <ul style="margin:0;padding-left:1.2em;display:grid;gap:6px">
+        <li>Der Knopf funktioniert nur in der Projektzeit. Sonst ist er grau.</li>
+        <li>Hat sich das Problem erledigt? Tipp noch einmal und zieh die Meldung zurück.</li>
+        <li>Für Fragen, die warten können, nimm lieber eine <a href="#frage">Anfrage</a>.</li>
+      </ul>
+    </section>
+
+    <section id="handy" aria-labelledby="t-handy">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-handy"/></svg></span>
+        <h2 id="t-handy">Am Handy</h2>
+        <button type="button" class="vorlesen" data-ziel="handy"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p class="einleitung">Am Handy sieht alles etwas anders aus. Die Reiter stehen unten.</p>
+      <div class="karte qr"><img src="/anleitung/qr.svg" alt="QR-Code zu dieser Anleitung"><p>Diese Anleitung auf dem Handy öffnen: QR-Code mit der Kamera abfotografieren. Deinen Team-Link bekommst du von deiner Lehrkraft.</p></div>
+      <div class="bild handy" data-bild="handy">
+        <img src="/static/anl-handy.png" width="780" height="1688" alt="Die Übersicht am Handy: oben Hinweise, in der Mitte der Besprechungstermin mit dem Knopf Termin buchen, unten die Leiste mit Start, Sheet, Bespr., Anfr., Bestell. und Projekt.">
+      </div>
+      <ol class="erklaerung" data-bild="handy">
+        <li data-nr="1" data-wo="css=.warnungen .banner" data-x="11.3" data-y="32.3"><span class="nr" aria-hidden="true">1</span><span><b>Hinweise</b>Wie am PC: Blau erinnert, Rot ist zu spät.</span></li>
+        <li data-nr="2" data-wo="css=.termin-banner button.haupt" data-x="73.4" data-y="67.5"><span class="nr" aria-hidden="true">2</span><span><b>Termin buchen</b>Geht am Handy genauso.</span></li>
+        <li data-nr="3" data-wo="css=.hilfe-fab" data-x="71.1" data-y="88.9"><span class="nr" aria-hidden="true">3</span><span><b>Hilfe</b>Der Hilfe-Knopf schwebt über der Seite.</span></li>
+        <li data-nr="4" data-wo="css=nav.reiterleiste" data-x="7.2" data-y="96.3"><span class="nr" aria-hidden="true">4</span><span><b>Leiste unten</b>Hier wechselst du die Bereiche. Die Namen sind abgekürzt.</span></li>
+      </ol>
+      <p class="hinweis"><svg class="symbol" aria-hidden="true"><use href="#i-ampel"/></svg><span>Das Tracking-Sheet ist am Handy sehr breit. Setz die Ampel lieber in der Übersicht unter „Diese Woche“. Neue Tätigkeiten legst du am besten am PC an.</span></p>
+    </section>
+
+    <section id="woerter" aria-labelledby="t-woerter">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-buch"/></svg></span>
+        <h2 id="t-woerter">Wörter erklärt</h2>
+        <button type="button" class="vorlesen" data-ziel="woerter"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <dl class="woerter">
+        <dt>Tätigkeit</dt><dd>Eine Aufgabe in deinem Projekt, zum Beispiel „Gehäuse fräsen“. Eine Zeile im Tracking-Sheet.</dd>
+        <dt>Oberpunkt</dt><dd>Eine Gruppe von Tätigkeiten, zum Beispiel „Planen“ oder „Realisieren“.</dd>
+        <dt>Kürzel</dt><dd>Zwei Buchstaben aus Vor- und Nachname, zum Beispiel LS für Lena Schmitt.</dd>
+        <dt>KW</dt><dd>Kalenderwoche. KW 49 ist die 49. Woche im Jahr.</dd>
+        <dt>Ampel</dt><dd>Der Wochenstand je Tätigkeit: Grün, Gelb oder Rot.</dd>
+        <dt>Korrekturmaßnahme</dt><dd>Was dein Team tut, damit ein Problem gelöst wird.</dd>
+        <dt>Endtermin</dt><dd>Die Woche, in der eine Tätigkeit fertig sein soll.</dd>
+        <dt>Meilenstein</dt><dd>Ein wichtiges Zwischenziel, das die Lehrkraft festlegt. Zum Beispiel „Pflichtenheft abgegeben“.</dd>
+        <dt>Buchungsschluss</dt><dd>Bis zu diesem Zeitpunkt müssen Termin und Ampeln eingetragen sein. Er steht in den Hinweisen.</dd>
+        <dt>Projekttag</dt><dd>Ein Tag, an dem du in der Schule am Projekt arbeitest. Die Projektzeit ist die Uhrzeit an diesem Tag.</dd>
+        <dt>Abnahme</dt><dd>Die Lehrkraft prüft, ob ein fertiges Teil passt.</dd>
+      </dl>
+    </section>
+
+    <footer>
+      <p>Anleitung für Projektarbeit MT, Stand Version 0.14.0. Fehlt etwas oder ist etwas unklar? Sag es deiner Lehrkraft.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="meldung" id="meldung" role="status" hidden></div>
+</body>
+</html>

@@ -65,9 +65,32 @@ const Raster = (() => {
       if (!S.sheet) return;
       S.diff = S.vgl ? unterschiede(S.vgl.daten) : [];
       if (ansicht === 'woche') return T.setzen(ort, dieseWoche());
+      // hatte das Raster den Tastaturfokus, bekommt das neu gezeichnete ihn wieder
+      const fokus = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('r-tab');
       T.setzen(ort, el('div', { class: 'sheet' },
-        el('div', { class: 'sheet-haupt' }, werkzeugleiste(), el('div', { class: 'r-scroll' }, tabelle()), legende()),
+        el('div', { class: 'sheet-haupt' }, werkzeugleiste(),
+          el('p', { id: 'r-hilfe', class: 'versteckt', text: 'Mit den Pfeiltasten wählst du eine Zelle. ' +
+            (nurLesen() ? '' : 'Dann setzt b die geplante Woche, e den Endtermin, g, y oder r die Ampel, Entf leert die Zelle. ') +
+            'Die gewählte Zelle wird angesagt.' }),
+          el('div', { class: 'r-scroll' }, tabelle()), legende()),
         el('aside', { class: 'pc-panel', 'aria-label': 'Details' }, panel())));
+      if (fokus) { const t = ort.querySelector('table.r-tab'); if (t) t.focus({ preventScroll: true }); }
+    }
+
+    // Ansage fuer Screenreader: was in der gewaehlten Zelle steht (die Farbe allein reicht nicht)
+    function ansagen() {
+      if (!S.sel) return;
+      const a = aufgabe(S.sel.a), w = wochen()[S.sel.k];
+      if (!a || !w) return;
+      let ort2 = document.getElementById('r-ansage');
+      if (!ort2) { ort2 = el('div', { id: 'r-ansage', class: 'versteckt', 'aria-live': 'polite' }); document.body.appendChild(ort2); }
+      const teile = [a.titel, T.kwText(w)];
+      teile.push(a.plan.includes(w) ? 'geplant' : 'nicht geplant');
+      if (a.ampel[w]) teile.push('Ampel ' + AMPEL[a.ampel[w]]);
+      if (a.ende === w) teile.push('Endtermin');
+      if (frei(w)) teile.push(ausfall(w) ? 'entfällt: ' + ausfall(w) : 'kein Projekttag');
+      if (a.erledigt) teile.push('Tätigkeit erledigt');
+      ort2.textContent = teile.join(', ');
     }
 
     function werkzeugleiste() {
@@ -88,6 +111,9 @@ const Raster = (() => {
         el('label', { class: 'r-vergl' }, 'Vergleichen mit', auswahl),
         lehrkraft ? el('button', { type: 'button', onclick: basisplanSetzen }, 'Als Basisplan festlegen') : null,
         meilensteineAendern() ? el('button', { type: 'button', onclick: () => meilensteinDialog() }, '+ Meilenstein') : null,
+        !lehrkraft && !nurLesen() && S.sheet.projekt.team_oberpunkte && typeof Oberpunkte !== 'undefined'
+          ? el('button', { type: 'button', title: 'Oberpunkte umbenennen, ergänzen, verschieben oder entfernen',
+            onclick: () => Oberpunkte.teamFenster(basis, () => laden()) }, 'Oberpunkte') : null,
         lehrkraft ? el('span', { class: 'leise', text: 'Das Sheet bearbeitet das Team. Du setzt hier nur Meilensteine.' }) : null);
     }
 
@@ -142,9 +168,13 @@ const Raster = (() => {
     }
 
     function verantwortlichChip(a) {
-      if (a.verantwortlich_id) return el('button', { type: 'button', class: 'vchip', title: name(a.verantwortlich_id), 'data-v': String(a.id) }, kuerzel(a.verantwortlich_id));
-      if (braucht(a)) return el('button', { type: 'button', class: 'vchip fehlt', title: 'Verantwortlich fehlt', 'data-v': String(a.id) }, '?');
-      return el('button', { type: 'button', class: 'vchip leer', title: 'noch nicht geplant', 'data-v': String(a.id) }, '–');
+      const fuer = ' für „' + a.titel + '“';
+      if (a.verantwortlich_id) return el('button', { type: 'button', class: 'vchip', title: name(a.verantwortlich_id), 'data-v': String(a.id),
+        'aria-label': 'Verantwortlich' + fuer + ': ' + name(a.verantwortlich_id) }, kuerzel(a.verantwortlich_id));
+      if (braucht(a)) return el('button', { type: 'button', class: 'vchip fehlt', title: 'Verantwortlich fehlt', 'data-v': String(a.id),
+        'aria-label': 'Verantwortlich' + fuer + ' fehlt' }, '?');
+      return el('button', { type: 'button', class: 'vchip leer', title: 'noch nicht geplant', 'data-v': String(a.id),
+        'aria-label': 'Verantwortlich' + fuer + ': noch niemand' }, '–');
     }
 
     function marken(a) {
@@ -190,7 +220,13 @@ const Raster = (() => {
           const c = g ? 'c b st-' + g + (gesamt(W[k - 1]) ? '' : ' b-anf') + (gesamt(W[k + 1]) ? '' : ' b-end') : 'c';
           return el('td', { class: 'w' + (w === S.sheet.jetzt ? ' jetzt' : ''), title: g ? T.kwText(w) + ': ' + AMPEL[g] : '' }, el('div', { class: c }));
         })));
-      const tab = el('table', { class: 'r-tab' }, el('thead', {}, kopf), el('tbody', {}, zeilen));
+      const tab = el('table', { class: 'r-tab', tabindex: '0', 'aria-label': 'Tracking-Sheet, Tätigkeiten und Wochen',
+        'aria-describedby': 'r-hilfe' }, el('thead', {}, kopf), el('tbody', {}, zeilen));
+      tab.addEventListener('focus', () => {
+        if (S.sel) { ansagen(); return; }
+        const erste = alleAufgaben().find(a => !a.verworfen);
+        if (erste) auswaehlen(erste.id, Math.max(wochen().indexOf(S.sheet.jetzt), 0));
+      });
       ereignisse(tab);
       return tab;
     }
@@ -299,7 +335,7 @@ const Raster = (() => {
         else if (a.ende === w) ok = await senden('ende', { aufgabe_id: a.id, woche: null });
         else if (a.plan.includes(w)) ok = await senden('plan', { aufgabe_id: a.id, wochen: [w], wert: false });
       }
-      if (ok) nachAenderung(a.id);
+      if (ok) { nachAenderung(a.id); ansagen(); }
     }
 
     function ampelSetzen(a, w, ampel) {
@@ -469,10 +505,11 @@ const Raster = (() => {
       S.sel = { a: aid, k };
       const neu = S.gew !== aid;
       S.gew = aid;
-      if (neu) { zeichnen(); return; }
+      if (neu) { zeichnen(); ansagen(); return; }
       ort.querySelectorAll('td.sel').forEach(z => z.classList.remove('sel'));
       const td = ort.querySelector('tr[data-a="' + aid + '"] td[data-k="' + k + '"]');
       if (td) td.classList.add('sel');
+      ansagen();
     }
 
     document.addEventListener('pointerup', async () => {
@@ -528,9 +565,9 @@ const Raster = (() => {
             (a.verantwortlich_id ? kuerzel(a.verantwortlich_id) : 'ohne Verantwortlichen') + (a.ende ? ' · Ende ' + T.kwText(a.ende) : '') +
             (a.erledigt ? ' · erledigt' : a.ampel[w] ? '' : ' · noch keine Ampel') })),
           el('div', { class: 'hz-amp' }, ['g', 'y', 'r'].map(f => el('button', {
-            type: 'button', class: f + (a.ampel[w] === f ? ' an' : ''), 'aria-label': AMPEL[f], 'aria-pressed': String(a.ampel[w] === f), disabled: nurLesen(),
+            type: 'button', class: f + (a.ampel[w] === f ? ' an' : ''), 'aria-label': 'Ampel ' + AMPEL[f] + ' für „' + a.titel + '“', 'aria-pressed': String(a.ampel[w] === f), disabled: nurLesen(),
             onclick: () => f === 'g' ? ampelSetzen(a, w, 'g') : problemDialog(a, w, f) }, f)),
-          el('button', { type: 'button', class: 'erl' + (a.erledigt ? ' an' : ''), 'aria-label': 'erledigt', title: a.erledigt ? 'doch nicht erledigt' : 'erledigt',
+          el('button', { type: 'button', class: 'erl' + (a.erledigt ? ' an' : ''), 'aria-label': '„' + a.titel + '“ erledigt', title: a.erledigt ? 'doch nicht erledigt' : 'erledigt',
             'aria-pressed': String(!!a.erledigt), disabled: nurLesen(), onclick: () => senden('erledigt', { aufgabe_id: a.id, erledigt: !a.erledigt }) }, '✓'))))) : null,
         el('p', { class: 'leise', text: 'Planen und Tätigkeiten anlegen geht im Reiter „Tracking-Sheet“, am besten am PC oder Tablet.' }));
     }

@@ -24,7 +24,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, einstellungen, export, extras, hilfe, kalender, konten, notizen, pdf,
-               projekte, sheet, tafel, termine, updates, vpn)
+               projekte, qr, sheet, tafel, termine, updates, vpn)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(BASIS, "web")
@@ -38,11 +38,11 @@ OHNE_TLS = os.environ.get("TRACKINGDRS_OHNE_TLS") == "1"
 COOKIE = "tdrs"
 MAX_BODY = 12 * 1024 * 1024   # Mindmap (PDF bis 8 MB) als Base64
 SEITEN = {"/anmelden": "anmelden.html", "/lehrer": "lehrer.html", "/einrichtung": "einrichtung.html", "/tafel": "tafel.html",
-          "/bericht": "bericht.html"}
+          "/bericht": "bericht.html", "/anleitung": "anleitung.html", "/anleitung/lehrkraft": "anleitung-lehrkraft.html"}
 STATISCH = re.compile(r"/static/([a-z0-9_-]+\.(css|js|svg|png|ico))")
 TEAM_SEITE = re.compile(r"/t/[A-Za-z0-9_-]{20,64}")
 # was ueber HTTP erreichbar ist, wenn HTTPS laeuft
-TEAM_PFADE = re.compile(r"/t/[A-Za-z0-9_-]{20,64}|/api/t/[A-Za-z0-9_-]{20,64}(/[a-z0-9/_-]*)?"
+TEAM_PFADE = re.compile(r"/t/[A-Za-z0-9_-]{20,64}|/api/t/[A-Za-z0-9_-]{20,64}(/[a-z0-9/_-]*)?|/anleitung(/lehrkraft|/qr\.svg)?"
                         r"|/static/[a-z0-9_-]+\.(css|js|svg|png|ico)|/logo|/ca\.crt")
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
@@ -227,6 +227,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.ca_zertifikat()
         if pfad == "/logo":
             return self.logo(con)
+        if pfad == "/anleitung/qr.svg":
+            return self.anleitung_qr()
         raise Fehler(404, "Nicht gefunden.")
 
     def logo(self, con):
@@ -238,6 +240,15 @@ class Handler(BaseHTTPRequestHandler):
         # SVG nie als Dokument mit Skripten ausfuehren (sandbox), kurz zwischenspeichern
         self.antwort(200, inhalt, typ, extra=[("Content-Security-Policy", "sandbox"), ("Cache-Control", "max-age=300")],
                      cache=True)
+
+    def anleitung_qr(self):
+        """QR-Code zur Anleitung, mit der Adresse, unter der diese Seite gerade aufgerufen wurde (fuers Handy)."""
+        host = self.headers.get("Host") or ""
+        if not re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:\d{1,5})?|\[[0-9A-Fa-f:.]{2,45}\](:\d{1,5})?", host):
+            raise Fehler(400, "Ungültige Adresse.")
+        url = ("https://" if getattr(self.server, "ist_tls", False) else "http://") + host + "/anleitung"
+        self.antwort(200, qr.svg(url).encode("utf-8"), "image/svg+xml; charset=utf-8",
+                     extra=[("Content-Security-Policy", "sandbox"), ("Cache-Control", "max-age=300")], cache=True)
 
     def ca_zertifikat(self):
         self.datei(os.path.join(TLS_DIR, "ca.crt"), "application/x-x509-ca-cert")
@@ -502,6 +513,14 @@ def api_team_sheet(h, con, daten, token):
 
 def api_team_sheet_aendern(h, con, daten, token):
     _sheet_aendern(h, con, _team_projekt(con, token), "team", "Team", daten)
+
+
+def api_team_phasen(h, con, daten, token):
+    h.antwort(200, projekte.phasen_sicht(con, _team_projekt(con, token)))
+
+
+def api_team_phasen_aendern(h, con, daten, token):
+    h.antwort(200, projekte.phasen_aendern(con, "Team", _team_projekt(con, token), daten, wer_art="team"))
 
 
 def api_team_version(h, con, daten, token, vid):
@@ -1226,6 +1245,8 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})", api_team),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/sheet", api_team_sheet),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/sheet", api_team_sheet_aendern),
+    ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/phasen", api_team_phasen),
+    ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/phasen", api_team_phasen_aendern),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/version/(\d+)", api_team_version),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/aufgabe/(\d+)/verlauf", api_team_verlauf),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/termine", api_team_termine),

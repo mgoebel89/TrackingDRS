@@ -20,6 +20,8 @@ const hinweise = el('div', { hidden: true });
 const demOrt = el('div');
 let zaehlerAbfragen = () => {};
 let leiste = null;
+// "?" zur Anleitung, passend zum gewaehlten Reiter (dieselbe Seite: der Zurueck-Knopf des Browsers fuehrt wieder her)
+const anleitung = el('a', { class: 'reiter-hilfe', href: '/anleitung' });
 
 function zaehlerZeigen(z) {
   T.reiterZahl(leiste, z.ungelesen, z.ungelesen === 1 ? '1 neue Antwort' : z.ungelesen + ' neue Antworten', 'anfragen');
@@ -166,6 +168,9 @@ function projektSeite(p) {
 function zeigen() {
   const wahl = reiterWahl();
   T.reiterAktiv(leiste, wahl);
+  const name = (REITER.find(([k]) => k === wahl) || [])[1] || 'Übersicht';
+  anleitung.href = '/anleitung#' + wahl;
+  T.setzen(anleitung, el('span', { class: 'reiter-hilfe-frage', text: '?', 'aria-hidden': 'true' }), 'So geht „' + name + '“');
   inhalt.classList.toggle('breit', wahl === 'sheet');
   if (wahl === 'projekt') {
     const seite = projektSeite(projekt);
@@ -204,6 +209,10 @@ function teamKopf() {
     el('div', { class: 'leise', text: T.zeitraum(projekt.start, projekt.ende) + ' · betreut von ' + projekt.lehrkraefte.map(l => l.name).join(', ') }));
 }
 
+// Sprunglink fuer Tastatur und Screenreader: am Kopf vorbei direkt in den Inhalt (ohne den Reiter in der Adresse zu aendern)
+const springen = document.getElementById('springen');
+if (springen) springen.addEventListener('click', ev => { ev.preventDefault(); inhalt.focus(); });
+
 async function start() {
   try {
     projekt = (await T.api('GET', basis)).projekt;
@@ -218,7 +227,8 @@ async function start() {
   if (!projekt.mitglieder.length) projekt = await eintragen();
   leiste = T.reiterleiste(REITER.map(([k, lang, kurz, symbol]) => ({ schluessel: k, ziel: '#' + k, lang, kurz, symbol,
     zahl: k === 'anfragen' || k === 'bestellung' })));
-  T.setzen(inhalt, teamKopf(), leiste, hinweise, bereich);
+  try { sessionStorage.setItem('trackingdrs-team', location.pathname); } catch (e) { /* ohne Speicher */ }   // fuer die Anleitung
+  T.setzen(inhalt, teamKopf(), leiste, el('div', { class: 'reiter-hilfe-zeile' }, anleitung), hinweise, bereich);
   T.hoehenMerken();
   window.addEventListener('resize', T.hoehenMerken);
   window.addEventListener('hashchange', zeigen);

@@ -14,11 +14,7 @@ const Extras = (() => {
     });
   }
 
-  function bildGross(url, titel) {
-    const huelle = el('div', { class: 'tafel-ansicht bild', onclick: () => huelle.remove() },
-      el('img', { src: url, alt: titel || 'Foto' }), el('div', { class: 'tafel-leiste', text: (titel || 'Foto') + ' · antippen zum Schließen' }));
-    document.body.appendChild(huelle);
-  }
+  function bildGross(url, titel) { T.bildGross(url, titel); }
 
   function mindmapAnsicht(m, basis) {
     if (!m) return el('div', { class: 'leise klein-text', text: 'Noch keine Mindmap hinterlegt.' });

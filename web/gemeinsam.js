@@ -53,6 +53,19 @@ const T = {
 
   leeren(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; },
 
+  // Bild gross ueber der Seite: Klick/Tippen, Escape oder der Knopf schliessen; danach geht der Fokus zurueck
+  bildGross(url, titel) {
+    const vorher = document.activeElement;
+    const zu = () => { huelle.remove(); document.removeEventListener('keydown', taste); if (vorher && vorher.focus) vorher.focus(); };
+    const taste = ev => { if (ev.key === 'Escape') zu(); };
+    const knopf = T.el('button', { type: 'button', class: 'bild-zu', 'aria-label': 'Bild schließen', onclick: ev => { ev.stopPropagation(); zu(); } }, '✕');
+    const huelle = T.el('div', { class: 'tafel-ansicht bild', role: 'dialog', 'aria-modal': 'true', 'aria-label': titel || 'Foto', onclick: zu },
+      T.el('img', { src: url, alt: titel || 'Foto' }), T.el('div', { class: 'tafel-leiste' }, (titel || 'Foto') + ' · antippen oder Esc zum Schließen', knopf));
+    document.addEventListener('keydown', taste);
+    document.body.appendChild(huelle);
+    knopf.focus();
+  },
+
   // Inhalt ersetzen; null/false werden uebersprungen (Element.append wuerde "null" als Text einfuegen)
   setzen(e, ...kinder) {
     T.leeren(e);
@@ -167,6 +180,8 @@ const T = {
     b.textContent = String(n);
     b.hidden = !n;
     b.title = titel || '';
+    const a = b.closest('a');   // Screenreader: die Zahl allein sagt nichts, der Link nennt sie mit
+    if (a) { if (n) a.setAttribute('aria-label', a.title + ': ' + (titel || n)); else a.removeAttribute('aria-label'); }
   },
   // Hoehe von Kopfzeile und Reiterleiste, damit Klebendes (Reiter, Seitenleiste im Sheet) darunter bleibt
   hoehenMerken() {
@@ -313,6 +328,7 @@ const T = {
       phase_verschoben: () => 'Oberpunkt „' + d.name + '“ an Stelle ' + d.pos + ' verschoben',
       phase_entfernt: () => 'Oberpunkt „' + d.name + '“ entfernt' + (d.anzahl ? ' (' + d.anzahl + ' Tätigkeiten nach „' + d.ziel + '“)' : ''),
       phasen_standard: () => 'Oberpunkte auf den Standard zurückgesetzt',
+      oberpunkte_team: () => d.erlaubt ? 'Team darf die Oberpunkte ändern' : 'Oberpunkte für das Team gesperrt',
       hilfe_gerufen: () => 'Hilfe gerufen' + (d.name ? ' (' + d.name + ')' : ''),
       hilfe_zurueck: () => 'Hilfe-Meldung zurückgezogen',
       hilfe_erledigt: () => 'Hilfe-Meldung erledigt',

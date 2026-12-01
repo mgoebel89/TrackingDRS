@@ -119,7 +119,7 @@ def lesen(con, pid):
         phasen.append({"id": ph["id"], "name": ph["name"], "aufgaben": aufgaben})
     return {
         "projekt": {"id": p["id"], "titel": p["titel"], "klasse": p["klasse"], "start": p["start"], "ende": p["ende"],
-                    "archiviert": bool(p["archiviert"])},
+                    "archiviert": bool(p["archiviert"]), "team_oberpunkte": bool(p["team_oberpunkte"])},
         "wochen": wochen(p["start"], p["ende"]),
         "projektwochen": projektwochen,
         "ausfallwochen": ausfallwochen,

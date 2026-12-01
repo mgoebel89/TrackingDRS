@@ -215,8 +215,10 @@ table.r-tab th.links { text-align: left; padding-left: 8px; font-family: var(--s
 .c.b.b-end::before { right: 4px; border-radius: 0 5px 5px 0; }
 .c.b.b-anf.b-end::before { border-radius: 5px; }
 .c.b.st-g::before, .m-b.st-g { background: var(--gruen); }
-.c.b.st-y::before, .m-b.st-y { background: var(--gelb); }
-.c.b.st-r::before, .m-b.st-r { background: var(--rot); }
+/* Ampel nicht nur ueber die Farbe: Gelb gestreift, Rot kariert (auch bei Farbsehschwaeche unterscheidbar) */
+.c.b.st-y::before, .m-b.st-y { background: var(--gelb) repeating-linear-gradient(135deg, transparent 0 3px, rgba(0,0,0,.28) 3px 5px); }
+.c.b.st-r::before, .m-b.st-r { background: var(--rot) repeating-linear-gradient(45deg, transparent 0 3px, rgba(255,255,255,.55) 3px 4px),
+  repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.55) 3px 4px); }
 .c.b.ungeplant::before { opacity: .5; }
 .c .geist { position: absolute; left: 0; right: 0; top: 21px; height: 4px; background: var(--leise); opacity: .55; }
 .c .geist.g-anf { left: 4px; border-radius: 2px 0 0 2px; }
@@ -921,3 +923,18 @@ button.haupt.rot { background: var(--rot); border-color: var(--rot); }
 .n-segment button.an { background: var(--blau); color: #fff; }
 .n-segment button.an.rot { background: var(--rot); }
 @media (max-width: 760px) { .n-werkzeug .rechts { margin-left: 0; width: 100%; } .n-such { width: 100%; } }
+
+/* Barrierefreiheit (0.14.0): nur fuer Screenreader, Sprunglink, sichtbarer Fokus im Raster */
+.versteckt { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.springen { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--blau); color: #fff; padding: 10px 16px; border-radius: var(--r); font-weight: 700; }
+.springen:focus { top: 8px; }
+table.r-tab:focus-visible { outline: 3px solid var(--blau-mittel); outline-offset: 2px; }
+table.r-tab:focus-visible td.w.sel { box-shadow: inset 0 0 0 3px var(--blau); }
+.hz-amp button:focus-visible, .vchip:focus-visible, .platz:focus-visible { outline: 3px solid var(--blau); outline-offset: 2px; }
+.vg-bild-knopf { padding: 0; border: 0; background: none; min-height: 0; display: inline-block; }
+.bild-zu { margin-left: 12px; min-height: 32px; padding: 4px 10px; }
+/* Link zur Anleitung unter den Team-Reitern */
+.reiter-hilfe-zeile { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.reiter-hilfe { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 4px 8px; border-radius: var(--r); }
+.reiter-hilfe:hover { background: var(--blau-hell); }
+.reiter-hilfe-frage { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blau); color: #fff; font-size: .8rem; }

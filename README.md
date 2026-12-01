@@ -24,6 +24,7 @@ Besprechung werden daraus berechnet.
 | I | Überarbeitung nach dem ersten Test (Konzept Fassung 13): „Tätigkeit“ statt „Aufgabe“; Lehrerbereich für alle Teilnehmer des VPN (auch Heimnetz mit 192.168er-Adressen); Anfragen mit großen Reitern, Statuskarte zum Einreichfenster, drei Ständen, zuständiger Lehrkraft und Bestellprüfung per Auswahlliste mit Firma-Frage ans Team; Projekttage als Wochenansicht, Termin buchen im Fenster; Tafel mit neuer Werkzeugleiste, Textmarker, haftenden Pfeilen, Stickern, Rahmen (als Ergebnis mit Bild, wandern mit) und Wiederholen; PDF und PNG nach der Besprechung | fertig (0.10.6) |
 | J | Zweite Überarbeitung (Konzept Fassung 14): Bestellung als eigener Reiter (Team, Projektseite, Menüpunkt), Einreichen ohne Anfrage; Reiter „Fotos“ entfällt (Foto an die Tafel bleibt); Besprechung beim Team mit vier Kacheln und geführten Fenstern; Hilfe-Knopf je Team mit Hilfe-Reihe im Cockpit; gemeinsame Lehrernotizen als Zeitstrahl (Überschrift, Normal/Dringend, Projekt freiwillig); Oberpunkte des Sheets je Projekt änderbar; Team öffnet erledigte Anfragen mit Grund wieder | fertig (0.12.0) |
 | K | Projekttag ohne Besprechung: einzelner Tag (Tag-Dialog in der Wochenansicht) oder Zeitraum je Klasse; das Projekt läuft (Ampeln, Version zum Buchungsschluss), gebuchte Termine werden mit Vorschau abgesagt, das Team sieht „Besprechung entfällt“ und bucht die nächste Woche, Einträge für die Besprechung wandern in die nächste | fertig (0.13.0) |
+| L | Team darf die Oberpunkte selbst ändern (je Projekt sperrbar, im Verlauf sichtbar); Team-Ansicht barrierefreier (Tracking-Sheet per Tastatur mit Ansage für Screenreader, Ampel gestreift/kariert statt nur Farbe, beschriftete Knöpfe und Zähler, Sprunglink, Bildansicht mit Esc); Anleitungen für Teams (`/anleitung`) und Lehrkräfte (`/anleitung/lehrkraft`) ohne Anmeldung: Bildschirmfotos mit Punkten, Vorlesen, Schriftgröße, Zeilenabstand, Kontrast, gut lesbare Schrift, QR-Code fürs Handy, „So geht …“ an jedem Team-Reiter | fertig (0.14.0) |
 | H | optional: Anbindung an SchulLager | geplant |
 
 ## Installation (Proxmox VE)
@@ -127,6 +128,8 @@ python3 -m unittest discover -s tests
 ```bash
 python3 tests/dev_server.py 8461
 ```
+
+Die Bildschirmfotos der Anleitungen (`web/anl-*.png`) und die Lage ihrer roten Punkte erzeugt `tests/anleitung_fotos.py` gegen einen laufenden Testserver mit Beispieldaten neu (Aufruf und Umgebungsvariablen stehen im Skript).
 
 Der Testserver läuft ohne HTTPS auf `http://127.0.0.1:8461` und legt seine Daten in `.dev-daten/` ab.
 Den Einrichtungscode zeigt `TRACKINGDRS_DATEN=.dev-daten python3 -m app.cli einrichtungscode`.

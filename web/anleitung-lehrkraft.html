@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Anleitung für Lehrkräfte · Projektarbeit MT</title>
+<link rel="stylesheet" href="/static/anleitung.css">
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<script src="/static/anleitung.js" defer></script>
+</head>
+<body>
+<a class="springen" href="#start">Zum Inhalt springen</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-start" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M9 9v11"/></symbol>
+  <symbol id="i-bespr" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+  <symbol id="i-anfr" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-wagen" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 11h10.6L20.5 7H7"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></symbol>
+  <symbol id="i-projekt" viewBox="0 0 24 24"><path d="M3 6.5V19h18V8.5h-9l-2-2.5H3z"/></symbol>
+  <symbol id="i-hilfe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/></symbol>
+  <symbol id="i-handy" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10.5 18.5h3"/></symbol>
+  <symbol id="i-buch" viewBox="0 0 24 24"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z"/></symbol>
+  <symbol id="i-laut" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+  <symbol id="i-stopp" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-auge" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-ampel" viewBox="0 0 24 24"><rect x="7.5" y="2.5" width="9" height="19" rx="3"/><circle cx="12" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="17" r="1.6"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
+  <symbol id="i-kal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-frage" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.4M12 17v.01"/></symbol>
+  <symbol id="i-kiste" viewBox="0 0 24 24"><path d="m12 2.8 8.5 4.6v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="m3.5 7.4 8.5 4.6 8.5-4.6M12 12v9.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-oeffnen" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M9 11V5a1.5 1.5 0 0 1 3 0v5M12 10V4a1.5 1.5 0 0 1 3 0v6M15 10V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 13a1.5 1.5 0 0 1 2.4-1.8L9 14"/></symbol>
+</svg>
+
+<header class="kopf">
+  <div class="kopf-innen">
+    <span class="marke"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 10 L10 0 L10 10 Z"/></svg>Projektarbeit MT</span>
+    <span class="marke-unter">Anleitung für Lehrkräfte</span>
+    <div class="kopf-knoepfe">
+      <a class="knopf" href="/lehrer"><span class="knopf-text">Zum </span>Lehrerbereich</a>
+      <button type="button" id="markiert-vorlesen" aria-label="Markiertes vorlesen" title="Text mit der Maus oder dem Finger markieren, dann hier tippen">
+        <svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span class="knopf-text">Markiertes vorlesen</span></button>
+      <button type="button" id="anzeige-knopf" aria-label="Anzeige anpassen" aria-expanded="false" aria-controls="anzeige">
+        <svg class="symbol" aria-hidden="true"><use href="#i-auge"/></svg><span class="knopf-text">Anzeige anpassen</span></button>
+    </div>
+  </div>
+  <div class="anzeige" id="anzeige" hidden>
+    <fieldset><legend>Schriftgröße</legend><div class="gruppe" data-einstellung="groesse">
+      <button type="button" data-wert="1" aria-label="Schrift normal">A</button>
+      <button type="button" data-wert="2" aria-label="Schrift groß" style="font-size:1.08rem">A</button>
+      <button type="button" data-wert="3" aria-label="Schrift sehr groß" style="font-size:1.25rem">A</button></div></fieldset>
+    <fieldset><legend>Zeilenabstand</legend><div class="gruppe" data-einstellung="abstand">
+      <button type="button" data-wert="normal">Normal</button><button type="button" data-wert="weit">Weit</button></div></fieldset>
+    <fieldset><legend>Kontrast</legend><div class="gruppe" data-einstellung="kontrast">
+      <button type="button" data-wert="normal">Normal</button><button type="button" data-wert="hoch">Hoch</button></div></fieldset>
+    <fieldset><legend>Schriftart</legend><div class="gruppe" data-einstellung="schrift">
+      <button type="button" data-wert="normal">Normal</button><button type="button" data-wert="lese" style="font-family:'Atkinson Hyperlegible',Verdana,sans-serif">Gut lesbar</button></div></fieldset>
+    <fieldset><legend>Vorlesen</legend><div class="gruppe" data-einstellung="tempo">
+      <button type="button" data-wert="0.8">Langsam</button><button type="button" data-wert="1">Normal</button></div></fieldset>
+  </div>
+</header>
+
+<div class="seite">
+  <nav class="inhalt" aria-label="Inhalt">
+    <details id="inhalt-klapp" open>
+      <summary class="inhalt-auf">Inhalt</summary>
+      <h2>Los geht's</h2>
+      <ol>
+        <li><a href="#start"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Ich will …</a></li>
+        <li><a href="#erste-schritte"><svg class="symbol" aria-hidden="true"><use href="#i-buch"/></svg>Erste Schritte</a></li>
+      </ol>
+      <h2>Nachschlagen</h2>
+      <ol>
+        <li><a href="#cockpit"><svg class="symbol" aria-hidden="true"><use href="#i-start"/></svg>Cockpit</a></li>
+        <li><a href="#projektseite"><svg class="symbol" aria-hidden="true"><use href="#i-projekt"/></svg>Projektseite</a></li>
+        <li><a href="#termine"><svg class="symbol" aria-hidden="true"><use href="#i-kal"/></svg>Termine</a></li>
+        <li><a href="#besprechung"><svg class="symbol" aria-hidden="true"><use href="#i-bespr"/></svg>Besprechung führen</a></li>
+        <li><a href="#anfragen"><svg class="symbol" aria-hidden="true"><use href="#i-anfr"/></svg>Anfragen</a></li>
+        <li><a href="#bestellung"><svg class="symbol" aria-hidden="true"><use href="#i-wagen"/></svg>Bestellung</a></li>
+        <li><a href="#hilfe"><svg class="symbol" aria-hidden="true"><use href="#i-hilfe"/></svg>Hilfe-Reihe</a></li>
+        <li><a href="#weiteres"><svg class="symbol" aria-hidden="true"><use href="#i-buch"/></svg>Notizen, Kalender, Archiv</a></li>
+        <li><a href="#einstellungen"><svg class="symbol" aria-hidden="true"><use href="#i-sheet"/></svg>Einstellungen</a></li>
+        <li><a href="#woerter"><svg class="symbol" aria-hidden="true"><use href="#i-buch"/></svg>Wörter erklärt</a></li>
+      </ol>
+    </details>
+  </nav>
+
+  <main id="haupt">
+    <section id="start" class="einstieg" aria-labelledby="t-start">
+      <div class="kopfzeile">
+        <h1 id="t-start" class="dreieck">Projektarbeit MT für Lehrkräfte</h1>
+        <button type="button" class="vorlesen" data-ziel="start"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p class="lead">Die Teams planen ihr Projekt und zeigen jede Woche ihren Stand. Du siehst im Cockpit, wo es hakt, führst die Besprechungen und beantwortest Anfragen und Bestellungen. Die Teams haben eine eigene <a href="/anleitung">Anleitung für Teams</a>.</p>
+      <h2 class="versteckt">Ich will …</h2>
+      <div class="ich-will">
+        <a href="#projekt-anlegen"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-plus"/></svg></span>ein Projekt anlegen</a>
+        <a href="#projektzeit"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-kal"/></svg></span>die Projektzeit einrichten</a>
+        <a href="#ohne-besprechung"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-bespr"/></svg></span>eine Woche ohne Besprechung</a>
+        <a href="#besprechung"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-bespr"/></svg></span>eine Besprechung führen</a>
+        <a href="#anfragen"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-frage"/></svg></span>eine Anfrage beantworten</a>
+        <a href="#bestellung"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-wagen"/></svg></span>Bestelllisten prüfen</a>
+        <a href="#oberpunkte"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-sheet"/></svg></span>die Oberpunkte festlegen</a>
+        <a href="#einstellungen"><span class="rund"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg></span>ein Update einspielen</a>
+      </div>
+    </section>
+
+    <section id="erste-schritte" aria-labelledby="t-erste">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-buch"/></svg></span>
+        <h2 id="t-erste">Erste Schritte</h2>
+        <button type="button" class="vorlesen" data-ziel="erste-schritte"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p class="einleitung">So bringst du eine Klasse in die Projektarbeit.</p>
+      <ol class="schritte">
+        <li id="projektzeit">
+          <h3>Projektzeit anlegen</h3>
+          <p>Unter „Termine“ legst du mit „+ Projektzeit“ fest, wann die Klasse am Projekt arbeitet: Wochentag, Rhythmus (jede, gerade oder ungerade KW), das Fenster für die Besprechungen und den Buchungsschluss. Daraus entstehen alle Projekttage und Besprechungstermine von selbst.</p>
+        </li>
+        <li id="projekt-anlegen">
+          <h3>Projekte anlegen</h3>
+          <p>Unter „Projekte“ legst du mit „+ Neues Projekt“ je Team ein Projekt an: Titel, Klasse, Zeitraum und die betreuenden Lehrkräfte. Die Klasse muss so heißen wie in der Projektzeit.</p>
+        </li>
+        <li>
+          <h3>Team-Link weitergeben</h3>
+          <p>Auf der Projektseite unter „Projekt &amp; Team“ steht der Team-Link. Kopiere ihn und teile ihn im Teams-Chat der Gruppe. Beim ersten Öffnen trägt sich das Team selbst ein.</p>
+        </li>
+        <li>
+          <h3>Jede Woche ins Cockpit schauen</h3>
+          <p>Das Cockpit zeigt oben, was zu tun ist: rote Ampeln, fehlende Termine, offene Anfragen. Die Teams buchen ihre Besprechung selbst.</p>
+        </li>
+        <li>
+          <h3>Besprechungen führen</h3>
+          <p>In der Besprechung öffnest du die Projektseite des Teams. Die Kurzzusammenfassung zeigt, was sich seit dem letzten Mal geändert hat. Zum Schluss hältst du Absprachen und Aufträge fest und schließt ab.</p>
+          <a class="mehr" href="#besprechung">Mehr zur Besprechung</a>
+        </li>
+      </ol>
+    </section>
+
+    <section id="cockpit" aria-labelledby="t-cockpit">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-start"/></svg></span>
+        <h2 id="t-cockpit">Cockpit</h2>
+        <button type="button" class="vorlesen" data-ziel="cockpit"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-lehrer="cockpit"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Deine Startseite. Oben steht, was du heute tun solltest, darunter die nächsten zwei Wochen und alle deine Projekte.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="lk-cockpit">
+        <img src="/static/anl-lk-cockpit.png" width="1600" height="1025" alt="Das Cockpit: links Handlungsbedarf, rechts die nächsten zwei Wochen mit Projekttagen und Terminen, darunter die Projektkarten.">
+      </div></div>
+      <p class="bild-tipp"><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Tipp auf einen roten Punkt. Die Erklärung steht darunter.</p>
+      <ol class="erklaerung" data-bild="lk-cockpit">
+        <li data-nr="1" data-wo="text=Handlungsbedarf" data-x="22.7" data-y="18.2"><span class="nr" aria-hidden="true">1</span><span><b>Handlungsbedarf</b>Was heute ansteht: Besprechungen, neue Anfragen, rote Ampeln, fehlende Termine. „Öffnen“ führt direkt zum Projekt.</span></li>
+        <li data-nr="2" data-wo="text=Nächste zwei Wochen" data-x="58.2" data-y="18.8"><span class="nr" aria-hidden="true">2</span><span><b>Nächste zwei Wochen</b>Deine Projekttage, Besprechungen und Meilensteine. „Termine fehlen“ nennt Teams ohne Buchung nach dem Buchungsschluss.</span></li>
+        <li data-nr="3" data-wo="css=.umschalter" data-x="90.5" data-y="71.0"><span class="nr" aria-hidden="true">3</span><span><b>Karten oder Ampel-Matrix</b>Alle Projekte als Karten oder als Tabelle mit dem Gesamtstatus je Woche.</span></li>
+        <li data-nr="4" data-wo="css=.projektkarte" data-x="61.5" data-y="88.9"><span class="nr" aria-hidden="true">4</span><span><b>Projektkarte</b>Warnungen, Fortschritt, nächster Meilenstein und Termin eines Teams. Antippen öffnet die Projektseite.</span></li>
+      </ol>
+    </section>
+
+    <section id="projektseite" aria-labelledby="t-projektseite">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-projekt"/></svg></span>
+        <h2 id="t-projektseite">Projektseite</h2>
+        <button type="button" class="vorlesen" data-ziel="projektseite"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-lehrer="projekte"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Jedes Projekt hat dieselben Reiter wie die Team-Ansicht. Du siehst alles, was das Team sieht, dazu deine Werkzeuge.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="lk-projekt">
+        <img src="/static/anl-lk-projekt.png" width="1600" height="1025" alt="Die Projektseite: oben Titel, Klasse und die Knöpfe Excel und Bericht, darunter die Reiter, Warnungen und der Überblick.">
+      </div></div>
+      <ol class="erklaerung" data-bild="lk-projekt">
+        <li data-nr="1" data-wo="css=main nav.reiterleiste" data-x="21.2" data-y="19.0"><span class="nr" aria-hidden="true">1</span><span><b>Reiter</b>Übersicht, Tracking-Sheet, Besprechung, Anfragen, Bestellung und „Projekt &amp; Team“.</span></li>
+        <li data-nr="2" data-wo="text=Excel" data-x="87.0" data-y="11.5"><span class="nr" aria-hidden="true">2</span><span><b>Excel und Bericht</b>Das Tracking-Sheet als Excel-Datei und der Projektbericht als Druckansicht (PDF).</span></li>
+        <li data-nr="3" data-wo="css=main .warnungen .banner" data-x="21.2" data-y="26.7"><span class="nr" aria-hidden="true">3</span><span><b>Warnungen</b>Was bei diesem Team gerade nicht stimmt. Die blauen Hinweise sieht nur das Team.</span></li>
+      </ol>
+      <div class="so-gehts">
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-sheet"/></svg>Tracking-Sheet</h3>
+          <p>Das Sheet bearbeitet das Team. Du setzt Meilensteine, vergleichst mit früheren Ständen und legst mit „Als Basisplan festlegen“ den Plan fest, an dem später gemessen wird. Zum Buchungsschluss friert die Software jede Woche eine Version ein.</p>
+        </div>
+        <div class="karte" id="oberpunkte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-sheet"/></svg>Oberpunkte</h3>
+          <p>Unter „Projekt &amp; Team“ stehen die Oberpunkte des Sheets, zu Beginn die vollständige Handlung. Das Team darf sie selbst ändern. Nimm dort den Haken „Team darf die Oberpunkte ändern“ heraus, wenn die Struktur fest bleiben soll. Beim Entfernen wandern die Tätigkeiten in einen anderen Oberpunkt, jede Änderung steht im Verlauf.</p>
+        </div>
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-projekt"/></svg>Projekt &amp; Team</h3>
+          <p>Team-Link (kopieren, öffnen, erneuern), Teammitglieder (austragen kannst nur du), Mindmap, Oberpunkte und der Verlauf aller Änderungen.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="termine" aria-labelledby="t-termine">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-kal"/></svg></span>
+        <h2 id="t-termine">Termine</h2>
+        <button type="button" class="vorlesen" data-ziel="termine"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-lehrer="termine"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Hier legst du fest, wann die Projekte laufen und wann Besprechungen möglich sind.</p>
+      <div class="bild-rahmen"><div class="bild" data-bild="lk-termine">
+        <img src="/static/anl-lk-termine.png" width="1600" height="1025" alt="Die Seite Termine: oben die Projektzeiten als Tabelle, darunter die Wochenansicht mit Besprechungsfenstern und freien Zeiten.">
+      </div></div>
+      <ol class="erklaerung" data-bild="lk-termine">
+        <li data-nr="1" data-wo="text=+ Projektzeit" data-x="94.5" data-y="11.5"><span class="nr" aria-hidden="true">1</span><span><b>+ Projektzeit</b>Eine Regel je Klasse und Wochentag. Sie gilt für alle Projekte der Klasse, die du betreust.</span></li>
+        <li data-nr="2" data-wo="css=table.liste" data-x="22.7" data-y="43.0"><span class="nr" aria-hidden="true">2</span><span><b>Projektzeiten</b>Bearbeiten ändert die Regel, Beenden stoppt sie. Gebuchte Termine, die es danach nicht mehr gibt, entfallen.</span></li>
+        <li data-nr="3" data-wo="css=.wg-mehr" data-x="47.2" data-y="73.7"><span class="nr" aria-hidden="true">3</span><span><b>⋯ am Tag</b>Einen Projekttag anpassen, ohne Besprechung stattfinden lassen oder streichen.</span></li>
+        <li data-nr="4" data-wo="css=.wg-fenster" data-x="46.5" data-y="88.8"><span class="nr" aria-hidden="true">4</span><span><b>Besprechungsfenster</b>Gebuchte Termine stehen als Kästchen darin. Eine freie Zeit antippen trägt ein Team ein.</span></li>
+      </ol>
+      <div class="zeichen-rahmen">
+        <table class="zeichen">
+          <thead><tr><th scope="col">Was passiert?</th><th scope="col">Projekt läuft?</th><th scope="col">Besprechung?</th><th scope="col">Wo eintragen?</th></tr></thead>
+          <tbody>
+            <tr><td>Tag anpassen</td><td>ja</td><td>ja, andere Zeiten</td><td>⋯ am Tag</td></tr>
+            <tr><td>Ohne Besprechung</td><td>ja, Ampeln wie immer</td><td>nein</td><td>⋯ am Tag oder „+ Zeitraum ohne Besprechung“</td></tr>
+            <tr><td>Tag streichen</td><td>nein</td><td>nein</td><td>⋯ am Tag</td></tr>
+            <tr><td>Ausfall</td><td>nein</td><td>nein</td><td>„+ Ausfall“ (Zeitraum, z. B. Exkursion)</td></tr>
+            <tr><td>Ferien</td><td>nein</td><td>nein</td><td>„+ Ferien“ (gilt für alle)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="so-gehts">
+        <div class="karte" id="ohne-besprechung">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-bespr"/></svg>Woche ohne Besprechung</h3>
+          <ol>
+            <li>Einzelner Tag: in der Wochenansicht „⋯“ am Tag, dann „Projekt läuft, keine Besprechung“.</li>
+            <li>Mehrere Tage: unter „Ohne Besprechung“ auf „+ Zeitraum ohne Besprechung“, Klasse wählen.</li>
+            <li>Der Dialog zeigt vor dem Speichern, welche gebuchten Termine abgesagt werden.</li>
+          </ol>
+          <p>Die Teams sehen „In KW … gibt es keine Besprechung“ mit deinem Grund und können die nächste Woche buchen. Ampeln und eingefrorene Stände laufen weiter.</p>
+        </div>
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-warn"/></svg>Ausfall</h3>
+          <p>Für Tage, an denen deine Projektzeit ganz ausfällt, etwa wegen Exkursion oder Fortbildung. Ohne Klasse gilt der Ausfall für alle deine Projektzeiten. Die Teams sehen den Grund in ihrer Übersicht.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="besprechung" aria-labelledby="t-besprechung">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-bespr"/></svg></span>
+        <h2 id="t-besprechung">Besprechung führen</h2>
+        <button type="button" class="vorlesen" data-ziel="besprechung"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <ol class="schritte">
+        <li>
+          <h3>Vorbereiten</h3>
+          <p>Öffne auf der Projektseite den Reiter „Besprechung“. Die Kurzzusammenfassung zeigt den Stand des Teams, Änderungen seit der letzten Besprechung und offene Probleme. Deine Lehrernotizen sieht das Team nie.</p>
+        </li>
+        <li>
+          <h3>An der Tafel arbeiten</h3>
+          <p>„Tafel aufs Board ▶“ öffnet die Besprechungstafel auf dem zweiten Bildschirm oder dem Smartboard. Post-its und Fotos der Teams hängen dort schon. Ziehst du ein Post-it in eine Ergebnis-Zone, wird es zur Absprache, zum Auftrag oder zum Meilenstein.</p>
+        </li>
+        <li>
+          <h3>Festhalten</h3>
+          <p>Mit „+ Absprache“, „+ Auftrag“ (mit Frist und verantwortlicher Person) und „+ Meilenstein“ hältst du das Ergebnis fest.</p>
+        </li>
+        <li>
+          <h3>Abschließen</h3>
+          <p>„Abschließen“ friert Tafel und Ergebnis ein. Das Team bekommt das Protokoll als PDF und die Tafel als Bild. Aufträge erscheinen beim Team, bis sie erledigt sind.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="anfragen" aria-labelledby="t-anfragen">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-anfr"/></svg></span>
+        <h2 id="t-anfragen">Anfragen</h2>
+        <button type="button" class="vorlesen" data-ziel="anfragen"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-lehrer="anfragen"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <p class="einleitung">Rückfragen, Ausleihen und Abnahmen der Teams kommen im Menüpunkt „Anfragen“ an. Die Zahl an der Seitenleiste zeigt Ungelesenes.</p>
+      <div class="so-gehts">
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-frage"/></svg>Beantworten</h3>
+          <ol>
+            <li>Anfrage öffnen. Mit „Übernehmen“ bist du zuständig, das Team sieht deinen Namen.</li>
+            <li>Antwort schreiben. Eine interne Notiz sehen nur Lehrkräfte.</li>
+            <li>Ist alles geklärt, auf „erledigt“ setzen.</li>
+          </ol>
+          <p>Das Team kann eine erledigte Anfrage mit Grund wieder öffnen. Sie kommt dann zu dir zurück.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="bestellung" aria-labelledby="t-bestellung">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-wagen"/></svg></span>
+        <h2 id="t-bestellung">Bestellung</h2>
+        <button type="button" class="vorlesen" data-ziel="bestellung"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+        <button type="button" class="oeffnen" data-lehrer="bestellung"><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>In der Software öffnen</button>
+      </div>
+      <ol class="schritte">
+        <li>
+          <h3>Einreichfenster öffnen</h3>
+          <p>Unter „Bestellung“ legst du mit „+ Einreichfenster“ fest, bis wann eine Klasse ihre Listen einreichen darf. Sammeln können die Teams jederzeit.</p>
+        </li>
+        <li>
+          <h3>Listen prüfen</h3>
+          <p>Je Position entscheidest du: bestellen, aus dem Lager, über die Firma eines Schülers, ersetzen oder ablehnen. Bei „Firma“ fragt die Software das Team.</p>
+        </li>
+        <li>
+          <h3>Sammelbestellung</h3>
+          <p>Die genehmigten Positionen aller Teams stehen je Lieferant zusammen, als CSV und als Druckansicht. Den Stand (bestellt, geliefert, ausgegeben) sieht das Team bei seiner Liste.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="hilfe" aria-labelledby="t-hilfe">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-hilfe"/></svg></span>
+        <h2 id="t-hilfe">Hilfe-Reihe</h2>
+        <button type="button" class="vorlesen" data-ziel="hilfe"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p>Tippt ein Team in der Projektzeit auf „Wir brauchen Hilfe“, erscheint es oben im Cockpit in einer Reihe. Mit „Ich komme“ sieht das Team, dass du unterwegs bist. Mit „Erledigt“ verschwindet die Meldung. Am Ende des Tages verfallen offene Meldungen.</p>
+    </section>
+
+    <section id="weiteres" aria-labelledby="t-weiteres">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-buch"/></svg></span>
+        <h2 id="t-weiteres">Notizen, Kalender, Archiv</h2>
+        <button type="button" class="vorlesen" data-ziel="weiteres"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <div class="so-gehts">
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-buch"/></svg>Notizen</h3>
+          <p>Ein gemeinsamer Zeitstrahl aller Lehrkräfte, neueste oben. Eine Notiz kann zu einem Projekt gehören und als „Dringend“ markiert sein. Die Teams sehen Notizen nie.</p>
+        </div>
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-kal"/></svg>Kalender</h3>
+          <p>Monat und Halbjahr mit Projekttagen, Besprechungen und Meilensteinen. Dein Dienstkalender (Outlook) und der Schulkalender lassen sich als Abo einbinden.</p>
+        </div>
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-projekt"/></svg>Archiv</h3>
+          <p>Am Schuljahresende archivierst du die Projekte. Sie bleiben lesbar, die Team-Links sind dann aus. Endgültig löschen geht nur auf der Projektseite.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="einstellungen" aria-labelledby="t-einstellungen">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-sheet"/></svg></span>
+        <h2 id="t-einstellungen">Einstellungen</h2>
+        <button type="button" class="vorlesen" data-ziel="einstellungen"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <p class="einleitung">Nur für Admins.</p>
+      <div class="so-gehts">
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-oeffnen"/></svg>Version und Update</h3>
+          <p>Zeigt die installierte Version und ob es eine neuere gibt. „Jetzt aktualisieren“ legt vorher automatisch eine ZIP-Sicherung an. Ein Update verändert keine Einträge der Teams.</p>
+        </div>
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-hand"/></svg>Lehrkräfte</h3>
+          <p>Konten anlegen, Rollen vergeben, Passwörter zurücksetzen. Neue Lehrkräfte legen beim ersten Anmelden ein eigenes Passwort fest.</p>
+        </div>
+        <div class="karte">
+          <h3><svg class="symbol" aria-hidden="true"><use href="#i-warn"/></svg>Von zuhause (VPN)</h3>
+          <p>Über WireGuard erreichst du den Lehrerbereich von zuhause. Die Karte zeigt alle Schritte für den Server und die WireGuard-App. Die Sperre auf dem Server sorgt dafür, dass vom Container aus niemand ins Heimnetz kommt.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="woerter" aria-labelledby="t-woerter">
+      <div class="kopfzeile">
+        <span class="rund" aria-hidden="true"><svg class="symbol"><use href="#i-buch"/></svg></span>
+        <h2 id="t-woerter">Wörter erklärt</h2>
+        <button type="button" class="vorlesen" data-ziel="woerter"><svg class="symbol" aria-hidden="true"><use href="#i-laut"/></svg><span>Vorlesen</span></button>
+      </div>
+      <dl class="woerter">
+        <dt>Projektzeit</dt><dd>Eine Regel: Klasse, Wochentag, Rhythmus und Besprechungsfenster. Daraus entstehen die Projekttage.</dd>
+        <dt>Besprechungsfenster</dt><dd>Die Uhrzeit am Projekttag, in der die Teams Besprechungstermine buchen.</dd>
+        <dt>Buchungsschluss</dt><dd>Bis dahin buchen die Teams ihren Termin und setzen ihre Ampeln. Dann friert die Software den Stand als Version ein.</dd>
+        <dt>Basisplan</dt><dd>Der Plan, den du festlegst und mit dem du später vergleichst.</dd>
+        <dt>Team-Link</dt><dd>Der geheime Link, über den ein Team sein Projekt öffnet. Erneuern macht den alten ungültig.</dd>
+        <dt>Oberpunkt</dt><dd>Eine Gruppe von Tätigkeiten im Tracking-Sheet, zum Beispiel „Planen“.</dd>
+        <dt>Einreichfenster</dt><dd>Der Zeitraum, in dem eine Klasse Bestelllisten einreichen darf.</dd>
+      </dl>
+    </section>
+
+    <footer>
+      <p>Anleitung für Lehrkräfte, Projektarbeit MT, Stand Version 0.14.0. Die Anleitung für Teams findest du unter <a href="/anleitung">/anleitung</a>.</p>
+    </footer>
+  </main>
+</div>
+
+<div class="meldung" id="meldung" role="status" hidden></div>
+</body>
+</html>

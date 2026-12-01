@@ -148,7 +148,9 @@ def _struktur(con, pid):
     return phasen
 
 
-# --- Oberpunkte (Phasen) je Projekt, Stufe J6: nur Lehrkraefte; Standard ist die vollstaendige Handlung ---
+# --- Oberpunkte (Phasen) je Projekt (Stufe J6). Standard ist die vollstaendige Handlung. Seit 0.14.0 darf auch das Team
+# sie aendern, solange die Lehrkraft es fuer das Projekt nicht sperrt (projekt.team_oberpunkte). Nichts geht verloren:
+# beim Entfernen wandern die Taetigkeiten in einen anderen Oberpunkt. ---
 
 MAX_PHASE = 60
 
@@ -165,7 +167,9 @@ def phasen_sicht(con, pid):
               "alle": con.execute("SELECT COUNT(*) FROM aufgabe WHERE phase_id = ?", (ph["id"],)).fetchone()[0]}
              for ph in con.execute("SELECT * FROM phase WHERE projekt_id = ? ORDER BY pos, id", (pid,))]
     std = standard_phasen(con)
-    return {"phasen": liste, "standard": std, "ist_standard": [x["name"] for x in liste] == std}
+    p = con.execute("SELECT team_oberpunkte, archiviert FROM projekt WHERE id = ?", (pid,)).fetchone()
+    return {"phasen": liste, "standard": std, "ist_standard": [x["name"] for x in liste] == std,
+            "team_darf": bool(p and p["team_oberpunkte"]), "archiviert": bool(p and p["archiviert"])}
 
 
 def _phase(con, pid, phid):
@@ -192,31 +196,46 @@ def _aufgaben_verschieben(con, von_id, nach_id):
     return len(ids)
 
 
-def phasen_aendern(con, wer, pid, d):
+def phasen_aendern(con, wer, pid, d, wer_art="lehrkraft"):
     """aktion: umbenennen (phase_id, name), neu (name), verschieben (phase_id, richtung -1/+1), entfernen (phase_id,
     ziel_id: wohin die Taetigkeiten wandern, Pflicht wenn welche da sind), standard (vollstaendige Handlung
     wiederherstellen: gleichnamige Oberpunkte behalten ihre Taetigkeiten, die uebrigen werden der Reihe nach umbenannt,
-    ueberzaehlige gehen im Oberpunkt davor auf)."""
+    ueberzaehlige gehen im Oberpunkt davor auf). Nur Lehrkraft: team_erlauben (wert true/false).
+    wer_art 'team': nur, solange die Lehrkraft es fuer das Projekt erlaubt; im Verlauf steht dann das Team."""
     p = con.execute("SELECT * FROM projekt WHERE id = ?", (pid,)).fetchone()
     if p is None:
         raise ProjektFehler("Dieses Projekt gibt es nicht.")
     if p["archiviert"]:
         raise ProjektFehler("Das Projekt ist archiviert.")
     aktion = d.get("aktion")
+    team = wer_art == "team"
+    if team and aktion == "team_erlauben":
+        raise ProjektFehler("Das kann nur die Lehrkraft einstellen.")
+    if team and not p["team_oberpunkte"]:
+        raise ProjektFehler("Die Lehrkraft hat das Ändern der Oberpunkte für euer Projekt gesperrt.")
+
+    def ereignis(art, **daten):
+        db.ereignis(con, pid, wer_art, wer, art, **daten)
+
     with db.transaktion(con):
         ids = [z[0] for z in con.execute("SELECT id FROM phase WHERE projekt_id = ? ORDER BY pos, id", (pid,))]
-        if aktion == "umbenennen":
+        if aktion == "team_erlauben":
+            wert = bool(d.get("wert"))
+            if wert != bool(p["team_oberpunkte"]):
+                con.execute("UPDATE projekt SET team_oberpunkte = ? WHERE id = ?", (1 if wert else 0, pid))
+                ereignis("oberpunkte_team", erlaubt=wert)
+        elif aktion == "umbenennen":
             ph = _phase(con, pid, d.get("phase_id"))
             name = _text(d.get("name"), "einen Namen", MAX_PHASE)
             if name != ph["name"]:
                 con.execute("UPDATE phase SET name = ? WHERE id = ?", (name, ph["id"]))
-                db.ereignis(con, pid, "lehrkraft", wer, "phase_umbenannt", phase_id=ph["id"], alt=ph["name"], name=name)
+                ereignis("phase_umbenannt", phase_id=ph["id"], alt=ph["name"], name=name)
         elif aktion == "neu":
             name = _text(d.get("name"), "einen Namen", MAX_PHASE)
             if len(ids) >= 20:
                 raise ProjektFehler("Mehr als 20 Oberpunkte gehen nicht.")
             phid = con.execute("INSERT INTO phase (projekt_id, pos, name) VALUES (?, ?, ?)", (pid, len(ids), name)).lastrowid
-            db.ereignis(con, pid, "lehrkraft", wer, "phase_neu", phase_id=phid, name=name)
+            ereignis("phase_neu", phase_id=phid, name=name)
         elif aktion == "verschieben":
             ph = _phase(con, pid, d.get("phase_id"))
             i = ids.index(ph["id"])
@@ -224,7 +243,7 @@ def phasen_aendern(con, wer, pid, d):
             if 0 <= j < len(ids):
                 ids[i], ids[j] = ids[j], ids[i]
                 _neu_nummerieren(con, pid, ids)
-                db.ereignis(con, pid, "lehrkraft", wer, "phase_verschoben", phase_id=ph["id"], name=ph["name"], pos=j + 1)
+                ereignis("phase_verschoben", phase_id=ph["id"], name=ph["name"], pos=j + 1)
         elif aktion == "entfernen":
             ph = _phase(con, pid, d.get("phase_id"))
             if len(ids) == 1:
@@ -241,8 +260,8 @@ def phasen_aendern(con, wer, pid, d):
             con.execute("DELETE FROM phase WHERE id = ?", (ph["id"],))
             ids.remove(ph["id"])
             _neu_nummerieren(con, pid, ids)
-            db.ereignis(con, pid, "lehrkraft", wer, "phase_entfernt", phase_id=ph["id"], name=ph["name"], anzahl=n,
-                        ziel=ziel["name"] if ziel else None)
+            ereignis("phase_entfernt", phase_id=ph["id"], name=ph["name"], anzahl=n,
+                     ziel=ziel["name"] if ziel else None)
         elif aktion == "standard":
             std = standard_phasen(con)
             if not std:
@@ -268,7 +287,7 @@ def phasen_aendern(con, wer, pid, d):
             for name in std:
                 con.execute("UPDATE phase SET name = ? WHERE id = ?", (name, zuordnung[name]))
             _neu_nummerieren(con, pid, [zuordnung[name] for name in std])
-            db.ereignis(con, pid, "lehrkraft", wer, "phasen_standard")
+            ereignis("phasen_standard")
         else:
             raise ProjektFehler("Unbekannte Aktion.")
     return phasen_sicht(con, pid)

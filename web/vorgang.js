@@ -56,14 +56,11 @@ const Vorgang = (() => {
       : el('div', { class: 'vg-n ' + (n.art === 'intern' ? 'intern' : n.wer_art === 'team' ? 'team' : 'lehrkraft') + (rolle === n.wer_art ? ' ich' : '') },
         el('div', { class: 'vg-kopf' }, el('b', { text: wer(n) }), n.art === 'intern' ? el('span', { class: 'chip', text: 'intern' }) : null, ' · ' + wann(n.zeit)),
         el('div', { class: 'vg-blase' }, n.text ? el('div', { class: 'vortext', text: n.text }) : null,
-          n.bild ? el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + n.bild, alt: 'Foto', onclick: () => gross(bildBasis + '/bild/' + n.bild) }) : null))));
+          n.bild ? el('button', { type: 'button', class: 'vg-bild-knopf', 'aria-label': 'Foto groß anzeigen', onclick: () => gross(bildBasis + '/bild/' + n.bild) },
+            el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + n.bild, alt: 'Foto zur Nachricht' })) : null))));
   }
 
-  function gross(url) {
-    const huelle = el('div', { class: 'tafel-ansicht bild', onclick: () => huelle.remove() },
-      el('img', { src: url, alt: 'Foto' }), el('div', { class: 'tafel-leiste', text: 'antippen zum Schließen' }));
-    document.body.appendChild(huelle);
-  }
+  function gross(url) { T.bildGross(url, 'Foto zur Nachricht'); }
 
   // Antwortfeld. senden({text, intern, bild}, erledigt) -> Promise<bool>
   function antwortfeld(rolle, senden) {

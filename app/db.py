@@ -497,6 +497,11 @@ MIGRATIONEN = [
         aktiv INTEGER NOT NULL DEFAULT 1,
         erstellt TEXT NOT NULL)
     """,
+    # 16: Das Team darf die Oberpunkte seines Tracking-Sheets selbst aendern; die Lehrkraft kann das je Projekt sperren.
+    # Nur eine neue Spalte (Vorgabe: erlaubt), vorhandene Werte bleiben.
+    """
+    ALTER TABLE projekt ADD COLUMN team_oberpunkte INTEGER NOT NULL DEFAULT 1
+    """,
 ]
 
 

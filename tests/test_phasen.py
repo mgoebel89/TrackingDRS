@@ -70,6 +70,27 @@ class Phasen(unittest.TestCase):
         with self.assertRaises(projekte.ProjektFehler):   # mindestens einer bleibt
             self.aendern(aktion="entfernen", phase_id=self.ph("Informieren")["id"])
 
+    def test_team_darf_aendern_bis_die_lehrkraft_sperrt(self):
+        team = lambda **d: projekte.phasen_aendern(self.con, "Team", self.pid, d, wer_art="team")
+        self.assertTrue(projekte.phasen_sicht(self.con, self.pid)["team_darf"])   # Vorgabe: erlaubt
+        self.assertTrue(sheet.lesen(self.con, self.pid)["projekt"]["team_oberpunkte"])
+        team(aktion="umbenennen", phase_id=self.ph("Planen")["id"], name="Konstruktion")
+        team(aktion="neu", name="Präsentieren")
+        e = self.con.execute("SELECT wer_art, wer, art FROM ereignis WHERE art LIKE 'phase%' ORDER BY id").fetchall()
+        self.assertEqual([tuple(x) for x in e], [("team", "Team", "phase_umbenannt"), ("team", "Team", "phase_neu")])
+        with self.assertRaises(projekte.ProjektFehler):   # den Schalter stellt nur die Lehrkraft
+            team(aktion="team_erlauben", wert=False)
+        self.aendern(aktion="team_erlauben", wert=False)
+        self.assertFalse(projekte.phasen_sicht(self.con, self.pid)["team_darf"])
+        with self.assertRaises(projekte.ProjektFehler):
+            team(aktion="umbenennen", phase_id=self.ph("Konstruktion")["id"], name="Planen")
+        self.aendern(aktion="umbenennen", phase_id=self.ph("Konstruktion")["id"], name="Planen")   # Lehrkraft darf weiter
+        self.aendern(aktion="team_erlauben", wert=True)
+        team(aktion="standard")
+        self.assertEqual(self.namen(), STANDARD)
+        self.assertEqual([z[0] for z in self.con.execute("SELECT daten FROM ereignis WHERE art = 'oberpunkte_team' ORDER BY id")],
+                         ['{"erlaubt": false}', '{"erlaubt": true}'])
+
 
 if __name__ == "__main__":
     unittest.main()
