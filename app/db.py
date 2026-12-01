@@ -483,6 +483,20 @@ MIGRATIONEN = [
                text, 0, projekt_id, (SELECT id FROM lehrkraft WHERE kuerzel = n.wer), wer, erstellt, geaendert, verworfen
         FROM (SELECT *, trim(substr(trim(text), 1, instr(trim(text) || char(10), char(10)) - 1)) AS z FROM notiz) n
     """,
+    # 15: Projekttag ohne Besprechung: das Projekt laeuft (Ampeln, Version zum Buchungsschluss), nur Besprechungstermine
+    # gibt es nicht. Als einzelner Tag (projekttag) oder als Zeitraum je Klasse wie ein Ausfall. Nur Neues, nichts geaendert.
+    """
+    ALTER TABLE projekttag ADD COLUMN ohne_besprechung INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE besprechungsfrei (
+        id INTEGER PRIMARY KEY,
+        lehrkraft_id INTEGER NOT NULL REFERENCES lehrkraft(id),
+        klasse TEXT NOT NULL DEFAULT '',
+        von TEXT NOT NULL,
+        bis TEXT NOT NULL,
+        grund TEXT NOT NULL DEFAULT '',
+        aktiv INTEGER NOT NULL DEFAULT 1,
+        erstellt TEXT NOT NULL)
+    """,
 ]
 
 

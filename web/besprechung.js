@@ -411,7 +411,10 @@ const Besprechung = (() => {
         el('section', { class: 'karte b-termin' },
           T.symbol('kalender'),
           el('div', {}, el('div', { class: 'leise klein-text', text: 'Nächste Besprechung' }), el('b', { text: terminText(B) }),
-            B.termin ? null : el('span', { class: 'leise klein-text', text: ' · Termin in der Übersicht buchen' })),
+            B.termin ? null : el('span', { class: 'leise klein-text', text: ' · Termin in der Übersicht buchen' }),
+            B.ohne_besprechung ? el('div', { class: 'klein-text b-ohne', text: 'In ' + T.kwText(B.ohne_besprechung.woche) + ' gibt es keine Besprechung' +
+              (B.ohne_besprechung.grund !== 'keine Besprechung' ? ' (' + B.ohne_besprechung.grund + ')' : '') +
+              '. Was ihr hier eintragt, kommt in die nächste Besprechung.' }) : null),
           el('div', { class: 'b-marken' },
             el('span', { class: B.vorbereitung ? 'ok' : '', text: 'Stand eingetragen' }),
             el('span', { class: themen.length ? 'ok' : '', text: 'Themen notiert' })),

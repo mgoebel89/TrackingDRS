@@ -62,9 +62,12 @@ const Termine = (() => {
         onclick: () => buchen(w, tag, p) }, el('span', { class: 'mono', text: p.uhrzeit }), el('span', { text }));
     }
 
+    const ohneText = g => 'keine Besprechung' + (g && g !== 'keine Besprechung' ? ' (' + g + ')' : '');
+
     function woche(w) {
       const b = w.buchung;
-      const status = b ? el('span', { class: 'chip blau', text: '✓ gebucht' })
+      const status = w.ohne_besprechung ? el('span', { class: 'chip', text: ohneText(w.ohne_besprechung) })
+        : b ? el('span', { class: 'chip blau', text: '✓ gebucht' })
         : w.schluss > S.daten.jetzt ? el('span', { class: 'chip', text: 'noch offen' }) : el('span', { class: 'chip rot', text: 'kein Termin' });
       return el('div', { class: 'termin-woche' + (lehrkraft ? ' karte' : '') },
         el('div', { class: 'zeile' }, el('h3', { text: T.kwText(w.woche) }), status,
@@ -75,14 +78,20 @@ const Termine = (() => {
         w.tage.map(tag => el('div', { class: 'termin-tag' },
           el('div', { class: 'zeile' }, el('b', { text: T.kurzTag(tag.datum) }),
             el('span', { class: 'leise', text: 'Projektzeit ' + tag.von + '–' + tag.bis + ' · ' + tag.lehrkraft }),
-            tag.offen || lehrkraft ? null : el('span', { class: 'chip', text: 'Buchung geschlossen' })),
-          el('div', { class: 'plaetze' }, tag.plaetze.map(p => platzKnopf(w, tag, p))))));
+            tag.ohne_besprechung || tag.offen || lehrkraft ? null : el('span', { class: 'chip', text: 'Buchung geschlossen' })),
+          tag.ohne_besprechung ? el('div', { class: 'leise', text: 'Projekt läuft, ' + ohneText(tag.ohne_besprechung) + '.' })
+            : el('div', { class: 'plaetze' }, tag.plaetze.map(p => platzKnopf(w, tag, p))))));
     }
 
     // Team: der eigene Termin oder "Termin buchen"; gebucht wird in einem kleinen Fenster (am Handy von unten), das
     // erst die Projekttage der Woche und dann nur die freien Zeiten des gewaehlten Tags zeigt
     function teamKompakt(w) {
       const b = w.buchung;
+      if (w.ohne_besprechung) {
+        return el('div', { class: 'banner termin-banner' }, el('b', { text: 'In ' + T.kwText(w.woche) + ' gibt es keine Besprechung.' }),
+          w.ohne_besprechung !== 'keine Besprechung' ? el('span', { class: 'leise', text: ' Grund: ' + w.ohne_besprechung }) : null,
+          el('div', { class: 'leise klein-text', text: 'Das Projekt läuft weiter. Setzt eure Ampeln wie immer.' }));
+      }
       const frei = t => t.plaetze.filter(p => p.buchbar);
       const buchbar = w.tage.some(t => frei(t).length);
       if (b) {
@@ -137,7 +146,8 @@ const Termine = (() => {
       if (!d.wochen.length) {
         return T.setzen(ort, el('div', { class: 'leer', text: 'In den nächsten Wochen gibt es keine Projekttage (Ferien oder Projektende).' }));
       }
-      if (!lehrkraft) return T.setzen(ort, teamKompakt(d.wochen[0]));   // Team: aktuelle Woche, Buchen im Fenster
+      // Team: aktuelle Woche, Buchen im Fenster; faellt ihre Besprechung aus, dazu die naechste Woche
+      if (!lehrkraft) return T.setzen(ort, el('div', { class: 'stapel-eng' }, d.wochen.map(teamKompakt)));
       T.setzen(ort, el('div', { class: 'stapel' }, d.wochen.map(woche),
         el('p', { class: 'leise', text: lehrkraft ? 'Freien Termin anklicken, um ihn für das Team einzutragen oder umzubuchen. Du darfst auch nach dem Buchungsschluss ändern.'
           : 'Freien Termin antippen zum Buchen oder Umbuchen. Je Woche ein Termin. Bis zum Termin Raster und Ampeln aktualisieren.' })));

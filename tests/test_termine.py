@@ -195,6 +195,94 @@ class Termine(unittest.TestCase):
         self.assertEqual(d["ausfallwochen"], {"2026-12-28": "Weihnachtsferien"})   # KW 52 hat ohnehin keinen Projekttag
         self.assertNotIn("2026-12-28", d["projektwochen"])
 
+    # --- Projekttag ohne Besprechung ---
+
+    def test_tag_ohne_besprechung(self):
+        from app import besprechung
+        aid = self.aufgabe(self.klima, "Lüfter auslegen", plan=["2026-11-02"])
+        termine.buchen(self.con, self.klima, "team", "Team", self.regel, "2026-11-03", "08:45")
+        vorschau = termine.betroffene_buchungen(self.con, self.gob, {"regel_id": self.regel, "datum": "2026-11-03"})
+        self.assertEqual(vorschau, [{"team": "Klimaanlage", "datum": "2026-11-03", "uhrzeit": "08:45"}])
+        termine.tag_anpassen(self.con, self.gob, self.regel, "2026-11-03", {"ohne_besprechung": True, "grund": "Klassenarbeit"})
+        # der Projekttag findet statt, nur ohne Termine; die Buchung ist abgesagt, nicht geloescht
+        self.assertIn("2026-11-03", self.tage(self.klima))
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM buchung WHERE aktiv = 0").fetchone()[0], 1)
+        self.assertEqual(self.ereignisse(self.klima, "termin_entfallen")[0]["grund"], "keine Besprechung (Klassenarbeit)")
+        with self.assertRaises(projekte.ProjektFehler):
+            termine.buchen(self.con, self.hub, "team", "Team", self.regel, "2026-11-03", "08:30")
+        with self.assertRaises(projekte.ProjektFehler):
+            termine.buchen(self.con, self.hub, "lehrkraft", "gob", self.regel, "2026-11-03", "08:30")
+        # Hinweis fuers Team mit dem abgesagten Termin, keine Termin-Warnung; die naechste Projektwoche ist buchbar
+        w = {x["art"]: x for x in termine.warnungen(self.con, self.klima) if x.get("woche") in ("2026-11-02", None) or x["art"] == "termin_offen"}
+        self.assertEqual(w["keine_besprechung"]["stufe"], "hinweis")
+        self.assertIn("Di 03.11., 08:45 entfällt (Klassenarbeit)", w["keine_besprechung"]["text"])
+        self.assertEqual(w["termin_offen"]["woche"], "2026-11-16")
+        self.assertIn("ampel_offen", w)   # die Ampel bleibt Pflicht
+        hub = {x["art"]: x["text"] for x in termine.warnungen(self.con, self.hub)}
+        self.assertEqual(hub["keine_besprechung"], "In KW 45 gibt es keine Besprechung (Klassenarbeit). "
+                                                   "Das Projekt läuft weiter, die Ampeln braucht es trotzdem.")
+        # das Team sieht die ausfallende und die naechste Woche
+        sicht = termine.termin_sicht(self.con, self.klima, wochen=6, aktuell=True)["wochen"]
+        self.assertEqual([(x["woche"], x["ohne_besprechung"]) for x in sicht], [("2026-11-02", "Klassenarbeit"), ("2026-11-16", None)])
+        self.assertEqual(sicht[0]["tage"][0]["plaetze"], [])
+        # Besprechung: was das Team eintraegt, gehoert in die naechste
+        self.assertEqual(besprechung.aktuelle_woche(self.con, self.klima), "2026-11-16")
+        self.assertEqual(besprechung.lesen(self.con, self.klima)["ohne_besprechung"], {"woche": "2026-11-02", "grund": "Klassenarbeit"})
+        # Lehrkraft: Tag mit Grund, ohne Termine, ohne "Teams ohne Termin"
+        t = termine.uebersicht(self.con, self.gob, "2026-11-02", wochen=1)["tage"][0]
+        self.assertEqual((t["ohne_besprechung"], t["ohne_tag"], t["plaetze"], t["ohne_termin"], t["entfaellt"]),
+                         ("Klassenarbeit", True, [], [], None))
+        # Version zum Buchungsschluss entsteht trotzdem
+        self.uhr("2026-11-02T18:00:30")
+        self.assertEqual(termine.faellige_versionen(self.con), 2)
+        self.assertIn("nicht_aktualisiert", self.arten(self.klima))
+        sheet.aendern(self.con, self.klima, "team", "Team", {"aktion": "ampel", "aufgabe_id": aid, "woche": "2026-11-02", "ampel": "g"})
+        # zuruecksetzen: der Tag hat wieder Termine
+        termine.tag_anpassen(self.con, self.gob, self.regel, "2026-11-03", {"zuruecksetzen": True})
+        t = termine.uebersicht(self.con, self.gob, "2026-11-02", wochen=1)["tage"][0]
+        self.assertEqual((t["ohne_besprechung"], len(t["plaetze"])), (None, 6))
+
+    def test_ohne_besprechung_an_einem_von_zwei_tagen(self):
+        """Zwei Projekttage in der Woche, nur einer faellt aus: das Team erfaehrt, warum sein Termin weg ist, und bucht neu."""
+        do = termine.regel_anlegen(self.con, self.gob, self.regel_daten(wochentag=3, fenster_von="10:00", fenster_bis="11:00"))
+        termine.buchen(self.con, self.klima, "team", "Team", do, "2026-11-05", "10:15")
+        termine.tag_anpassen(self.con, self.gob, do, "2026-11-05", {"ohne_besprechung": True, "grund": "Klassenarbeit"})
+        w = {x["art"]: x["text"] for x in termine.warnungen(self.con, self.klima)}
+        self.assertEqual(w["termin_abgesagt"], "Eure Besprechung am Do 05.11., 10:15 entfällt: keine Besprechung (Klassenarbeit). "
+                                               "Bitte einen anderen Termin buchen.")
+        self.assertIn("termin_offen", w)
+        self.assertNotIn("keine_besprechung", w)
+        # nach dem Buchungsschluss: kein Vorwurf "kein Termin gebucht", das Team hatte ja gebucht
+        self.uhr("2026-11-02T18:30:00")
+        w = {x["art"]: x["text"] for x in termine.warnungen(self.con, self.klima)}
+        self.assertNotIn("termin_fehlt", w)
+        self.assertTrue(w["termin_abgesagt"].endswith("(Klassenarbeit)."))
+        termine.buchen(self.con, self.klima, "lehrkraft", "gob", self.regel, "2026-11-03", "08:30")
+        self.assertNotIn("termin_abgesagt", {x["art"] for x in termine.warnungen(self.con, self.klima)})
+
+    def test_zeitraum_ohne_besprechung(self):
+        termine.buchen(self.con, self.klima, "team", "Team", self.regel, "2026-11-17", "09:00")
+        vorschau = termine.betroffene_buchungen(self.con, self.gob, {"von": "2026-11-16", "bis": "2026-12-04", "klasse": "bsmt 22b"})
+        self.assertEqual([b["team"] for b in vorschau], ["Klimaanlage"])
+        self.assertEqual(termine.betroffene_buchungen(self.con, self.gob, {"von": "2026-11-16", "bis": "2026-12-04", "klasse": "BSMT 21a"}), [])
+        with self.assertRaises(projekte.ProjektFehler):   # endet vor dem Beginn
+            termine.besprechungsfrei_anlegen(self.con, self.gob, {"von": "2026-11-20", "bis": "2026-11-16"})
+        termine.besprechungsfrei_anlegen(self.con, self.gob, {"von": "2026-11-21", "bis": "2026-11-21", "klasse": "BSMT 21a"})
+        fid = termine.besprechungsfrei_anlegen(self.con, self.gob, {"von": "2026-11-16", "bis": "2026-12-04", "klasse": "bsmt 22b"})
+        u = termine.uebersicht(self.con, self.gob, "2026-11-16", wochen=3)
+        self.assertEqual([(t["datum"], t["ohne_besprechung"], t["ohne_tag"]) for t in u["tage"]],
+                         [("2026-11-17", "keine Besprechung", False), ("2026-12-01", "keine Besprechung", False)])
+        self.assertEqual([z["klasse"] for z in u["besprechungsfrei"]], ["bsmt 22b", "BSMT 21a"])
+        self.assertEqual(self.ereignisse(self.klima, "termin_entfallen")[0]["grund"], "keine Besprechung")
+        self.uhr("2026-11-16T09:00:00")
+        self.assertIn("In KW 47 gibt es keine Besprechung. Das Projekt", {x["art"]: x["text"] for x in termine.warnungen(self.con, self.hub)}["keine_besprechung"])
+        with self.assertRaises(projekte.ProjektFehler):   # fremder Zeitraum
+            termine.besprechungsfrei_entfernen(self.con, self.scu, fid)
+        termine.besprechungsfrei_entfernen(self.con, self.gob, fid)
+        u = termine.uebersicht(self.con, self.gob, "2026-11-16", wochen=3)
+        self.assertEqual([t["ohne_besprechung"] for t in u["tage"]], [None, None])
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM besprechungsfrei").fetchone()[0], 2)   # nichts geloescht
+
     def test_team_sieht_nur_aktuelle_woche(self):
         termine.ferien_anlegen(self.con, self.gob, {"von": "2026-11-16", "bis": "2026-11-20", "name": "Herbstferien"})
         wochen = lambda: [w["woche"] for w in termine.termin_sicht(self.con, self.klima, wochen=6, aktuell=True)["wochen"]]

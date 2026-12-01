@@ -1103,6 +1103,20 @@ def api_ausfall_entfernen(h, con, daten, aid):
     h.antwort(200, {"ok": True})
 
 
+def api_besprechungsfrei_anlegen(h, con, daten):
+    termine.besprechungsfrei_anlegen(con, h.konto(con), daten)
+    h.antwort(200, {"ok": True})
+
+
+def api_besprechungsfrei_entfernen(h, con, daten, fid):
+    termine.besprechungsfrei_entfernen(con, h.konto(con), _ganzzahl(fid))
+    h.antwort(200, {"ok": True})
+
+
+def api_betroffen(h, con, daten):
+    h.antwort(200, {"buchungen": termine.betroffene_buchungen(con, h.konto(con), daten)})
+
+
 def api_ferien_anlegen(h, con, daten):
     termine.ferien_anlegen(con, h.konto(con), daten)
     h.antwort(200, {"ok": True})
@@ -1204,6 +1218,9 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/termine/regeln/(\d+)/tag", api_tag_anpassen),
     ("POST", r"/api/termine/ausfaelle", api_ausfall_anlegen),
     ("POST", r"/api/termine/ausfaelle/(\d+)/entfernen", api_ausfall_entfernen),
+    ("POST", r"/api/termine/besprechungsfrei", api_besprechungsfrei_anlegen),
+    ("POST", r"/api/termine/besprechungsfrei/(\d+)/entfernen", api_besprechungsfrei_entfernen),
+    ("POST", r"/api/termine/betroffen", api_betroffen),
     ("POST", r"/api/termine/ferien", api_ferien_anlegen),
     ("POST", r"/api/termine/ferien/(\d+)/entfernen", api_ferien_entfernen),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})", api_team),

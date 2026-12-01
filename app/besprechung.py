@@ -2,7 +2,8 @@
 (Absprachen, Auftraege mit Frist, Meilensteine) und Abschliessen mit Protokoll.
 
 Eine Besprechung gehoert zu einem Projekt und einer Woche. Aktuell ist die frueheste Woche mit gebuchtem Termin (ab vor
-sechs Tagen), deren Besprechung noch nicht abgeschlossen ist; ohne Buchung die laufende Woche. Die Zeile entsteht beim
+sechs Tagen), deren Besprechung noch nicht abgeschlossen ist; ohne Buchung die laufende Woche (Wochen, in denen die
+Besprechung ausfaellt, werden uebersprungen: was das Team dann eintraegt, gehoert in die naechste). Die Zeile entsteht beim
 ersten Eintrag. Eintraege (Post-its) haengen am Projekt: offene Auftraege, Fragen und Ideen wandern so von selbst in die
 naechste Besprechung. Lehrernotizen sieht das Team nie, auch nicht im Protokoll. Nichts wird geloescht, nur verworfen.
 """
@@ -59,7 +60,15 @@ def aktuelle_woche(con, pid):
             return b["woche"]
     diese = montag(heute)
     z = _zeile(con, pid, diese.isoformat())
-    return diese.isoformat() if z is None or not z["abgeschlossen"] else (diese + 7 * TAG).isoformat()
+    woche = diese if z is None or not z["abgeschlossen"] else diese + 7 * TAG
+    # Wochen ohne Besprechung ueberspringen: was das Team dann eintraegt, gehoert in die naechste Besprechung
+    p = _projekt(con, pid)
+    if termine.woche_ohne_besprechung(con, p, woche):
+        for _ in range(10):   # zur naechsten Woche, in der es eine Besprechung gibt (Wochen ohne Projekttag zaehlen nicht)
+            woche += 7 * TAG
+            if any(not t["ohne_besprechung"] for t in termine.projekt_tage(con, p, woche, woche + 6 * TAG)):
+                break
+    return woche.isoformat()
 
 
 def _termin(con, pid, woche):
@@ -241,6 +250,10 @@ def lesen(con, pid, lehrkraft=False):
         "projektwochen": termine.projektwochen(con, _projekt(con, pid)),
         "projekt_titel": _projekt(con, pid)["titel"],   # fuer Dateinamen (PDF, Bild)
     }
+    diese = montag(_heute()).isoformat()
+    grund = termine.woche_ohne_besprechung(con, _projekt(con, pid), diese) if woche != diese else None
+    if grund:
+        d["ohne_besprechung"] = {"woche": diese, "grund": grund}
     if lehrkraft:
         d["zusammenfassung"] = zusammenfassung(con, pid, woche)
         d["notizen"] = z["notizen"] if z else ""

@@ -36,6 +36,7 @@ SCHUELERDATEN = {
 LEHRKRAFT_UND_SYSTEM = {
     "einstellung", "lehrkraft", "abgemeldet", "projekt_lehrkraft", "projektzeit", "projekttag", "bestellfenster", "ausfall",
     "ferien", "kalender_abo", "kalender_termin", "vorlage", "gelesen", "notiz", "lehrernotiz", "lehrernotiz_gelesen",
+    "besprechungsfrei",
 }
 # Tabelle -> Grund. Nur Tabellen aus LEHRKRAFT_UND_SYSTEM. Deren Zeilen duerfen sich beim Update aendern.
 ERLAUBT_VERAENDERT = {}
@@ -216,15 +217,15 @@ class Waechter(unittest.TestCase):
         self.ordner = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.ordner, True)
         self.pfad = EINGEFROREN[-1]
-        self.basis = version_von(self.pfad)
+        self.neu = len(db.MIGRATIONEN) + 1   # Nummer der absichtlich falschen Migration, nach allen echten
 
     def mit_migration(self, sql, ohne_fk=False):
         anlegen(self.ordner, self.pfad)
         vorher = stand(self.ordner)
         eintrag = (db.OHNE_FK, sql) if ohne_fk else sql
-        with mock.patch.object(db, "MIGRATIONEN", db.MIGRATIONEN[:self.basis] + [eintrag]):
+        with mock.patch.object(db, "MIGRATIONEN", db.MIGRATIONEN + [eintrag]):
             update_ausfuehren(self.ordner)
-            funde = eingriffe(self.basis + 1)
+            funde = eingriffe(self.neu)
         return abweichungen(vorher, stand(self.ordner)), funde
 
     def test_loeschen(self):
@@ -270,7 +271,7 @@ class Waechter(unittest.TestCase):
                 SELECT id, projekt_id, woche, titel, verworfen, erstellt FROM meilenstein;
             DROP TABLE meilenstein;
             ALTER TABLE meilenstein_neu RENAME TO meilenstein"""
-        with mock.patch.dict(ERLAUBTE_EINGRIFFE, {(self.basis + 1, "meilenstein"): "Neuaufbau, alles uebernommen"}):
+        with mock.patch.dict(ERLAUBTE_EINGRIFFE, {(self.neu, "meilenstein"): "Neuaufbau, alles uebernommen"}):
             fehler, funde = self.mit_migration(sql, ohne_fk=True)
         self.assertEqual((fehler, funde), ([], []))
 

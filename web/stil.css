@@ -802,6 +802,7 @@ nav.seite { scrollbar-width: thin; }
 .b-termin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .b-termin > .symbol { width: 30px; height: 30px; color: var(--blau); }
 .b-termin b { font-size: 1.1rem; display: block; }
+.b-ohne { margin-top: 6px; padding: 6px 10px; border-radius: var(--r); background: var(--blau-hell); color: var(--text); }
 .b-termin > .leise.klein-text, .b-termin > div:last-child:not(.b-marken) { flex-basis: 100%; }
 .b-marken { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 .b-marken span { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--linie-stark); color: var(--leise); }

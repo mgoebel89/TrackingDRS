@@ -511,6 +511,17 @@ async function termineZeigen() {
       : el('div', { class: 'leise', text: 'Keine Ausfälle eingetragen.' }),
     el('div', {}, el('button', { type: 'button', onclick: () => ausfallDialog(d) }, '+ Ausfall')));
 
+  const freiKarte = el('section', { class: 'karte stapel' },
+    el('h2', { class: 'dreieck', text: 'Ohne Besprechung' }),
+    el('p', { class: 'leise', text: 'Zeiträume, in denen die Projekte laufen, aber keine Besprechungen stattfinden (z. B. Prüfungswoche). Einzelne Tage stellst du in der Wochenansicht über „⋯“ um.' }),
+    d.besprechungsfrei.length ? el('div', { class: 'eintraege' }, d.besprechungsfrei.map(a => el('div', { class: 'zeile' },
+      el('span', { class: 'mono', text: spanne(a.von, a.bis) }), el('span', { class: 'chip' + (a.klasse ? ' blau' : ''), text: a.klasse || 'alle' }),
+      el('span', { text: a.grund || 'ohne Grund' }),
+      el('span', { class: 'rechts' }, el('button', { type: 'button', class: 'leicht', onclick: () => entfernen('/api/termine/besprechungsfrei/' + a.id,
+        'Der Zeitraum ' + spanne(a.von, a.bis), 'Die Teams können dann wieder Besprechungstermine buchen. Abgesagte Termine werden nicht wiederhergestellt.') }, 'Entfernen')))))
+      : el('div', { class: 'leise', text: 'Keine Zeiträume eingetragen.' }),
+    el('div', {}, el('button', { type: 'button', onclick: () => besprechungsfreiDialog(d) }, '+ Zeitraum ohne Besprechung')));
+
   const ferienKarte = el('section', { class: 'karte stapel' },
     el('h2', { class: 'dreieck', text: 'Ferien' }),
     el('p', { class: 'leise', text: 'Gelten für alle Lehrkräfte. Später kommen sie automatisch aus dem Schulkalender-Abo.' }),
@@ -524,7 +535,7 @@ async function termineZeigen() {
   T.setzen(inhalt,
     el('div', { class: 'werkzeug' }, el('h1', { class: 'dreieck', text: 'Termine' }),
       el('button', { type: 'button', class: 'haupt', onclick: () => regelDialog(d) }, '+ Projektzeit')),
-    regelKarte, wochenKarte, el('div', { class: 'raster zwei-spalten' }, ausfallKarte, ferienKarte));
+    regelKarte, wochenKarte, el('div', { class: 'raster zwei-spalten' }, ausfallKarte, freiKarte, ferienKarte));
 }
 
 // Wochenansicht wie in Outlook: Spalten Mo bis Fr, Uhrzeit von oben nach unten. Nur gebuchte Besprechungen stehen als
@@ -536,7 +547,7 @@ const PX_JE_MIN = 1.4;
 
 function wochenAnsicht(d) {
   const tageDerWoche = [0, 1, 2, 3, 4].map(i => tageSpaeter(d.von, i));
-  const stattfinden = d.tage.filter(t => !t.entfaellt);
+  const stattfinden = d.tage.filter(t => !t.entfaellt && !t.ohne_besprechung);   // Tage mit Besprechungsterminen
   const anfang = stattfinden.length ? Math.floor(Math.min(...stattfinden.map(t => MIN(t.fenster_von))) / 30) * 30 - 30 : 8 * 60;
   const ende = stattfinden.length ? Math.ceil(Math.max(...stattfinden.map(t => MIN(t.fenster_bis))) / 30) * 30 + 30 : 12 * 60;
   const hoehe = (ende - anfang) * PX_JE_MIN, y = u => (MIN(u) - anfang) * PX_JE_MIN;
@@ -548,6 +559,7 @@ function wochenAnsicht(d) {
     return el('div', { class: 'wg-kopf' + (tage.length ? '' : ' leer') }, el('b', { text: T.kurzTag(datum) }),
       tage.map(t => el('span', { class: 'wg-tag-chip' }, el('span', { class: 'chip blau', text: t.klasse }),
         t.angepasst ? el('span', { class: 'chip', text: 'angepasst' }) : null,
+        t.ohne_besprechung ? el('span', { class: 'chip', text: 'ohne Besprechung' }) : null,
         !t.entfaellt || t.gestrichen ? el('button', { type: 'button', class: 'leicht wg-mehr', title: 'Tag anpassen', 'aria-label': 'Tag ' + T.kurzTag(datum) + ' anpassen',
           onclick: () => tagDialog(t) }, '⋯') : null)));
   };
@@ -558,6 +570,12 @@ function wochenAnsicht(d) {
     if (!tage.length) { s.appendChild(el('div', { class: 'wg-hinweis', text: 'kein Projekttag' })); return s; }
     tage.forEach(t => {
       if (t.entfaellt) { s.classList.add('frei'); s.appendChild(el('div', { class: 'wg-hinweis', text: 'entfällt: ' + t.entfaellt })); return; }
+      if (t.ohne_besprechung) {
+        s.classList.add('frei');
+        s.appendChild(el('div', { class: 'wg-hinweis', text: 'Projekt läuft, keine Besprechung' +
+          (t.ohne_besprechung !== 'keine Besprechung' ? ': ' + t.ohne_besprechung : '') + (t.ohne_tag ? '' : ' (Zeitraum)') }));
+        return;
+      }
       s.appendChild(el('div', { class: 'wg-fenster', title: t.klasse + ' · Besprechungen ' + t.fenster_von + '–' + t.fenster_bis,
         style: 'top:' + y(t.fenster_von) + 'px;height:' + (MIN(t.fenster_bis) - MIN(t.fenster_von)) * PX_JE_MIN + 'px' }));
       t.plaetze.forEach(p => {
@@ -588,7 +606,7 @@ function wochenAnsicht(d) {
     el('div', { class: 'kal-leg leise klein-text' },
       el('span', {}, el('span', { class: 'wg-termin muster' }, 'Kästchen'), ' gebuchte Besprechung: Klick öffnet, verschiebt oder sagt ab'),
       el('span', {}, el('span', { class: 'wg-fenster muster' }), ' Besprechungsfenster: Klick auf eine freie Zeit trägt ein Team ein'),
-      el('span', { text: '⋯ am Tageskopf: Tag anpassen oder streichen' })));
+      el('span', { text: '⋯ am Tageskopf: Tag anpassen, ohne Besprechung oder streichen' })));
 }
 
 async function eintragenDialog(t, p) {
@@ -602,7 +620,7 @@ async function eintragenDialog(t, p) {
 
 async function terminDialog(d, t, p) {
   // freie Zeiten derselben Klasse in dieser Woche zum Verschieben
-  const frei = d.tage.filter(x => !x.entfaellt && x.klasse === t.klasse).flatMap(x => x.plaetze.filter(q => !q.team && !q.vergangen)
+  const frei = d.tage.filter(x => !x.entfaellt && !x.ohne_besprechung && x.klasse === t.klasse).flatMap(x => x.plaetze.filter(q => !q.team && !q.vergangen)
     .map(q => ({ wert: x.regel_id + '|' + x.datum + '|' + q.uhrzeit, text: T.kurzTag(x.datum) + ', ' + q.uhrzeit })));
   const ziel = el('select', {}, el('option', { value: '', text: frei.length ? 'nicht verschieben' : 'keine freie Zeit in dieser Woche' }),
     frei.map(f => el('option', { value: f.wert, text: f.text })));
@@ -686,12 +704,33 @@ async function regelBeenden(r) {
   if (ok) { T.meldung('Projektzeit beendet.'); zeigen(); }
 }
 
+// Welche gebuchten Termine eine Ausnahme absagen wuerde (vor dem Speichern)
+function betroffenAnzeige() {
+  const ort = el('div', { class: 'banner w', hidden: true, role: 'status' });
+  let nr = 0;
+  async function pruefen(daten) {
+    const meine = ++nr;
+    if (!daten) { ort.hidden = true; return; }
+    try {
+      const liste = (await T.api('POST', '/api/termine/betroffen', daten)).buchungen;
+      if (meine !== nr) return;
+      ort.hidden = !liste.length;
+      T.setzen(ort, el('b', { text: liste.length === 1 ? 'Dieser Termin wird abgesagt: ' : 'Diese ' + liste.length + ' Termine werden abgesagt: ' }),
+        liste.map(b => b.team + ' (' + T.kurzTag(b.datum) + ', ' + b.uhrzeit + ')').join(', '),
+        el('div', { class: 'leise klein-text', text: 'Die Teams sehen in ihrer Übersicht, dass die Besprechung entfällt.' }));
+    } catch (e) { if (meine === nr) ort.hidden = true; }
+  }
+  return { ort, pruefen };
+}
+
 async function tagDialog(t) {
   const art = el('select', {},
     el('option', { value: 'anpassen', text: 'Termine an diesem Tag anpassen' }),
-    el('option', { value: 'streichen', text: 'Tag streichen (keine Besprechungen)' }),
-    t.angepasst || t.gestrichen ? el('option', { value: 'zuruecksetzen', text: 'Wie in der Regel' }) : null);
-  art.value = t.gestrichen ? 'zuruecksetzen' : 'anpassen';
+    el('option', { value: 'ohne', text: 'Projekt läuft, keine Besprechung' }),
+    el('option', { value: 'streichen', text: 'Projekttag streichen (Projekt ruht)' }),
+    t.angepasst || t.gestrichen || t.ohne_tag ? el('option', { value: 'zuruecksetzen', text: 'Wie in der Regel' }) : null);
+  art.value = t.gestrichen || t.ohne_tag ? 'zuruecksetzen' : 'anpassen';
+  const betroffen = betroffenAnzeige();
   const f = {
     fenster_von: el('input', { type: 'time', value: t.fenster_von }),
     fenster_bis: el('input', { type: 'time', value: t.fenster_bis }),
@@ -699,16 +738,30 @@ async function tagDialog(t) {
     grund: el('input', { maxlength: '120', value: t.grund || '', placeholder: 'z. B. Exkursion' }),
   };
   const zeiten = el('div', { class: 'felder drei' }, T.feld('Besprechungen von', f.fenster_von), T.feld('bis', f.fenster_bis), T.feld('je Termin (min)', f.laenge));
-  const grund = T.feld('Grund', f.grund, 'beim Streichen Pflicht; Teams mit Buchung sehen ihn im Verlauf');
-  const umschalten = () => { zeiten.hidden = art.value !== 'anpassen'; grund.hidden = art.value === 'zuruecksetzen'; };
+  const grund = T.feld('Grund', f.grund, 'beim Streichen Pflicht; Teams mit Buchung sehen ihn in ihrer Übersicht');
+  const erklaerung = el('p', { class: 'leise' });
+  const ERKLAERT = {
+    anpassen: 'Gebuchte Termine, die es danach nicht mehr gibt, entfallen.',
+    ohne: 'Der Projekttag findet statt, die Teams setzen ihre Ampeln wie immer. Es gibt nur keine Besprechungstermine. ' +
+      'Was die Teams für die Besprechung eintragen, kommt in die nächste.',
+    streichen: 'Der ganze Projekttag fällt aus. Die Woche zählt im Tracking-Sheet nicht als Projektwoche.',
+    zuruecksetzen: 'Der Tag gilt wieder so, wie die Projektzeit es vorgibt.',
+  };
+  const umschalten = () => {
+    zeiten.hidden = art.value !== 'anpassen';
+    grund.hidden = art.value === 'zuruecksetzen';
+    f.grund.placeholder = art.value === 'ohne' ? 'freiwillig, z. B. Klassenarbeit' : 'z. B. Exkursion';
+    erklaerung.textContent = ERKLAERT[art.value];
+    betroffen.pruefen(art.value === 'ohne' || art.value === 'streichen' ? { regel_id: t.regel_id, datum: t.datum } : null);
+  };
   art.addEventListener('change', umschalten);
   umschalten();
   const ok = await T.dialog({
     titel: T.kurzTag(t.datum) + ' · ' + t.klasse,
-    inhalt: el('div', { class: 'felder' }, T.feld('Was soll sich ändern?', art), zeiten, grund,
-      el('p', { class: 'leise', text: 'Gebuchte Termine, die es danach nicht mehr gibt, entfallen.' })),
+    inhalt: el('div', { class: 'felder' }, T.feld('Was soll sich ändern?', art), zeiten, grund, erklaerung, betroffen.ort),
     speichern: () => T.api('POST', '/api/termine/regeln/' + t.regel_id + '/tag', {
-      datum: t.datum, zuruecksetzen: art.value === 'zuruecksetzen', gestrichen: art.value === 'streichen', grund: f.grund.value,
+      datum: t.datum, zuruecksetzen: art.value === 'zuruecksetzen', gestrichen: art.value === 'streichen',
+      ohne_besprechung: art.value === 'ohne', grund: f.grund.value,
       fenster_von: f.fenster_von.value, fenster_bis: f.fenster_bis.value, laenge: Number(f.laenge.value) }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }
@@ -731,6 +784,29 @@ async function ausfallDialog(d) {
   if (ok) { T.meldung('Ausfall eingetragen.'); zeigen(); }
 }
 
+async function besprechungsfreiDialog(d) {
+  const f = {
+    von: el('input', { type: 'date', required: true, value: T.isoDatum(new Date()) }),
+    bis: el('input', { type: 'date' }),
+    klasse: el('select', {}, el('option', { value: '', text: 'alle meine Projektzeiten' }), d.klassen.map(k => el('option', { value: k, text: k }))),
+    grund: el('input', { maxlength: '120', placeholder: 'freiwillig, z. B. Prüfungswoche' }),
+  };
+  const betroffen = betroffenAnzeige();
+  const pruefen = () => betroffen.pruefen(f.von.value ? { von: f.von.value, bis: f.bis.value || f.von.value, klasse: f.klasse.value } : null);
+  [f.von, f.bis, f.klasse].forEach(e => e.addEventListener('change', pruefen));
+  pruefen();
+  const ok = await T.dialog({
+    titel: 'Zeitraum ohne Besprechung', knopf: 'Eintragen',
+    inhalt: el('div', { class: 'felder' },
+      el('div', { class: 'felder zwei' }, T.feld('Von', f.von), T.feld('Bis', f.bis, 'leer = nur ein Tag')),
+      T.feld('Für', f.klasse), T.feld('Grund', f.grund, 'Die Teams sehen ihn in ihrer Übersicht.'),
+      el('p', { class: 'leise', text: 'Die Projekttage finden statt, die Teams setzen ihre Ampeln wie immer. Es gibt nur keine Besprechungstermine.' }),
+      betroffen.ort),
+    speichern: () => T.api('POST', '/api/termine/besprechungsfrei', { von: f.von.value, bis: f.bis.value || f.von.value, klasse: f.klasse.value, grund: f.grund.value }),
+  });
+  if (ok) { T.meldung('Eingetragen.'); zeigen(); }
+}
+
 async function ferienDialog() {
   const f = {
     name: el('input', { required: true, maxlength: '80', placeholder: 'z. B. Herbstferien' }),
@@ -745,10 +821,10 @@ async function ferienDialog() {
   if (ok) { T.meldung('Ferien eingetragen.'); zeigen(); }
 }
 
-async function entfernen(url, was) {
+async function entfernen(url, was, folge) {
   const ok = await T.dialog({
     titel: 'Entfernen?', knopf: 'Entfernen', gefaehrlich: true,
-    inhalt: el('p', { text: was + ' wird entfernt. Die Projekttage in diesem Zeitraum finden dann wieder statt.' }),
+    inhalt: el('p', { text: was + ' wird entfernt. ' + (folge || 'Die Projekttage in diesem Zeitraum finden dann wieder statt.') }),
     speichern: () => T.api('POST', url + '/entfernen', {}),
   });
   if (ok) { T.meldung('Entfernt.'); zeigen(); }
