@@ -121,6 +121,8 @@ Python 3.11 oder neuer. Für die Kalender-Abos zusätzlich `icalendar` und `recu
 python3 -m unittest discover -s tests
 ```
 
+**Schülerdaten bleiben stehen.** Kein Update darf eingetragene Ergebnisse löschen oder verändern. `tests/test_schuelerdaten.py` legt eine eingefrorene Datenbank mit Beispieleinträgen an (`tests/daten/schuelerdaten_v14.sql`, Stand 0.12.1), spielt alle neueren Migrationen und den Dienststart darüber und prüft, dass jede Zeile und jede Datei unverändert erhalten ist. Neue Migrationen dürfen nur ergänzen (neue Tabellen, neue Spalten), jede neue Tabelle muss im Test als Schüler- oder Lehrkraftdaten eingeordnet werden. Die eingefrorene Datei wird nie angepasst; für ein neueres Schema kommt eine weitere dazu.
+
 ```bash
 python3 tests/dev_server.py 8461
 ```
