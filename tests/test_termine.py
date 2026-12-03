@@ -194,6 +194,13 @@ class Termine(unittest.TestCase):
         d = sheet.lesen(self.con, self.klima)
         self.assertEqual(d["ausfallwochen"], {"2026-12-28": "Weihnachtsferien"})   # KW 52 hat ohnehin keinen Projekttag
         self.assertNotIn("2026-12-28", d["projektwochen"])
+        # Projekttage je Woche fuer die Ansicht "Projekttage" (eine Spalte je Tag)
+        termine.regel_anlegen(self.con, self.gob, self.regel_daten(wochentag=3, rhythmus="jede", fenster_von="10:00", fenster_bis="11:00"))
+        tage = sheet.lesen(self.con, self.klima)["projekttage"]
+        self.assertEqual(tage["2026-11-02"], ["2026-11-03", "2026-11-05"])
+        self.assertEqual(tage["2026-11-09"], ["2026-11-12"])
+        self.assertNotIn("2026-12-28", tage)
+        self.assertEqual(sheet.lesen(self.con, self.fremd)["projekttage"], {})
 
     # --- Projekttag ohne Besprechung ---
 
@@ -259,6 +266,60 @@ class Termine(unittest.TestCase):
         self.assertTrue(w["termin_abgesagt"].endswith("(Klassenarbeit)."))
         termine.buchen(self.con, self.klima, "lehrkraft", "gob", self.regel, "2026-11-03", "08:30")
         self.assertNotIn("termin_abgesagt", {x["art"] for x in termine.warnungen(self.con, self.klima)})
+
+    def test_besprechung_freiwillig_in_der_projektzeit(self):
+        """Freiwillig: das Team darf buchen, ohne Buchung gibt es nur einen Hinweis und nach dem Schluss keine Warnung."""
+        termine.regel_aendern(self.con, self.gob, self.regel, {"besprechung": "freiwillig"})
+        t = termine.uebersicht(self.con, self.gob, "2026-11-02", wochen=1)["tage"][0]
+        self.assertEqual((t["freiwillig"], t["ohne_besprechung"], len(t["plaetze"])), (True, None, 6))
+        w = {x["art"]: x for x in termine.warnungen(self.con, self.klima)}
+        self.assertNotIn("termin_offen", w)
+        self.assertEqual(w["termin_freiwillig"]["stufe"], "hinweis")
+        self.assertIn("freiwillig", w["termin_freiwillig"]["text"])
+        sicht = termine.termin_sicht(self.con, self.klima, wochen=1)["wochen"][0]
+        self.assertTrue(sicht["freiwillig"])
+        self.uhr("2026-11-02T18:30:00")
+        w = {x["art"] for x in termine.warnungen(self.con, self.klima)}
+        self.assertFalse(w & {"termin_fehlt", "termin_offen", "termin_freiwillig"})
+        self.uhr("2026-11-02T10:00:00")
+        termine.buchen(self.con, self.klima, "team", "Team", self.regel, "2026-11-03", "08:30")   # buchen geht trotzdem
+        self.assertNotIn("termin_freiwillig", {x["art"] for x in termine.warnungen(self.con, self.klima)})
+        with self.assertRaises(projekte.ProjektFehler):
+            termine.regel_aendern(self.con, self.gob, self.regel, {"besprechung": "manchmal"})
+
+    def test_freiwillig_und_pflicht_an_einzelnen_tagen(self):
+        """Ein Tag kann von seiner Projektzeit abweichen; eine Woche mit einem Pflichttag braucht einen Termin."""
+        do = termine.regel_anlegen(self.con, self.gob, self.regel_daten(wochentag=3, fenster_von="10:00", fenster_bis="11:00",
+                                                                         besprechung="freiwillig"))
+        w = {x["art"] for x in termine.warnungen(self.con, self.klima)}
+        self.assertIn("termin_offen", w)   # dienstags Pflicht
+        termine.tag_anpassen(self.con, self.gob, self.regel, "2026-11-03", {"besprechung": "freiwillig"})
+        tage = termine.uebersicht(self.con, self.gob, "2026-11-02", wochen=1)["tage"]
+        self.assertEqual([(t["datum"], t["freiwillig"], t["angepasst"], t["besprechung_tag"]) for t in tage],
+                         [("2026-11-03", True, True, "freiwillig"), ("2026-11-05", True, False, None)])
+        self.uhr("2026-11-04T19:00:00")   # nach allen Buchungsschluessen der Woche
+        self.assertNotIn("termin_fehlt", {x["art"] for x in termine.warnungen(self.con, self.klima)})
+        # Donnerstag als Pflicht: Woche braucht wieder einen Termin, der Dienstag bleibt freiwillig
+        self.uhr("2026-11-02T10:00:00")
+        termine.tag_anpassen(self.con, self.gob, do, "2026-11-05", {"besprechung": "pflicht"})
+        self.assertIn("termin_offen", {x["art"] for x in termine.warnungen(self.con, self.klima)})
+        termine.tag_anpassen(self.con, self.gob, do, "2026-11-05", {"zuruecksetzen": True})
+        self.assertNotIn("termin_offen", {x["art"] for x in termine.warnungen(self.con, self.klima)})
+
+    def test_projektzeit_ohne_besprechung(self):
+        """Keine: die Projekttage zaehlen (Ampeln, Version), Termine gibt es nur an Tagen, die die Lehrkraft freigibt."""
+        do = termine.regel_anlegen(self.con, self.gob, self.regel_daten(wochentag=3, besprechung="keine"))
+        tage = {t["datum"]: t for t in termine.uebersicht(self.con, self.gob, "2026-11-02", wochen=1)["tage"]}
+        self.assertEqual(tage["2026-11-05"]["ohne_besprechung"], "keine Besprechung")
+        self.assertEqual(termine.plaetze(tage["2026-11-05"]), [])
+        with self.assertRaises(projekte.ProjektFehler):
+            termine.buchen(self.con, self.klima, "team", "Team", do, "2026-11-05", "08:30")
+        termine.tag_anpassen(self.con, self.gob, do, "2026-11-05", {"besprechung": "freiwillig"})
+        termine.buchen(self.con, self.klima, "team", "Team", do, "2026-11-05", "08:30")
+        # ohne Besprechung belegt eine Regel kein Fenster: dienstags in geraden KW darf eine zweite liegen
+        termine.regel_anlegen(self.con, self.gob, self.regel_daten(rhythmus="gerade", klasse="BSMT 21a", besprechung="keine"))
+        with self.assertRaises(projekte.ProjektFehler):   # mit Besprechung schon
+            termine.regel_anlegen(self.con, self.gob, self.regel_daten(rhythmus="jede", klasse="BSMT 21a"))
 
     def test_zeitraum_ohne_besprechung(self):
         termine.buchen(self.con, self.klima, "team", "Team", self.regel, "2026-11-17", "09:00")

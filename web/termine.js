@@ -48,7 +48,7 @@ const Termine = (() => {
       const ok = await T.dialog({
         titel: 'Termin absagen?', knopf: 'Absagen', gefaehrlich: true,
         inhalt: el('p', { text: T.kurzTag(b.datum) + ', ' + b.uhrzeit + ' wird wieder frei. ' +
-          (lehrkraft ? '' : 'Ohne Termin gibt es ab dem Buchungsschluss eine Warnung.') }),
+          (lehrkraft || w.freiwillig ? '' : 'Ohne Termin gibt es ab dem Buchungsschluss eine Warnung.') }),
       });
       if (ok) senden({ stornieren: true, woche: w.woche }, 'Termin abgesagt.');
     }
@@ -68,6 +68,7 @@ const Termine = (() => {
       const b = w.buchung;
       const status = w.ohne_besprechung ? el('span', { class: 'chip', text: ohneText(w.ohne_besprechung) })
         : b ? el('span', { class: 'chip blau', text: '✓ gebucht' })
+        : w.freiwillig ? el('span', { class: 'chip gruen', text: 'freiwillig' })
         : w.schluss > S.daten.jetzt ? el('span', { class: 'chip', text: 'noch offen' }) : el('span', { class: 'chip rot', text: 'kein Termin' });
       return el('div', { class: 'termin-woche' + (lehrkraft ? ' karte' : '') },
         el('div', { class: 'zeile' }, el('h3', { text: T.kwText(w.woche) }), status,
@@ -78,6 +79,7 @@ const Termine = (() => {
         w.tage.map(tag => el('div', { class: 'termin-tag' },
           el('div', { class: 'zeile' }, el('b', { text: T.kurzTag(tag.datum) }),
             el('span', { class: 'leise', text: 'Projektzeit ' + tag.von + '–' + tag.bis + ' · ' + tag.lehrkraft }),
+            tag.freiwillig ? el('span', { class: 'chip gruen', text: 'Besprechung freiwillig' }) : null,
             tag.ohne_besprechung || tag.offen || lehrkraft ? null : el('span', { class: 'chip', text: 'Buchung geschlossen' })),
           tag.ohne_besprechung ? el('div', { class: 'leise', text: 'Projekt läuft, ' + ohneText(tag.ohne_besprechung) + '.' })
             : el('div', { class: 'plaetze' }, tag.plaetze.map(p => platzKnopf(w, tag, p))))));
@@ -100,6 +102,12 @@ const Termine = (() => {
             : [el('span', { class: 'leise', text: ' · ändern bis ' + T.zeitpunkt(w.schluss) }),
               el('span', { class: 'rechts' }, buchbar ? el('button', { type: 'button', onclick: () => blatt(w) }, 'Ändern') : null,
                 el('button', { type: 'button', class: 'leicht', onclick: () => absagen(w) }, 'Absagen'))]);
+      }
+      if (w.freiwillig) {
+        return el('div', { class: 'banner termin-banner' }, el('b', { text: 'In ' + T.kwText(w.woche) + ' ist die Besprechung freiwillig.' }),
+          buchbar ? el('span', { class: 'rechts' }, el('button', { type: 'button', onclick: () => blatt(w) }, 'Termin buchen')) : null,
+          el('div', { class: 'leise klein-text', text: buchbar ? 'Bucht einen Termin, wenn ihr etwas mit der Lehrkraft besprechen wollt. Setzt eure Ampeln wie immer.'
+            : 'Buchen geht nicht mehr. Setzt eure Ampeln wie immer.' }));
       }
       return el('div', { class: 'banner w termin-banner' }, el('b', { text: 'Noch kein Termin für ' + T.kwText(w.woche) + '.' }),
         buchbar ? el('span', { class: 'rechts' }, el('button', { type: 'button', class: 'haupt', onclick: () => blatt(w) }, 'Termin buchen'))

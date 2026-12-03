@@ -36,7 +36,7 @@ SCHUELERDATEN = {
 LEHRKRAFT_UND_SYSTEM = {
     "einstellung", "lehrkraft", "abgemeldet", "projekt_lehrkraft", "projektzeit", "projekttag", "bestellfenster", "ausfall",
     "ferien", "kalender_abo", "kalender_termin", "vorlage", "gelesen", "notiz", "lehrernotiz", "lehrernotiz_gelesen",
-    "besprechungsfrei",
+    "besprechungsfrei", "dokument", "projekt_dokument",
 }
 # Tabelle -> Grund. Nur Tabellen aus LEHRKRAFT_UND_SYSTEM. Deren Zeilen duerfen sich beim Update aendern.
 ERLAUBT_VERAENDERT = {}

@@ -348,6 +348,8 @@ const T = {
       foto_neu: () => 'Foto' + (d.titel ? ': „' + d.titel + '“' : ' hochgeladen'),
       foto_verworfen: () => 'Foto entfernt' + (d.titel ? ': „' + d.titel + '“' : ''),
       mindmap: () => 'Mindmap hochgeladen: ' + d.titel,
+      dokument_neu: () => 'Dokument bereitgestellt: „' + d.titel + '“',
+      dokument_entfernt: () => 'Dokument entfernt: „' + d.titel + '“',
       version: () => (d.versionsart === 'basisplan' ? 'Basisplan festgelegt' : 'Version gespeichert') + ': ' + d.name,
     };
     try { return (texte[e.art] || (() => e.art))(); } catch (f) { return e.art; }

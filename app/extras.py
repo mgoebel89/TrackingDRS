@@ -204,6 +204,8 @@ def loeschen(con, pid, daten_dir, wer, bestaetigung):
             pfad = os.path.join(daten_dir, "bilder", name + endung)
             if os.path.exists(pfad):
                 os.remove(pfad)
+    from . import dokumente   # Dokumente, die nur dieses Projekt hatte
+    dokumente.verwaiste_entfernen(con, daten_dir)
     print("Projekt %d (%s, %s) endgueltig geloescht von %s" % (pid, p["titel"], p["schuljahr"], wer), flush=True)
 
 

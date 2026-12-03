@@ -23,7 +23,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, einstellungen, export, extras, hilfe, kalender, konten, notizen, pdf,
+from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, notizen, pdf,
                projekte, qr, sheet, tafel, termine, updates, vpn)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,7 +36,7 @@ BIND = os.environ.get("TRACKINGDRS_BIND", "0.0.0.0")
 OHNE_TLS = os.environ.get("TRACKINGDRS_OHNE_TLS") == "1"
 
 COOKIE = "tdrs"
-MAX_BODY = 12 * 1024 * 1024   # Mindmap (PDF bis 8 MB) als Base64
+MAX_BODY = 28 * 1024 * 1024   # Dokument (bis 20 MB) als Base64
 SEITEN = {"/anmelden": "anmelden.html", "/lehrer": "lehrer.html", "/einrichtung": "einrichtung.html", "/tafel": "tafel.html",
           "/bericht": "bericht.html", "/anleitung": "anleitung.html", "/anleitung/lehrkraft": "anleitung-lehrkraft.html"}
 STATISCH = re.compile(r"/static/([a-z0-9_-]+\.(css|js|svg|png|ico))")
@@ -924,34 +924,73 @@ def api_sammelbestellung_csv(h, con, daten, fid):
 
 # --- Extras: Mindmap, Lehrernotizen, (Fotos nur noch lesen: Reiter "Fotos" ist mit J2 entfallen), Vorlagen, Export, Archiv, Sicherung ---
 
-def _extras(con, pid, lehrkraft):
-    d = {"fotos": extras.fotos(con, pid), "mindmap": extras.mindmap(con, pid)}
-    if lehrkraft:
+def _extras(con, pid, konto=None):
+    """Mindmap, Dokumente (und Fotos) eines Projekts; mit konto (Lehrkraft) dazu Lehrernotizen und die Projekte, denen
+    sich ein Dokument zusaetzlich zuordnen laesst."""
+    d = {"fotos": extras.fotos(con, pid), "mindmap": extras.mindmap(con, pid), "dokumente": dokumente.liste(con, pid, konto)}
+    if konto is not None:
         d["notizen"] = extras.notizen(con, pid)
+        d["dokument_projekte"] = dokumente.auswahl(con, konto, pid)
+        d["dokument_endungen"] = dokumente.endungen()
     return d
 
 
 def api_extras(h, con, daten, pid):
-    _k, pid = _projekt(h, con, pid)
-    h.antwort(200, _extras(con, pid, True))
+    k, pid = _projekt(h, con, pid)
+    h.antwort(200, _extras(con, pid, k))
 
 
 def api_mindmap(h, con, daten, pid):
     k, pid = _projekt(h, con, pid)
     extras.mindmap_setzen(con, pid, _daten_dir(h), k["kuerzel"], daten)
-    h.antwort(200, _extras(con, pid, True))
+    h.antwort(200, _extras(con, pid, k))
 
 
 def api_notiz(h, con, daten, pid):
     k, pid = _projekt(h, con, pid)
     extras.notiz_neu(con, pid, k["kuerzel"], daten.get("text"))
-    h.antwort(200, _extras(con, pid, True))
+    h.antwort(200, _extras(con, pid, k))
 
 
 def api_notiz_aendern(h, con, daten, pid, nid):
     k, pid = _projekt(h, con, pid)
     extras.notiz_aendern(con, pid, k["kuerzel"], _ganzzahl(nid), daten)
-    h.antwort(200, _extras(con, pid, True))
+    h.antwort(200, _extras(con, pid, k))
+
+
+# --- Dokumente (Lehrkraft laedt hoch, Team laedt herunter) ---
+
+def api_dokument_neu(h, con, daten, pid):
+    k, pid = _projekt(h, con, pid)
+    did = dokumente.hochladen(con, k, pid, _daten_dir(h), daten)
+    h.antwort(200, dict(_extras(con, pid, k), dokument_id=did))
+
+
+def api_dokument_aendern(h, con, daten, pid, did):
+    k, pid = _projekt(h, con, pid)
+    if daten.get("entfernen"):
+        dokumente.entfernen(con, k, pid, did)
+    else:
+        dokumente.aendern(con, k, pid, did, daten)
+    h.antwort(200, _extras(con, pid, k))
+
+
+def _dokument(h, con, pid, did):
+    pfad, typ, name = dokumente.datei(con, _daten_dir(h), pid, did)
+    with open(pfad, "rb") as f:
+        inhalt = f.read()
+    einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in name)
+    h.antwort(200, inhalt, typ, extra=[("Content-Disposition", "attachment; filename=\"%s\"; filename*=UTF-8''%s"
+                                        % (einfach, urllib.parse.quote(name)))])
+
+
+def api_dokument(h, con, daten, pid, did):
+    _k, pid = _projekt(h, con, pid)
+    _dokument(h, con, pid, did)
+
+
+def api_team_dokument(h, con, daten, token, did):
+    _dokument(h, con, _team_projekt(con, token), did)
 
 
 def api_phasen(h, con, daten, pid):
@@ -1049,7 +1088,7 @@ def api_sicherung(h, con, daten):
 
 
 def api_team_extras(h, con, daten, token):
-    h.antwort(200, _extras(con, _team_projekt(con, token), False))
+    h.antwort(200, _extras(con, _team_projekt(con, token)))
 
 
 
@@ -1186,6 +1225,9 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/projekte/(\d+)/anfragen", api_anfrage_bearbeiten),
     ("GET", r"/api/projekte/(\d+)/extras", api_extras),
     ("POST", r"/api/projekte/(\d+)/mindmap", api_mindmap),
+    ("POST", r"/api/projekte/(\d+)/dokumente", api_dokument_neu),
+    ("POST", r"/api/projekte/(\d+)/dokumente/(\d+)", api_dokument_aendern),
+    ("GET", r"/api/projekte/(\d+)/dokumente/(\d+)", api_dokument),
     ("POST", r"/api/projekte/(\d+)/notizen", api_notiz),
     ("POST", r"/api/projekte/(\d+)/notizen/(\d+)", api_notiz_aendern),
     ("POST", r"/api/projekte/(\d+)/vorlage", api_vorlage_speichern),
@@ -1257,6 +1299,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/mitglieder", api_team_mitglieder),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/mitglieder/(\d+)", api_team_mitglied),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/extras", api_team_extras),
+    ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/dokumente/(\d+)", api_team_dokument),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/anfragen", api_team_anfragen_aendern),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/vorgaenge/(\d+)", api_team_vorgang),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/vorgaenge/(\d+)", api_team_vorgang_aendern),

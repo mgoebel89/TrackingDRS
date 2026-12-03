@@ -188,6 +188,17 @@ table.r-tab th.links { text-align: left; padding-left: 8px; font-family: var(--s
 .r-tab td.vw { width: 54px; text-align: center; }
 .r-tab td.w { width: 36px; min-width: 36px; cursor: cell; border-left: 1px solid var(--linie); }
 .r-tab td.w.jetzt { background: var(--blau-hell); }
+/* Ansicht "Projekttage": eine Spalte je Projekttag, die KW darueber; gestrichelt zwischen Tagen derselben Woche,
+   doppelte Linie, wo Wochen ohne Projekttag dazwischen liegen */
+.r-tab.tage td.w { width: 46px; min-width: 46px; }
+.r-tab th.kw-kopf { padding: 6px 0 2px; border-left: 1px solid var(--linie); border-bottom: 0; }
+.r-tab th.tag-kopf { line-height: 1.2; padding: 2px 0 5px; white-space: nowrap; border-left: 1px solid var(--linie); }
+.r-tab th.tag-kopf .tk-tag { display: block; color: var(--text); }
+.r-tab th.tag-kopf .tk-dat { display: block; font-weight: 400; }
+.r-tab th.tag-kopf.heute .tk-tag, .r-tab th.tag-kopf.heute .tk-dat { color: var(--blau); font-weight: 700; }
+.r-tab td.w.tag-folge, .r-tab th.tag-folge { border-left: 1px dashed var(--linie); }
+.r-tab td.w.luecke, .r-tab th.luecke { border-left: 3px double var(--linie-stark); }
+.m-luecke { display: inline-block; width: 0; height: 12px; border-left: 3px double var(--linie-stark); margin-right: 4px; vertical-align: -2px; }
 /* Woche ohne Projekttag: schraffiert */
 .r-tab td.w.frei, .r-tab th.frei, .m-frei { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(93,103,121,.13) 4px 5px); }
 .m-frei { display: inline-block; width: 14px; height: 12px; border: 1px solid var(--linie-stark); border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
@@ -553,6 +564,15 @@ input.menge { width: 80px; min-height: 32px; }
 .foto img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px 3px 3px 3px; cursor: zoom-in; background: var(--knopf); }
 .foto figcaption { font-size: .9em; }
 .mindmap { margin: 0; }
+.dok-liste { display: grid; gap: 8px; }
+.dok { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--linie); }
+.dok:first-child { border-top: 0; }
+.dok-art { flex: none; min-width: 4.5em; text-align: center; }
+.dok-text { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.dok-knoepfe { display: flex; gap: 6px; flex-wrap: wrap; }
+.dok-dateien { margin: 0; padding-left: 1.2em; overflow-wrap: anywhere; }
+.dok-projekte { border: 1px solid var(--linie); border-radius: 6px; padding: 8px 10px; display: grid; gap: 6px; }
+.dok-projekt-liste { display: grid; gap: 4px; max-height: 220px; overflow: auto; }
 .mindmap img { max-width: 100%; max-height: 520px; border: 1px solid var(--linie); border-radius: 6px; cursor: zoom-in; }
 .notizkarte { background: #fffdf3; }
 .notizen { display: grid; gap: 8px; }
@@ -660,6 +680,7 @@ body.bericht-seite { background: #fff; }
 .wg-frei:hover, .wg-frei:focus-visible { color: var(--blau); border-color: var(--blau-mittel); background: var(--karte); }
 .wg-termin.muster { position: static; display: inline-block; }
 .wg-fenster.muster { position: static; display: inline-block; width: 16px; height: 12px; vertical-align: -2px; opacity: 1; }
+.wg-fenster.freiwillig { background: repeating-linear-gradient(135deg, var(--blau-hell) 0 6px, transparent 6px 10px); }
 
 /* Termin buchen (Team): Banner in der Uebersicht und Fenster, am Handy von unten */
 .termin-banner { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

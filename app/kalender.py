@@ -240,7 +240,7 @@ def eintraege(con, konto, von, bis, klasse=None):
     for t in termine.uebersicht(con, konto, montag(von).isoformat(), wochen)["tage"]:
         if not v <= t["datum"] <= b or t["entfaellt"] or (klasse and t["klasse"].strip().lower() != klasse.strip().lower()):
             continue
-        fehlen = [p["titel"] for p in t["ohne_termin"]] if jetzt >= t["schluss"] else []
+        fehlen = [p["titel"] for p in t["ohne_termin"]] if jetzt >= t["schluss"] and not t["freiwillig"] else []
         liste.append({"art": "projekttag", "datum": t["datum"], "titel": t["klasse"], "zeit": t["fenster_von"],
                       "zeit_bis": t["fenster_bis"], "fehlen": fehlen})
 

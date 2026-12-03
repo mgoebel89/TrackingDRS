@@ -502,6 +502,33 @@ MIGRATIONEN = [
     """
     ALTER TABLE projekt ADD COLUMN team_oberpunkte INTEGER NOT NULL DEFAULT 1
     """,
+    # 17: Dokumente fuer die Teams (Stufe M): Datenblaetter usw. Eine Datei, mehreren Projekten zuordenbar. Nur Neues.
+    """
+    CREATE TABLE dokument (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        typ TEXT NOT NULL,
+        dateiname TEXT NOT NULL,
+        groesse INTEGER NOT NULL,
+        titel TEXT NOT NULL,
+        beschreibung TEXT NOT NULL DEFAULT '',
+        erstellt TEXT NOT NULL,
+        wer TEXT NOT NULL);
+    CREATE TABLE projekt_dokument (
+        projekt_id INTEGER NOT NULL REFERENCES projekt(id) ON DELETE CASCADE,
+        dokument_id INTEGER NOT NULL REFERENCES dokument(id),
+        verworfen INTEGER NOT NULL DEFAULT 0,
+        erstellt TEXT NOT NULL,
+        wer TEXT NOT NULL,
+        PRIMARY KEY (projekt_id, dokument_id));
+    CREATE INDEX projekt_dokument_dokument ON projekt_dokument (dokument_id)
+    """,
+    # 18: Besprechung je Projektzeit Pflicht, freiwillig oder keine (Stufe M); einzelne Tage koennen das umstellen.
+    # Nur neue Spalten: bisherige Projektzeiten bleiben Pflicht, bisherige Tage folgen ihrer Projektzeit.
+    """
+    ALTER TABLE projektzeit ADD COLUMN besprechung TEXT NOT NULL DEFAULT 'pflicht' CHECK (besprechung IN ('pflicht', 'freiwillig', 'keine'));
+    ALTER TABLE projekttag ADD COLUMN besprechung TEXT CHECK (besprechung IN ('pflicht', 'freiwillig'))
+    """,
 ]
 
 
