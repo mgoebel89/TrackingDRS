@@ -4,21 +4,49 @@
 // Ebenen je Zelle: Plan (b = geplante Woche, als blauer Balken), Endtermin (e, Marke) und Ampel (g/y/r faerbt den
 // Balken der Woche). Eingabe: Zelle anklicken und Taste druecken (wie in Excel), ueber Wochen ziehen plant b.
 // Wochen ohne Projekttag sind schraffiert (sobald fuer das Projekt eine Projektzeit gilt); erledigte Tätigkeiten tragen ein ✓.
+// Spalten umschaltbar: Kalenderwochen (alle Wochen) oder Projekttage (eine Spalte je Projekttag, darueber die KW). Gespeichert
+// wird weiter je Woche: die Tage einer Woche zeigen dieselbe Planung und Ampel. Endtermin und Meilenstein stehen am letzten
+// Projekttag ihrer Woche; liegt die Woche ohne Projekttag (Ferien), am naechsten Projekttag danach.
 'use strict';
 
 const Raster = (() => {
   const { el } = T;
   const AMPEL = { g: 'grün', y: 'gelb', r: 'rot' };
   const LABEL = { neu: 'neu', weg: 'verworfen', verschoben: 'verschoben', person: 'Person', ampel: 'Ampel' };
+  const SPEICHER = 'trackingdrs-sheet-spalten';
+  function spaltenLesen() {
+    try { return localStorage.getItem(SPEICHER) === 'tage' ? 'tage' : 'kw'; } catch (e) { return 'kw'; }
+  }
 
   function erzeugen({ ort, basis, rolle, ansicht = 'raster', beiAenderung, beiLaden }) {
-    const S = { sheet: null, gew: null, sel: null, zieh: null, vgl: null, vglId: '', diff: [], verlauf: {}, menue: null };
+    const S = { sheet: null, gew: null, sel: null, zieh: null, vgl: null, vglId: '', diff: [], verlauf: {}, menue: null, spalten: spaltenLesen() };
     const lehrkraft = rolle === 'lehrkraft';
     const nurLesen = () => lehrkraft || S.sheet.projekt.archiviert;
     const meilensteineAendern = () => !S.sheet.projekt.archiviert;   // Team und Lehrkraft
 
     // --- Hilfen ---
-    const wochen = () => S.sheet.wochen;
+    const tageAnsicht = () => S.spalten === 'tage' && !!S.sheet.projektwochen && S.sheet.projektwochen.length > 0;
+    const tageDerWoche = w => (S.sheet.projekttage || {})[w] || [];
+    // Spalten des Rasters: je Woche (tag = null) oder je Projekttag ({ w: Montag der Woche, tag: Datum })
+    function spalten() {
+      if (!tageAnsicht()) return S.sheet.wochen.map(w => ({ w, tag: null }));
+      return S.sheet.wochen.flatMap(w => tageDerWoche(w).map(tag => ({ w, tag })));
+    }
+    const wochen = () => spalten().map(x => x.w);   // Woche je Spalte (in der Tagesansicht mehrfach)
+    // Spalte, an der Endtermin oder Meilenstein einer Woche steht: letzter Projekttag der Woche, sonst der naechste danach
+    function markSpalte(woche) {
+      if (!woche) return -1;
+      const W = wochen();
+      const hier = W.lastIndexOf(woche);
+      if (hier >= 0 || !tageAnsicht()) return hier;
+      const danach = W.findIndex(x => x > woche);
+      return danach >= 0 ? danach : W.length - 1;
+    }
+    const wochenAnfang = k => k === 0 || wochen()[k - 1] !== wochen()[k];
+    // Tagesansicht: zwischen den Wochen liegen Wochen ohne Projekttag
+    const luecke = k => tageAnsicht() && k > 0 && wochenAnfang(k) &&
+      S.sheet.wochen.indexOf(wochen()[k]) - S.sheet.wochen.indexOf(wochen()[k - 1]) > 1;
+    const spaltenText = k => { const x = spalten()[k]; return x.tag ? T.kurzTag(x.tag) + ' (' + T.kwText(x.w) + ')' : T.kwText(x.w); };
     const alleAufgaben = () => S.sheet.phasen.flatMap(p => p.aufgaben);
     const aufgabe = id => alleAufgaben().find(a => a.id === id);
     const mitglied = id => S.sheet.mitglieder.find(m => m.id === id);
@@ -84,7 +112,7 @@ const Raster = (() => {
       if (!a || !w) return;
       let ort2 = document.getElementById('r-ansage');
       if (!ort2) { ort2 = el('div', { id: 'r-ansage', class: 'versteckt', 'aria-live': 'polite' }); document.body.appendChild(ort2); }
-      const teile = [a.titel, T.kwText(w)];
+      const teile = [a.titel, spaltenText(S.sel.k)];
       teile.push(a.plan.includes(w) ? 'geplant' : 'nicht geplant');
       if (a.ampel[w]) teile.push('Ampel ' + AMPEL[a.ampel[w]]);
       if (a.ende === w) teile.push('Endtermin');
@@ -108,6 +136,9 @@ const Raster = (() => {
             ['r', 'Ampel rot: Erfolg gefährdet', el('span', { class: 'm-b st-r' }), 'r'],
             ['Delete', 'Zelle leeren (Entf)', '✕']].map(([taste, titel, ...inhalt]) =>
             el('button', { type: 'button', title: titel, 'aria-label': titel, onclick: () => tasteAnZelle(taste) }, inhalt))),
+        S.sheet.projektwochen && S.sheet.projektwochen.length ? el('span', { class: 'umschalter', role: 'group', 'aria-label': 'Spalten' },
+          [['kw', 'Kalenderwochen'], ['tage', 'Projekttage']].map(([k, t]) => el('button', { type: 'button', class: (S.spalten === k ? 'an' : ''),
+            'aria-pressed': String(S.spalten === k), onclick: () => spaltenSetzen(k) }, t))) : null,
         el('label', { class: 'r-vergl' }, 'Vergleichen mit', auswahl),
         lehrkraft ? el('button', { type: 'button', onclick: basisplanSetzen }, 'Als Basisplan festlegen') : null,
         meilensteineAendern() ? el('button', { type: 'button', onclick: () => meilensteinDialog() }, '+ Meilenstein') : null,
@@ -125,9 +156,12 @@ const Raster = (() => {
         el('span', {}, el('span', { class: 'm-b st-g' }), el('span', { class: 'm-b st-y' }), el('span', { class: 'm-b st-r' }), 'Ampel der Woche'),
         el('span', { text: '◆ Meilenstein' }),
         el('span', { text: 'blau hinterlegt: laufende Woche' }),
+        tageAnsicht() ? el('span', {}, el('span', { class: 'm-luecke' }), 'davor Wochen ohne Projekttag') : null,
+        tageAnsicht() ? el('span', { text: 'Planung und Ampel gelten für die ganze Woche' }) : null,
+        tageAnsicht() ? el('span', { text: tageZaehlen() }) : null,
         el('span', { text: '✓ erledigt' }),
-        S.sheet.projektwochen !== null ? el('span', {}, el('span', { class: 'm-frei' }), 'kein Projekttag') : null,
-        Object.keys(S.sheet.ausfallwochen || {}).length ? el('span', {}, el('span', { class: 'm-frei m-ausfall' }), 'Ferien / Ausfall') : null,
+        S.sheet.projektwochen !== null && !tageAnsicht() ? el('span', {}, el('span', { class: 'm-frei' }), 'kein Projekttag') : null,
+        Object.keys(S.sheet.ausfallwochen || {}).length && !tageAnsicht() ? el('span', {}, el('span', { class: 'm-frei m-ausfall' }), 'Ferien / Ausfall') : null,
         S.vgl ? el('span', {}, el('span', { class: 'm-geist' }), 'Plan der Vergleichsversion') : null);
     }
 
@@ -154,13 +188,12 @@ const Raster = (() => {
         inhalt.push(el('span', { class: 'geist' + (vorher ? '' : ' g-anf') + (nachher ? '' : ' g-end') }));
       }
       const eAlt = S.vgl ? (alt ? alt.ende : null) : a.ende_ursprung;
-      if (eAlt && eAlt === w && a.ende !== w) {
-        inhalt.push(el('span', { class: 'e-m alt', title: S.vgl ? 'Endtermin in der Vergleichsversion' : 'ursprünglicher Endtermin', text: 'e' }));
+      if (eAlt && markSpalte(eAlt) === k && markSpalte(a.ende) !== k) {
+        inhalt.push(el('span', { class: 'e-m alt', title: (S.vgl ? 'Endtermin in der Vergleichsversion' : 'ursprünglicher Endtermin') + ' ' + T.kwText(eAlt), text: 'e' }));
       }
-      if (a.ende === w) inhalt.push(el('span', { class: 'e-m', title: 'Endtermin', text: 'e' }));
-      const titel = a.ampel[w] ? T.kwText(w) + ': ' + AMPEL[a.ampel[w]] : T.kwText(w);
-      const klassen = ['w'];
-      if (w === S.sheet.jetzt) klassen.push('jetzt');
+      if (markSpalte(a.ende) === k) inhalt.push(el('span', { class: 'e-m', title: 'Endtermin ' + T.kwText(a.ende), text: 'e' }));
+      const titel = a.ampel[w] ? spaltenText(k) + ': ' + AMPEL[a.ampel[w]] : spaltenText(k);
+      const klassen = ['w'].concat(spaltenKlassen(k));
       if (frei(w)) klassen.push(ausfall(w) ? 'frei ausfall' : 'frei');
       if (S.sel && S.sel.a === a.id && S.sel.k === k) klassen.push('sel');
       return el('td', { class: klassen.join(' '), 'data-k': String(k), title: titel },
@@ -186,9 +219,12 @@ const Raster = (() => {
       const W = wochen();
       const breite = 3 + W.length;
       let nr = 0;
-      const kopf = el('tr', {}, el('th', {}), el('th', { class: 'links', text: 'Tätigkeit' }), el('th', { class: 'links', text: 'Verantw.' }),
-        W.map(w => el('th', { class: (w === S.sheet.jetzt ? 'jetzt' : '') + (frei(w) ? (ausfall(w) ? ' frei ausfall' : ' frei') : ''),
-          title: T.tagText(w) + (ausfall(w) ? ' · ' + ausfall(w) : frei(w) ? ' · kein Projekttag' : ''), text: String(T.kw(T.datum(w))) })));
+      const zwei = tageAnsicht() ? { rowspan: '2' } : {};
+      const kopf = [el('tr', {}, el('th', zwei), el('th', Object.assign({ class: 'links', text: 'Tätigkeit' }, zwei)),
+        el('th', Object.assign({ class: 'links', text: 'Verantw.' }, zwei)),
+        tageAnsicht() ? kwKoepfe() : W.map(w => el('th', { class: (w === S.sheet.jetzt ? 'jetzt' : '') + (frei(w) ? (ausfall(w) ? ' frei ausfall' : ' frei') : ''),
+          title: T.tagText(w) + (ausfall(w) ? ' · ' + ausfall(w) : frei(w) ? ' · kein Projekttag' : ''), text: String(T.kw(T.datum(w))) })))];
+      if (tageAnsicht()) kopf.push(el('tr', { class: 'tage-reihe' }, W.map((w, k) => tagKopf(k))));
       const zeilen = [];
       for (const ph of S.sheet.phasen) {
         zeilen.push(el('tr', { class: 'phase' }, el('td', { colspan: String(breite) }, ph.name,
@@ -208,19 +244,19 @@ const Raster = (() => {
       const altMs = S.vgl ? Object.values(S.vgl.daten.meilensteine).filter(m => !m.verworfen) : [];
       zeilen.push(el('tr', { class: 'ms-r' }, el('td', {}), el('td', { class: 'name', text: '◆ Meilensteine' }), el('td', {}),
         W.map((w, k) => {
-          const hier = ms.filter(m => m.woche === w);
-          const geist = altMs.some(m => m.woche === w) && !hier.length;
-          return el('td', { class: 'w ms-zelle' + (w === S.sheet.jetzt ? ' jetzt' : ''), 'data-mk': String(k),
-            title: hier.length ? hier.map(m => m.titel).join(', ') : 'Meilenstein in ' + T.kwText(w) + ' setzen' },
+          const hier = ms.filter(m => markSpalte(m.woche) === k);
+          const geist = altMs.some(m => markSpalte(m.woche) === k) && !hier.length;
+          return el('td', { class: ['w', 'ms-zelle'].concat(spaltenKlassen(k)).join(' '), 'data-mk': String(k),
+            title: hier.length ? hier.map(m => m.titel + (m.woche !== w ? ' (' + T.kwText(m.woche) + ')' : '')).join(', ') : 'Meilenstein in ' + T.kwText(w) + ' setzen' },
           el('div', { class: 'c' }, hier.length ? el('span', { class: 'ms', text: '◆' }) : geist ? el('span', { class: 'ms geist-ms', text: '◇' }) : null));
         })));
       zeilen.push(el('tr', { class: 'gesamt' }, el('td', {}), el('td', { class: 'name', text: 'Gesamtstatus' }), el('td', {}),
         W.map((w, k) => {
           const g = gesamt(w);
           const c = g ? 'c b st-' + g + (gesamt(W[k - 1]) ? '' : ' b-anf') + (gesamt(W[k + 1]) ? '' : ' b-end') : 'c';
-          return el('td', { class: 'w' + (w === S.sheet.jetzt ? ' jetzt' : ''), title: g ? T.kwText(w) + ': ' + AMPEL[g] : '' }, el('div', { class: c }));
+          return el('td', { class: ['w'].concat(spaltenKlassen(k)).join(' '), title: g ? spaltenText(k) + ': ' + AMPEL[g] : '' }, el('div', { class: c }));
         })));
-      const tab = el('table', { class: 'r-tab', tabindex: '0', 'aria-label': 'Tracking-Sheet, Tätigkeiten und Wochen',
+      const tab = el('table', { class: 'r-tab' + (tageAnsicht() ? ' tage' : ''), tabindex: '0', 'aria-label': 'Tracking-Sheet, Tätigkeiten und Wochen',
         'aria-describedby': 'r-hilfe' }, el('thead', {}, kopf), el('tbody', {}, zeilen));
       tab.addEventListener('focus', () => {
         if (S.sel) { ansagen(); return; }
@@ -229,6 +265,59 @@ const Raster = (() => {
       });
       ereignisse(tab);
       return tab;
+    }
+
+    // Klassen einer Spalte: laufende Woche, heute, Beginn einer Woche (Linie), Luecke davor (Wochen ohne Projekttag)
+    function spaltenKlassen(k) {
+      const x = spalten()[k], c = [];
+      if (x.w === S.sheet.jetzt) c.push('jetzt');
+      if (x.tag && x.tag === S.sheet.heute) c.push('heute');
+      if (tageAnsicht() && !wochenAnfang(k)) c.push('tag-folge');
+      if (luecke(k)) c.push('luecke');
+      return c;
+    }
+
+    // Tagesansicht, obere Kopfzeile: je Woche die KW ueber ihren Projekttagen
+    function kwKoepfe() {
+      const W = wochen(), liste = [];
+      W.forEach((w, k) => {
+        if (!wochenAnfang(k)) return;
+        const n = W.filter(x => x === w).length;
+        const davor = k > 0 ? S.sheet.wochen.slice(S.sheet.wochen.indexOf(W[k - 1]) + 1, S.sheet.wochen.indexOf(w)) : [];
+        const gruende = [...new Set(davor.map(ausfall).filter(Boolean))];
+        liste.push(el('th', { colspan: String(n), class: 'kw-kopf' + (w === S.sheet.jetzt ? ' jetzt' : '') + (luecke(k) ? ' luecke' : ''),
+          title: T.kwText(w) + (davor.length ? ' · davor ohne Projekttag: ' + davor.map(T.kwText).join(', ') + (gruende.length ? ' (' + gruende.join(', ') + ')' : '') : ''),
+          text: T.kwText(w) }));
+      });
+      return liste;
+    }
+
+    // Tagesansicht, untere Kopfzeile: Wochentag und Datum, Nummer des Projekttags im Tooltip
+    function tagKopf(k) {
+      const x = spalten()[k];
+      return el('th', { class: ['tag-kopf'].concat(spaltenKlassen(k)).join(' '), title: 'Projekttag ' + (k + 1) + ' von ' + spalten().length + ': ' + T.tagText(x.tag) },
+        el('span', { class: 'tk-tag', text: T.TAGE[T.datum(x.tag).getDay()] }), el('span', { class: 'tk-dat', text: x.tag.slice(8, 10) + '.' + x.tag.slice(5, 7) + '.' }));
+    }
+
+    function tageZaehlen() {
+      const alle = spalten().map(x => x.tag);
+      const offen = alle.filter(t => t >= S.sheet.heute).length;
+      return alle.length + ' Projekttage, davon ' + (offen === 1 ? 'noch 1' : 'noch ' + offen) + ' ab heute';
+    }
+
+    function spaltenSetzen(k) {
+      if (S.spalten === k) return;
+      const w = S.sel ? wochen()[S.sel.k] : null;
+      const tag = S.sel ? spalten()[S.sel.k].tag : null;
+      S.spalten = k;
+      try { localStorage.setItem(SPEICHER, k); } catch (e) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
+      if (S.sel) {   // gewaehlte Zelle bleibt in ihrer Woche (oder der naechsten Projektwoche)
+        const L = spalten();
+        let i = tag ? L.findIndex(x => x.w === w) : L.findIndex(x => x.w >= w);   // zur Woche (bzw. ihrem ersten Projekttag)
+        if (!tag && i < 0) i = L.length - 1;
+        S.sel.k = Math.max(i, 0);
+      }
+      zeichnen();
     }
 
     function gesamt(w) {
@@ -332,7 +421,7 @@ const Raster = (() => {
       else if (taste === 'y' || taste === 'r') ok = await problemDialog(a, w, taste);
       else if (taste === 'Delete') {
         if (a.ampel[w]) ok = await senden('ampel', { aufgabe_id: a.id, woche: w, ampel: null });
-        else if (a.ende === w) ok = await senden('ende', { aufgabe_id: a.id, woche: null });
+        else if (markSpalte(a.ende) === S.sel.k) ok = await senden('ende', { aufgabe_id: a.id, woche: null });
         else if (a.plan.includes(w)) ok = await senden('plan', { aufgabe_id: a.id, wochen: [w], wert: false });
       }
       if (ok) { nachAenderung(a.id); ansagen(); }
@@ -382,7 +471,7 @@ const Raster = (() => {
     }
 
     async function meilensteinDialog(m, woche) {
-      const W = wochen();
+      const W = S.sheet.wochen;   // auch Wochen ohne Projekttag
       const f = {
         titel: el('input', { required: true, maxlength: '120', value: m ? m.titel : '', placeholder: 'z. B. Konstruktion fertig' }),
         woche: el('select', {}, W.map(w => el('option', { value: w, text: T.kwText(w) + ' · ' + T.tagText(w) }))),
@@ -494,8 +583,8 @@ const Raster = (() => {
         if (tr) { S.gew = Number(tr.dataset.a); S.sel = null; zeichnen(); return; }
         const ms = ev.target.closest('td[data-mk]');
         if (ms && meilensteineAendern()) {
-          const w = wochen()[Number(ms.dataset.mk)];
-          const hier = S.sheet.meilensteine.filter(m => !m.verworfen && m.woche === w);
+          const k = Number(ms.dataset.mk), w = wochen()[k];
+          const hier = S.sheet.meilensteine.filter(m => !m.verworfen && markSpalte(m.woche) === k);
           meilensteinDialog(hier[0], w);
         }
       });
@@ -520,7 +609,7 @@ const Raster = (() => {
       const a = aufgabe(z.aid);
       if (!a || a.verworfen) return;
       const l = Math.min(z.von, z.bis), h = Math.max(z.von, z.bis);
-      const W = wochen().slice(l, h + 1);
+      const W = [...new Set(wochen().slice(l, h + 1))];   // Tagesansicht: mehrere Tage, eine Woche
       let ok = await senden('plan', { aufgabe_id: a.id, wochen: W, wert: true });
       if (ok && !aufgabe(a.id).ende) ok = await senden('ende', { aufgabe_id: a.id, woche: W[W.length - 1] });
       S.sel = { a: a.id, k: h };

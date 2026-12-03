@@ -5,6 +5,8 @@ die Version zum Buchungsschluss.
 Eine Regel gehoert einer Lehrkraft und gilt fuer eine Klasse, also fuer alle Projekte dieser Klasse, die die Lehrkraft
 betreut. Projekttag = Datum, an dem eine Regel greift, ohne Ferien, Ausfaelle und gestrichene Tage. Die Termine eines
 Tages ergeben sich aus dem Besprechungsfenster und der Terminlaenge (einzelne Tage anpassbar).
+Besprechung je Projektzeit (einzelne Tage koennen umstellen): Pflicht (je Woche muss das Team einen Termin buchen),
+freiwillig (das Team darf buchen, ohne Buchung gibt es keine Warnung) oder keine (das Projekt laeuft ohne Termine).
 Nichts wird geloescht: Regeln, Ausfaelle, Ferien und Buchungen werden nur deaktiviert.
 """
 import datetime
@@ -16,11 +18,12 @@ from .projekte import ProjektFehler, montag
 
 TAGE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 RHYTHMEN = ("jede", "gerade", "ungerade")
+BESPRECHUNG = ("pflicht", "freiwillig", "keine")
 UHRZEIT = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 TAG = datetime.timedelta(days=1)
 KEINE = "keine Besprechung"   # Grund, wenn bei "ohne Besprechung" keiner angegeben ist
 REGEL_FELDER = ("klasse", "wochentag", "rhythmus", "von", "bis", "fenster_von", "fenster_bis", "laenge", "schluss_tage",
-                "schluss_zeit", "gueltig_von", "gueltig_bis")
+                "schluss_zeit", "gueltig_von", "gueltig_bis", "besprechung")
 
 
 # --- Hilfen ---
@@ -131,7 +134,9 @@ def tage(con, regeln, von, bis):
     """Alle Tage von..bis (date, einschliesslich), an denen eine der Regeln greift, nach Datum und Uhrzeit sortiert.
     Entfallene Tage sind dabei (entfaellt = Grund), damit die Lehrkraft sieht, warum ein Tag fehlt.
     ohne_besprechung = Grund, wenn der Tag stattfindet, aber ohne Besprechungstermine (einzeln oder als Zeitraum);
-    ohne_tag sagt, ob das am Tag selbst eingetragen ist (dann kann der Tag-Dialog es zuruecksetzen)."""
+    ohne_tag sagt, ob das am Tag selbst eingetragen ist (dann kann der Tag-Dialog es zuruecksetzen).
+    freiwillig: der Tag hat Besprechungstermine, das Team muss aber keinen buchen. besprechung_tag: Pflicht/freiwillig,
+    wenn der Tag selbst von seiner Projektzeit abweicht (sonst None)."""
     if not regeln or von > bis:
         return []
     v, b = von.isoformat(), bis.isoformat()
@@ -158,11 +163,17 @@ def tage(con, regeln, von, bis):
             if grund is None and a is not None and a["gestrichen"]:
                 grund = a["grund"] or "gestrichen"
             ohne_tag = grund is None and a is not None and bool(a["ohne_besprechung"])
+            modus_tag = a["besprechung"] if a is not None and not a["gestrichen"] and not a["ohne_besprechung"] else None
             ohne = None
-            if grund is None:
-                ohne = (a["grund"] or KEINE) if ohne_tag else next(
-                    (x["grund"] or KEINE for x in frei if x["lehrkraft_id"] == r["lehrkraft_id"] and x["von"] <= d <= x["bis"]
-                     and (not x["klasse"] or _gleich(x["klasse"], r["klasse"]))), None)
+            if grund is None:   # der Tag selbst geht vor dem Zeitraum, der Zeitraum vor der Projektzeit
+                if ohne_tag:
+                    ohne = a["grund"] or KEINE
+                elif modus_tag is None:
+                    ohne = next((x["grund"] or KEINE for x in frei if x["lehrkraft_id"] == r["lehrkraft_id"] and x["von"] <= d <= x["bis"]
+                                 and (not x["klasse"] or _gleich(x["klasse"], r["klasse"]))), None)
+                    if ohne is None and r["besprechung"] == "keine":
+                        ohne = KEINE
+            freiwillig = grund is None and ohne is None and (modus_tag or r["besprechung"]) == "freiwillig"
             fenster_von = a["fenster_von"] if a is not None and a["fenster_von"] else r["fenster_von"]
             fenster_bis = a["fenster_bis"] if a is not None and a["fenster_bis"] else r["fenster_bis"]
             laenge = a["laenge"] if a is not None and a["laenge"] else r["laenge"]
@@ -171,9 +182,10 @@ def tage(con, regeln, von, bis):
                 "regel_id": r["id"], "lehrkraft_id": r["lehrkraft_id"], "klasse": r["klasse"], "datum": d,
                 "woche": montag(tag).isoformat(), "von": r["von"], "bis": r["bis"], "fenster_von": fenster_von,
                 "fenster_bis": fenster_bis, "laenge": laenge, "schluss": schluss.isoformat(), "entfaellt": grund,
-                "angepasst": a is not None and not a["gestrichen"] and bool(a["fenster_von"] or a["fenster_bis"] or a["laenge"]),
+                "angepasst": a is not None and not a["gestrichen"] and bool(a["fenster_von"] or a["fenster_bis"] or a["laenge"] or modus_tag),
                 "gestrichen": a is not None and bool(a["gestrichen"]), "grund": a["grund"] if a is not None else "",
-                "ohne_besprechung": ohne, "ohne_tag": ohne_tag})
+                "ohne_besprechung": ohne, "ohne_tag": ohne_tag, "freiwillig": freiwillig, "besprechung_tag": modus_tag,
+                "regel_besprechung": r["besprechung"]})
         tag += TAG
     liste.sort(key=lambda t: (t["datum"], t["fenster_von"]))
     return liste
@@ -194,19 +206,23 @@ def projekt_tage(con, p, von=None, bis=None):
     return [t for t in tage(con, projekt_regeln(con, p), von, bis) if not t["entfaellt"]]
 
 
-def wochen_info(con, p):
+def wochen_info(con, p, mit_tagen=False):
     """(projektwochen, ausfallwochen): Wochen (Montage) mit mindestens einem Projekttag, und Wochen, in denen alle
-    Projekttage entfallen, mit Grund ({woche: 'Herbstferien'}). (None, {}) solange keine Projektzeit gilt."""
+    Projekttage entfallen, mit Grund ({woche: 'Herbstferien'}). (None, {}) solange keine Projektzeit gilt.
+    mit_tagen: dazu die stattfindenden Projekttage je Woche ({woche: ['2026-11-03', ...]}) fuer die Tagesansicht."""
     regeln = projekt_regeln(con, p)
     if not regeln:
-        return None, {}
+        return (None, {}, {}) if mit_tagen else (None, {})
     alle = tage(con, regeln, datetime.date.fromisoformat(p["start"]), _projekt_ende(p))
     statt = {t["woche"] for t in alle if not t["entfaellt"]}
-    ausfall = {}
+    ausfall, je_woche = {}, {}
     for t in alle:
         if t["entfaellt"] and t["woche"] not in statt and t["entfaellt"] not in ausfall.setdefault(t["woche"], []):
             ausfall[t["woche"]].append(t["entfaellt"])
-    return sorted(statt), {w: ", ".join(g) for w, g in ausfall.items()}
+        if not t["entfaellt"] and t["datum"] not in je_woche.setdefault(t["woche"], []):
+            je_woche[t["woche"]].append(t["datum"])
+    ergebnis = sorted(statt), {w: ", ".join(g) for w, g in ausfall.items() if g}
+    return ergebnis + ({w: d for w, d in je_woche.items() if d},) if mit_tagen else ergebnis
 
 
 def projektwochen(con, p):
@@ -216,6 +232,12 @@ def projektwochen(con, p):
 
 def _gruende(tage_w):
     return ", ".join(dict.fromkeys(t["ohne_besprechung"] for t in tage_w if t["ohne_besprechung"]))
+
+
+def nur_freiwillig(tage_w):
+    """Gibt es in diesen Tagen Besprechungstermine, aber nur freiwillige (das Team muss nicht buchen)?"""
+    mit = [t for t in tage_w if not t["ohne_besprechung"]]
+    return bool(mit) and all(t["freiwillig"] for t in mit)
 
 
 def woche_ohne_besprechung(con, p, woche):
@@ -301,15 +323,17 @@ def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False):
                 liste.append(platz)
             tage_aus.append({"regel_id": t["regel_id"], "datum": t["datum"], "lehrkraft": lk.get(t["lehrkraft_id"], "?"),
                              "von": t["von"], "bis": t["bis"], "schluss": t["schluss"], "offen": offen, "plaetze": liste,
-                             "ohne_besprechung": t["ohne_besprechung"]})
+                             "ohne_besprechung": t["ohne_besprechung"], "freiwillig": t["freiwillig"]})
         ergebnis.append({
             "woche": w, "schluss": schluss, "fest": fest, "tage": tage_aus,
             "ohne_besprechung": _gruende(tage_w) if all(t["ohne_besprechung"] for t in tage_w) else None,
+            "freiwillig": nur_freiwillig(tage_w),
             "buchung": {"regel_id": b["projektzeit_id"], "datum": b["datum"], "uhrzeit": b["uhrzeit"],
                         "wer_art": b["wer_art"], "wer": b["wer"]} if b is not None else None})
-    if aktuell:   # faellt die Besprechung dieser Woche aus, kommt die naechste Woche zum Buchen dazu
+    if aktuell:   # faellt die Besprechung dieser Woche aus oder ist sie freiwillig, kommt die naechste Woche dazu
         kommend = [w for w in ergebnis if any(t["datum"] >= heute.isoformat() for t in w["tage"])]
-        ergebnis = kommend[:2] if kommend and kommend[0]["ohne_besprechung"] else kommend[:1]
+        weiter = kommend and (kommend[0]["ohne_besprechung"] or (kommend[0]["freiwillig"] and not kommend[0]["buchung"]))
+        ergebnis = kommend[:2] if weiter else kommend[:1]
     return {"wochen": ergebnis, "regeln": bool(projekt_regeln(con, p)), "jetzt": jetzt}
 
 
@@ -417,7 +441,10 @@ def _regel_pruefen(con, lehrkraft_id, d, ohne=None):
         "schluss_zeit": _uhrzeit(d.get("schluss_zeit") or "18:00", "die Uhrzeit des Buchungsschlusses"),
         "gueltig_von": _datum(d.get("gueltig_von"), "den ersten Tag der Regel").isoformat(),
         "gueltig_bis": _datum(d.get("gueltig_bis"), "den letzten Tag der Regel").isoformat(),
+        "besprechung": d.get("besprechung") or "pflicht",
     }
+    if w["besprechung"] not in BESPRECHUNG:
+        raise ProjektFehler("Bitte bei der Besprechung Pflicht, freiwillig oder keine wählen.")
     if w["rhythmus"] not in RHYTHMEN:
         raise ProjektFehler("Unbekannter Rhythmus.")
     if _min(w["bis"]) <= _min(w["von"]):
@@ -435,6 +462,8 @@ def _regel_pruefen(con, lehrkraft_id, d, ohne=None):
         if r["gueltig_bis"] < w["gueltig_von"] or r["gueltig_von"] > w["gueltig_bis"]:
             continue
         if "jede" not in (r["rhythmus"], w["rhythmus"]) and r["rhythmus"] != w["rhythmus"]:
+            continue
+        if "keine" in (r["besprechung"], w["besprechung"]):   # ohne Besprechung belegt die Regel kein Fenster
             continue
         if _min(r["fenster_bis"]) <= _min(w["fenster_von"]) or _min(w["fenster_bis"]) <= _min(r["fenster_von"]):
             continue
@@ -481,13 +510,14 @@ def regel_aendern(con, konto, rid, d):
 
 
 def tag_anpassen(con, konto, rid, datum, d):
-    """Einen einzelnen Projekttag anpassen (Fenster, Terminlaenge), ohne Besprechung stattfinden lassen, streichen oder
-    zuruecksetzen. Ohne Besprechung: das Projekt laeuft, gebuchte Termine des Tags werden abgesagt (nicht geloescht)."""
+    """Einen einzelnen Projekttag anpassen (Fenster, Terminlaenge, Besprechung Pflicht/freiwillig abweichend von der
+    Projektzeit), ohne Besprechung stattfinden lassen, streichen oder zuruecksetzen. Ohne Besprechung: das Projekt
+    laeuft, gebuchte Termine des Tags werden abgesagt (nicht geloescht)."""
     r = _eigene_regel(con, konto, rid)
     tag = _datum(datum)
     if not _greift(_regel(r), tag):
         raise ProjektFehler("An diesem Tag greift die Projektzeit nicht.")
-    ohne = 0
+    ohne, modus = 0, None
     if d.get("zuruecksetzen"):
         werte = (0, None, None, None, "")
     elif d.get("gestrichen"):
@@ -500,15 +530,23 @@ def tag_anpassen(con, konto, rid, datum, d):
         laenge = _ganz(d.get("laenge") or r["laenge"], "die Länge eines Termins (Minuten)", 5, 120)
         if _min(fb) - _min(fv) < laenge:
             raise ProjektFehler("Ins Besprechungsfenster passt kein einziger Termin.")
+        modus = d.get("besprechung") or None   # None: wie die Projektzeit
+        if modus not in (None, "pflicht", "freiwillig"):
+            raise ProjektFehler("Bitte bei der Besprechung Pflicht oder freiwillig wählen.")
+        if modus == r["besprechung"]:
+            modus = None
+        # nur geaenderte Zeiten speichern, damit eine spaetere Aenderung der Projektzeit weiter gilt
+        fv, fb, laenge = (None if fv == r["fenster_von"] else fv), (None if fb == r["fenster_bis"] else fb), (None if laenge == r["laenge"] else laenge)
         werte = (0, fv, fb, laenge, _text(d.get("grund"), "einen Grund", 120, pflicht=False))
     with db.transaktion(con):
-        con.execute("INSERT INTO projekttag (projektzeit_id, datum, gestrichen, fenster_von, fenster_bis, laenge, grund, ohne_besprechung) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (projektzeit_id, datum) DO UPDATE SET gestrichen = excluded.gestrichen, "
-                    "fenster_von = excluded.fenster_von, fenster_bis = excluded.fenster_bis, laenge = excluded.laenge, "
-                    "grund = excluded.grund, ohne_besprechung = excluded.ohne_besprechung", (r["id"], tag.isoformat()) + werte + (ohne,))
+        con.execute("INSERT INTO projekttag (projektzeit_id, datum, gestrichen, fenster_von, fenster_bis, laenge, grund, ohne_besprechung, "
+                    "besprechung) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (projektzeit_id, datum) DO UPDATE SET "
+                    "gestrichen = excluded.gestrichen, fenster_von = excluded.fenster_von, fenster_bis = excluded.fenster_bis, "
+                    "laenge = excluded.laenge, grund = excluded.grund, ohne_besprechung = excluded.ohne_besprechung, "
+                    "besprechung = excluded.besprechung", (r["id"], tag.isoformat()) + werte + (ohne, modus))
         db.ereignis(con, None, "lehrkraft", konto["kuerzel"], "projekttag_angepasst", projektzeit_id=r["id"], datum=tag.isoformat(),
                     gestrichen=bool(werte[0]), fenster_von=werte[1], fenster_bis=werte[2], laenge=werte[3], grund=werte[4],
-                    ohne_besprechung=bool(ohne), zurueckgesetzt=bool(d.get("zuruecksetzen")))
+                    ohne_besprechung=bool(ohne), besprechung=modus, zurueckgesetzt=bool(d.get("zuruecksetzen")))
         _buchungen_pruefen(con, konto["kuerzel"])
 
 
@@ -715,10 +753,17 @@ def warnungen(con, pid):
         schluss = _wochen_schluss(tage_w, b)
         vorbei = jetzt >= schluss
         mit_besprechung = [t for t in tage_w if not t["ohne_besprechung"]]
+        pflicht = [t for t in mit_besprechung if not t["freiwillig"]]
         if not mit_besprechung:
             liste.append(_keine_besprechung(con, pid, w, tage_w))
-        elif b is None:
+        elif b is None and not pflicht:   # nur freiwillige Termine: ein Hinweis, solange man buchen kann, nie eine Warnung
             frist = _wochen_schluss(mit_besprechung, None)
+            if jetzt < frist:
+                liste.append({"art": "termin_freiwillig", "stufe": "hinweis", "woche": w,
+                              "text": "In %s ist die Besprechung freiwillig. Wenn ihr eine braucht: buchen bis %s." % (
+                                  kw_text(w), zeitpunkt_text(frist))})
+        elif b is None:
+            frist = _wochen_schluss(pflicht, None)
             abgesagt = _abgesagt(con, pid, w)
             if abgesagt is not None and abgesagt["datum"] >= heute.isoformat():
                 liste.append({"art": "termin_abgesagt", "stufe": "hinweis", "woche": w,

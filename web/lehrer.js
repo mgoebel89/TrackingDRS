@@ -381,6 +381,12 @@ async function archivieren(p) {
 
 const WOCHENTAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const RHYTHMUS = { jede: 'jede Woche', gerade: 'gerade KW', ungerade: 'ungerade KW' };
+const BESPRECHUNG = { pflicht: 'Pflicht', freiwillig: 'freiwillig', keine: 'keine Besprechung' };
+const BESPRECHUNG_HILFE = {
+  pflicht: 'Jedes Team bucht je Woche einen Termin. Ohne Buchung gibt es nach dem Buchungsschluss eine Warnung.',
+  freiwillig: 'Die Teams dürfen einen Termin buchen, müssen aber nicht. Ohne Buchung gibt es keine Warnung.',
+  keine: 'Das Projekt läuft (Ampeln, Version zum Buchungsschluss), Termine gibt es nur an Tagen, die du über „⋯“ freigibst.',
+};
 
 function tageSpaeter(text, n) { const d = T.datum(text); d.setDate(d.getDate() + n); return T.isoDatum(d); }
 function datumText(text) { return text.slice(8, 10) + '.' + text.slice(5, 7) + '.' + text.slice(0, 4); }
@@ -410,7 +416,8 @@ async function termineZeigen() {
         el('td', {}, WOCHENTAGE[r.wochentag] + ', ' + RHYTHMUS[r.rhythmus],
           el('div', { class: 'leise', text: spanne(r.gueltig_von, r.gueltig_bis) })),
         el('td', {}, 'Projekt ' + r.von + '–' + r.bis,
-          el('div', { class: 'leise', text: 'Besprechung ' + r.fenster_von + '–' + r.fenster_bis + ', je ' + r.laenge + ' min' })),
+          el('div', { class: 'leise', text: r.besprechung === 'keine' ? 'ohne Besprechung'
+            : 'Besprechung ' + (r.besprechung === 'freiwillig' ? 'freiwillig ' : '') + r.fenster_von + '–' + r.fenster_bis + ', je ' + r.laenge + ' min' })),
         el('td', { text: schlussText(r.schluss_tage, r.schluss_zeit) }),
         el('td', { text: r.projekte.length ? r.projekte.join(', ') : '–' }),
         el('td', {}, el('div', { class: 'zeile' },
@@ -486,6 +493,7 @@ function wochenAnsicht(d) {
       tage.map(t => el('span', { class: 'wg-tag-chip' }, el('span', { class: 'chip blau', text: t.klasse }),
         t.angepasst ? el('span', { class: 'chip', text: 'angepasst' }) : null,
         t.ohne_besprechung ? el('span', { class: 'chip', text: 'ohne Besprechung' }) : null,
+        t.freiwillig ? el('span', { class: 'chip gruen', title: 'Teams dürfen buchen, müssen aber nicht', text: 'freiwillig' }) : null,
         !t.entfaellt || t.gestrichen ? el('button', { type: 'button', class: 'leicht wg-mehr', title: 'Tag anpassen', 'aria-label': 'Tag ' + T.kurzTag(datum) + ' anpassen',
           onclick: () => tagDialog(t) }, '⋯') : null)));
   };
@@ -499,10 +507,12 @@ function wochenAnsicht(d) {
       if (t.ohne_besprechung) {
         s.classList.add('frei');
         s.appendChild(el('div', { class: 'wg-hinweis', text: 'Projekt läuft, keine Besprechung' +
-          (t.ohne_besprechung !== 'keine Besprechung' ? ': ' + t.ohne_besprechung : '') + (t.ohne_tag ? '' : ' (Zeitraum)') }));
+          (t.ohne_besprechung !== 'keine Besprechung' ? ': ' + t.ohne_besprechung : '') +
+          (t.ohne_tag ? '' : t.regel_besprechung === 'keine' ? ' (laut Projektzeit)' : ' (Zeitraum)') }));
         return;
       }
-      s.appendChild(el('div', { class: 'wg-fenster', title: t.klasse + ' · Besprechungen ' + t.fenster_von + '–' + t.fenster_bis,
+      s.appendChild(el('div', { class: 'wg-fenster' + (t.freiwillig ? ' freiwillig' : ''),
+        title: t.klasse + ' · Besprechungen ' + (t.freiwillig ? '(freiwillig) ' : '') + t.fenster_von + '–' + t.fenster_bis,
         style: 'top:' + y(t.fenster_von) + 'px;height:' + (MIN(t.fenster_bis) - MIN(t.fenster_von)) * PX_JE_MIN + 'px' }));
       t.plaetze.forEach(p => {
         const lage = 'top:' + (y(p.uhrzeit) + 1) + 'px;height:' + Math.max(t.laenge * PX_JE_MIN - 2, 16) + 'px';
@@ -520,18 +530,22 @@ function wochenAnsicht(d) {
   };
 
   // Eine Warnzeile fuer die Woche: Teams ohne Termin (aus allen Projekttagen), dazu die Buchungsschluesse
-  const ohne = [...new Map(d.tage.flatMap(t => t.ohne_termin).map(x => [x.id, x])).values()];
-  const schluss = [...new Set(stattfinden.map(t => T.kurzTag(t.schluss) + ', ' + t.schluss.slice(11, 16)))];
+  // Freiwillige Tage zaehlen dabei nicht: ohne Buchung fehlt dort nichts
+  const pflicht = stattfinden.filter(t => !t.freiwillig);
+  const ohne = [...new Map(pflicht.flatMap(t => t.ohne_termin).map(x => [x.id, x])).values()];
+  const schluss = [...new Set(pflicht.map(t => T.kurzTag(t.schluss) + ', ' + t.schluss.slice(11, 16)))];
   return el('div', { class: 'stapel-eng' },
     el('div', { class: 'rollbar' }, el('div', { class: 'woche-gitter' },
       el('div', { class: 'wg-kopf ecke' }), tageDerWoche.map(kopf),
       el('div', { class: 'wg-zeit', style: 'height:' + hoehe + 'px' }, zeiten), tageDerWoche.map(spalte))),
     ohne.length ? el('div', { class: 'banner w' }, el('b', { text: 'Noch ohne Termin in ' + T.kwText(d.von) + ': ' }), ohne.map(x => x.titel).join(', '),
       schluss.length ? el('span', { class: 'leise', text: ' · Buchungsschluss ' + schluss.join(' und ') }) : null)
-      : stattfinden.length ? el('div', { class: 'leise klein-text', text: 'Alle Teams haben einen Termin.' }) : null,
+      : pflicht.length ? el('div', { class: 'leise klein-text', text: 'Alle Teams haben einen Termin.' })
+        : stattfinden.length ? el('div', { class: 'leise klein-text', text: 'Diese Woche ist die Besprechung freiwillig: Teams buchen bei Bedarf.' }) : null,
     el('div', { class: 'kal-leg leise klein-text' },
       el('span', {}, el('span', { class: 'wg-termin muster' }, 'Kästchen'), ' gebuchte Besprechung: Klick öffnet, verschiebt oder sagt ab'),
       el('span', {}, el('span', { class: 'wg-fenster muster' }), ' Besprechungsfenster: Klick auf eine freie Zeit trägt ein Team ein'),
+      d.tage.some(t => t.freiwillig) ? el('span', {}, el('span', { class: 'wg-fenster freiwillig muster' }), ' freiwillige Besprechung') : null,
       el('span', { text: '⋯ am Tageskopf: Tag anpassen, ohne Besprechung oder streichen' })));
 }
 
@@ -588,7 +602,9 @@ async function regelDialog(d, r) {
     schluss_zeit: el('input', { type: 'time', required: true, value: r ? r.schluss_zeit : '18:00' }),
     gueltig_von: el('input', { type: 'date', required: true, value: r ? r.gueltig_von : T.isoDatum(heute) }),
     gueltig_bis: el('input', { type: 'date', required: true, value: r ? r.gueltig_bis : schuljahrEnde }),
+    besprechung: el('select', {}, Object.entries(BESPRECHUNG).map(([k, t]) => el('option', { value: k, text: t }))),
   };
+  f.besprechung.value = r ? r.besprechung : 'pflicht';
   f.wochentag.value = String(r ? r.wochentag : 1);
   f.rhythmus.value = r ? r.rhythmus : 'jede';
   f.schluss_tage.value = String(r ? r.schluss_tage : 1);
@@ -600,6 +616,10 @@ async function regelDialog(d, r) {
   };
   [f.fenster_von, f.fenster_bis, f.laenge].forEach(e => e.addEventListener('input', rechnen));
   rechnen();
+  const besprechungHilfe = el('p', { class: 'leise klein-text' });
+  const besprechungZeigen = () => { besprechungHilfe.textContent = BESPRECHUNG_HILFE[f.besprechung.value]; };
+  f.besprechung.addEventListener('change', besprechungZeigen);
+  besprechungZeigen();
   const ok = await T.dialog({
     titel: r ? 'Projektzeit bearbeiten' : 'Neue Projektzeit', knopf: r ? 'Speichern' : 'Anlegen',
     inhalt: el('div', { class: 'felder' },
@@ -607,6 +627,7 @@ async function regelDialog(d, r) {
       el('datalist', { id: 'klassen-liste' }, d.klassen.map(k => el('option', { value: k }))),
       el('div', { class: 'felder zwei' }, T.feld('Wochentag', f.wochentag), T.feld('Rhythmus', f.rhythmus)),
       el('div', { class: 'felder zwei' }, T.feld('Projektzeit von', f.von), T.feld('bis', f.bis)),
+      T.feld('Besprechung', f.besprechung), besprechungHilfe,
       el('div', { class: 'felder drei' }, T.feld('Besprechungen von', f.fenster_von), T.feld('bis', f.fenster_bis), T.feld('je Termin (min)', f.laenge)),
       vorschau,
       el('div', { class: 'felder zwei' }, T.feld('Buchungsschluss', f.schluss_tage), T.feld('um', f.schluss_zeit)),
@@ -616,7 +637,7 @@ async function regelDialog(d, r) {
       klasse: f.klasse.value, wochentag: Number(f.wochentag.value), rhythmus: f.rhythmus.value, von: f.von.value, bis: f.bis.value,
       fenster_von: f.fenster_von.value, fenster_bis: f.fenster_bis.value, laenge: Number(f.laenge.value),
       schluss_tage: Number(f.schluss_tage.value), schluss_zeit: f.schluss_zeit.value,
-      gueltig_von: f.gueltig_von.value, gueltig_bis: f.gueltig_bis.value }),
+      gueltig_von: f.gueltig_von.value, gueltig_bis: f.gueltig_bis.value, besprechung: f.besprechung.value }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }
 }
@@ -651,7 +672,7 @@ function betroffenAnzeige() {
 
 async function tagDialog(t) {
   const art = el('select', {},
-    el('option', { value: 'anpassen', text: 'Termine an diesem Tag anpassen' }),
+    el('option', { value: 'anpassen', text: 'Besprechung und Termine an diesem Tag anpassen' }),
     el('option', { value: 'ohne', text: 'Projekt läuft, keine Besprechung' }),
     el('option', { value: 'streichen', text: 'Projekttag streichen (Projekt ruht)' }),
     t.angepasst || t.gestrichen || t.ohne_tag ? el('option', { value: 'zuruecksetzen', text: 'Wie in der Regel' }) : null);
@@ -663,11 +684,17 @@ async function tagDialog(t) {
     laenge: el('input', { type: 'number', min: '5', max: '120', step: '5', value: String(t.laenge) }),
     grund: el('input', { maxlength: '120', value: t.grund || '', placeholder: 'z. B. Exkursion' }),
   };
-  const zeiten = el('div', { class: 'felder drei' }, T.feld('Besprechungen von', f.fenster_von), T.feld('bis', f.fenster_bis), T.feld('je Termin (min)', f.laenge));
+  const regelModus = BESPRECHUNG[t.regel_besprechung] || BESPRECHUNG.pflicht;
+  f.besprechung = el('select', {}, el('option', { value: '', text: 'wie die Projektzeit (' + regelModus + ')' }),
+    el('option', { value: 'pflicht', text: BESPRECHUNG.pflicht }), el('option', { value: 'freiwillig', text: BESPRECHUNG.freiwillig }));
+  f.besprechung.value = t.besprechung_tag || '';
+  const zeiten = el('div', { class: 'felder' }, T.feld('Besprechung an diesem Tag', f.besprechung),
+    el('div', { class: 'felder drei' }, T.feld('Besprechungen von', f.fenster_von), T.feld('bis', f.fenster_bis), T.feld('je Termin (min)', f.laenge)));
   const grund = T.feld('Grund', f.grund, 'beim Streichen Pflicht; Teams mit Buchung sehen ihn in ihrer Übersicht');
   const erklaerung = el('p', { class: 'leise' });
   const ERKLAERT = {
-    anpassen: 'Gebuchte Termine, die es danach nicht mehr gibt, entfallen.',
+    anpassen: 'Pflicht: jedes Team bucht einen Termin in dieser Woche. Freiwillig: Teams dürfen buchen, ohne Buchung gibt es keine Warnung. ' +
+      'Gebuchte Termine, die es danach nicht mehr gibt, entfallen.',
     ohne: 'Der Projekttag findet statt, die Teams setzen ihre Ampeln wie immer. Es gibt nur keine Besprechungstermine. ' +
       'Was die Teams für die Besprechung eintragen, kommt in die nächste.',
     streichen: 'Der ganze Projekttag fällt aus. Die Woche zählt im Tracking-Sheet nicht als Projektwoche.',
@@ -687,7 +714,7 @@ async function tagDialog(t) {
     inhalt: el('div', { class: 'felder' }, T.feld('Was soll sich ändern?', art), zeiten, grund, erklaerung, betroffen.ort),
     speichern: () => T.api('POST', '/api/termine/regeln/' + t.regel_id + '/tag', {
       datum: t.datum, zuruecksetzen: art.value === 'zuruecksetzen', gestrichen: art.value === 'streichen',
-      ohne_besprechung: art.value === 'ohne', grund: f.grund.value,
+      ohne_besprechung: art.value === 'ohne', grund: f.grund.value, besprechung: f.besprechung.value,
       fenster_von: f.fenster_von.value, fenster_bis: f.fenster_bis.value, laenge: Number(f.laenge.value) }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }

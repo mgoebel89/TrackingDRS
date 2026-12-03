@@ -175,7 +175,9 @@ function zeigen() {
   if (wahl === 'projekt') {
     const seite = projektSeite(projekt);
     T.setzen(bereich, seite);
-    Extras.teamMindmap(basis).then(k => { if (k && bereich.contains(seite[0])) bereich.insertBefore(k, bereich.firstChild); });
+    Extras.teamKarten(basis).then(karten => {
+      if (bereich.contains(seite[0])) karten.reverse().forEach(k => bereich.insertBefore(k, bereich.firstChild));
+    });
     return;
   }
   if (wahl === 'uebersicht') { uebersicht(); return; }

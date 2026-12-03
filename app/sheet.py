@@ -98,7 +98,7 @@ def stand(con, pid):
 def lesen(con, pid):
     from . import termine   # hier, weil termine seinerseits sheet braucht
     p = _projekt(con, pid)
-    projektwochen, ausfallwochen = termine.wochen_info(con, p)
+    projektwochen, ausfallwochen, projekttage = termine.wochen_info(con, p, mit_tagen=True)
     plan, ampel = _zellen(con, pid)
     probleme = {}
     for pr in con.execute("SELECT pr.* FROM problem pr JOIN aufgabe a ON a.id = pr.aufgabe_id WHERE a.projekt_id = ? "
@@ -123,6 +123,8 @@ def lesen(con, pid):
         "wochen": wochen(p["start"], p["ende"]),
         "projektwochen": projektwochen,
         "ausfallwochen": ausfallwochen,
+        "projekttage": projekttage,   # {woche: [datum, ...]} fuer die Ansicht "Projekttage"
+        "heute": db.heute().isoformat(),
         "jetzt": diese_woche(),
         "phasen": phasen,
         "mitglieder": [{"id": m["id"], "vorname": m["vorname"], "nachname": m["nachname"], "kuerzel": m["kuerzel"],
