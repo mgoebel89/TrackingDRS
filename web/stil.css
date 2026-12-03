@@ -198,6 +198,11 @@ table.r-tab th.links { text-align: left; padding-left: 8px; font-family: var(--s
 .r-tab th.tag-kopf.heute .tk-tag, .r-tab th.tag-kopf.heute .tk-dat { color: var(--blau); font-weight: 700; }
 .r-tab td.w.tag-folge, .r-tab th.tag-folge { border-left: 1px dashed var(--linie); }
 .r-tab td.w.luecke, .r-tab th.luecke { border-left: 3px double var(--linie-stark); }
+/* Ferien/Ausfall zwischen zwei Projektwochen: schmale Spalte, Name senkrecht, nicht anklickbar */
+.r-tab td.w.pause, .r-tab.tage td.w.pause { width: 22px; min-width: 22px; cursor: default; border-left: 1px solid var(--linie-stark); border-right: 1px solid var(--linie-stark); }
+.r-tab th.pause-kopf { width: 22px; min-width: 22px; padding: 6px 0; vertical-align: middle; border-left: 1px solid var(--linie-stark); border-right: 1px solid var(--linie-stark); }
+.r-tab th.pause-kopf span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: .7rem; font-weight: 700;
+  max-height: 110px; overflow: hidden; text-overflow: ellipsis; }
 .m-luecke { display: inline-block; width: 0; height: 12px; border-left: 3px double var(--linie-stark); margin-right: 4px; vertical-align: -2px; }
 /* Woche ohne Projekttag: schraffiert */
 .r-tab td.w.frei, .r-tab th.frei, .m-frei { background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(93,103,121,.13) 4px 5px); }
@@ -352,7 +357,16 @@ a.hb:hover b { color: var(--blau); }
 .ke-m.projekttag { background: var(--linie-stark); }
 .umschalter { display: inline-flex; gap: 2px; background: var(--knopf); border-radius: 8px; padding: 2px; }
 .umschalter button, .umschalter .knopf { min-height: 30px; padding: 3px 10px; border-color: transparent; background: transparent; font-size: .85em; }
-.umschalter .an { background: var(--karte); color: var(--blau); border-color: var(--linie-stark); }
+.umschalter .an { background: var(--blau); color: #fff; border-color: var(--blau); font-weight: 600; }
+.umschalter .an:hover { background: var(--blau-dunkel); color: #fff; }
+/* Sheet: Spalten nach Kalenderwochen oder Projekttagen; die aktive Wahl ist blau gefuellt und hat einen Haken */
+.r-ansicht { display: inline-flex; align-items: center; gap: 2px; background: var(--karte); border: 1px solid var(--linie-stark); border-radius: 10px; padding: 3px 5px; }
+.r-ansicht .etikett { font-size: .6rem; margin: 0 4px; }
+.r-ansicht button { min-height: 30px; padding: 0 10px; gap: 4px; border-color: transparent; background: transparent; font-size: .85rem; color: var(--leise); }
+.r-ansicht button .haken { display: none; }
+.r-ansicht button:hover { background: var(--blau-hell); color: var(--blau); }
+.r-ansicht button.an { background: var(--blau); border-color: var(--blau); color: #fff; font-weight: 600; cursor: default; }
+.r-ansicht button.an .haken { display: inline; }
 .pk { gap: 6px; }
 .pk.achtung { border-color: var(--rot); box-shadow: inset 3px 0 0 var(--rot); }
 .pk h3 { flex: 1; min-width: 0; }
