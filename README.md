@@ -53,6 +53,9 @@ Zertifizierungsstelle darf nur für das Netz des Containers ausstellen.
 (`/t/<link>`) und ihre Schnittstelle direkt; alles andere (Anmeldung, Lehrerbereich) leitet nach HTTPS um bzw. wird
 abgelehnt. Der Lehrerbereich zeigt den Team-Link schon mit `http://` an.
 
+**Auf einem gemieteten Server (IONOS) mit eigener Domain:** siehe [docs/ionos-server.md](docs/ionos-server.md)
+(Proxmox, eine Subdomain je DRS-Programm, Proxy, Backup in die Schule, Umzug der Daten).
+
 ## Betrieb
 
 | Befehl (im Container) | Wirkung |
