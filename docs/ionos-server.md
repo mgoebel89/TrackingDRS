@@ -402,6 +402,35 @@ Für jedes neue Programm:
    gilt schon).
 4. Der Container ist automatisch im nächtlichen Backup, wenn der Backup-Job auf *alle* steht.
 
+### Möglichkeit: Lehrerkalender MT (nicht umgesetzt)
+
+> **Stand 12/2026:** Der Lehrerkalender MT bleibt vorerst im Schulnetz. Dieser Abschnitt hält fest, was für einen
+> späteren Umzug nötig wäre.
+
+Technisch geht es, der Lehrerkalender (Stand 0.37.1) kann aber bisher nur im Schulnetz laufen. Vorher bräuchte er
+eine Betriebsart *Internet* wie TrackingDRS ab 0.16.0:
+
+| Was fehlt | Warum |
+|---|---|
+| Betrieb hinter dem Proxy: intern nur HTTP, Besucheradresse aus `X-Forwarded-For`, nur vom Proxy geglaubt | Heute macht er eigenes HTTPS und sieht jede Anfrage als vom Proxy kommend. Die Sperre nach 5 Fehlversuchen gilt je Rechner, hinter dem Proxy würde ein einzelner Angreifer **alle** Lehrkräfte aussperren. |
+| Zwei-Faktor-Anmeldung als Pflicht, Einrichtung direkt nach der ersten Anmeldung | Heute ist der zweite Faktor freiwillig. |
+| `install.sh --internet`, Firewall nur Proxy → Programm-Port, keine eigene CA, kein VPN | Installation und Firewall kennen nur den Schulbetrieb. |
+| Auswahl Schule/Internet im Proxmox-Skript | wie `proxmox/trackingdrs.sh` |
+
+Die Lösung aus TrackingDRS lässt sich übernehmen, beide Programme sind gleich aufgebaut. Danach wie oben: Container
+z. B. CT 122 / `10.10.10.22`, Subdomain z. B. `kalender.deine-domain.de` in Nginx Proxy Manager, Daten mit
+*Sicherung einspielen* (Admin → System) aus der Schule übernehmen.
+
+Vorher zu klären:
+
+- **Datenschutz:** Im Lehrerkalender stehen deutlich heiklere Daten als in TrackingDRS (Noten, Beobachtungen zum
+  Verhalten, Schülerfotos, Abwesenheiten, Protokolle von Unterrichtsbesuchen). Die Freigabe für TrackingDRS gilt
+  dafür nicht; Schulleitung und Datenschutzbeauftragte müssen das externe Hosting eigens freigeben. Bauen und mit
+  Testdaten ausprobieren geht schon vorher.
+- **Paperless:** Vom IONOS-Server aus geht die Anbindung nur an ein Paperless, das aus dem Internet erreichbar ist.
+  Ein Paperless im Heimnetz, das heute über das VPN angebunden ist, erreicht der Server nicht (kein VPN, siehe
+  Teil C).
+
 ## Checkliste
 
 - [ ] Server bestellt (Standort Deutschland), AVV abgelegt
