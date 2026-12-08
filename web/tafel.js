@@ -388,7 +388,7 @@ const Tafel = (() => {
         el('span', { class: 'rechts' },
           el('button', { type: 'button', onclick: rasterZeigen }, 'Raster'),
           el('button', { type: 'button', onclick: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}) }, 'Vollbild'),
-          el('button', { type: 'button', class: 'haupt', onclick: abschliessen }, 'Abschließen'))),
+          el('button', { type: 'button', class: 'haupt', onclick: abschliessen }, D.nachtraeglich ? 'Erneut abschließen' : 'Abschließen'))),
       rahmen, leiste);
     const t = aufbauen(rahmen);
     t.flaeche.appendChild(auswahl);
@@ -898,8 +898,11 @@ const Tafel = (() => {
 
     async function abschliessen() {
       const n = D.postits.filter(z => ERGEBNIS.includes(z.zone)).length;
-      const ok = await T.dialog({ titel: 'Besprechung abschließen?', knopf: 'Abschließen',
-        inhalt: el('p', { text: 'Die Tafel wird mit ' + n + (n === 1 ? ' Ergebnis' : ' Ergebnissen') + ' eingefroren und steht im Protokoll. Offene Aufträge, Fragen, Ideen und Rahmen wandern zur nächsten Tafel. Danach gibt es sie als PDF und als Bild.' }),
+      const ok = await T.dialog({ titel: D.nachtraeglich ? 'Besprechung erneut abschließen?' : 'Besprechung abschließen?',
+        knopf: D.nachtraeglich ? 'Erneut abschließen' : 'Abschließen',
+        inhalt: el('p', { text: D.nachtraeglich
+          ? 'Die Tafel wird mit ' + n + (n === 1 ? ' Ergebnis' : ' Ergebnissen') + ' neu eingefroren und ersetzt die bisherige im Protokoll (Vermerk „nachträglich ergänzt“).'
+          : 'Die Tafel wird mit ' + n + (n === 1 ? ' Ergebnis' : ' Ergebnissen') + ' eingefroren und steht im Protokoll. Offene Aufträge, Fragen, Ideen und Rahmen wandern zur nächsten Tafel. Danach gibt es sie als PDF und als Bild.' }),
         speichern: () => {
           let bild = null;   // Bild der Tafel fuer das PDF (JPEG, 3200 x 1800)
           try { bild = bildErzeugen(D, S.pos, groesse, { typ: 'image/jpeg', zonen: true, faktor: 2 }).split(',')[1]; } catch (e) { bild = null; }

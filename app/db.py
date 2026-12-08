@@ -537,6 +537,11 @@ MIGRATIONEN = [
     ALTER TABLE lehrkraft ADD COLUMN totp_schritt INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE lehrkraft ADD COLUMN totp_codes TEXT
     """,
+    # 20: Abgeschlossene Besprechung wieder aufnehmen (Lehrkraft traegt nach). Solange 'wieder_offen' gesetzt ist, bearbeitet
+    # die Lehrkraft sie wie eine laufende; 'abgeschlossen' und das bisherige Protokoll bleiben stehen (das Team sieht es weiter).
+    """
+    ALTER TABLE besprechung ADD COLUMN wieder_offen TEXT
+    """,
 ]
 
 

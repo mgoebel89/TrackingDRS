@@ -113,6 +113,66 @@ class Besprechung(unittest.TestCase):
         self.assertEqual(z["ausblick"]["projektwochen"], 4)   # KW 45 bis KW 48, jede Woche Projekttag
         self.assertEqual(z["basisplan"], "1 Endtermin später")
 
+    def test_wieder_aufnehmen_und_nachtragen(self):
+        self.team(aktion="vorbereitung", text="Gehäuse gedruckt.")
+        self.zeit = "2026-11-03T08:50:00"
+        self.lk(aktion="eintrag_neu", art="absprache", text="24 V ist freigegeben")
+        self.lk(aktion="notizen", text="erste Notiz")
+        self.lk(aktion="abschliessen", woche="2026-11-02")
+        erst = besprechung.lesen(self.con, self.pid, lehrkraft=True)["protokolle"][0]
+        self.assertTrue(erst["aufnehmbar"])
+        alt_zus = erst["zusammenfassung"]
+        # das Team bereitet schon die naechste Besprechung vor
+        self.zeit = "2026-11-04T10:00:00"
+        self.team(aktion="vorbereitung", text="Lüfter bestellt.", woche="2026-11-09")
+        with self.assertRaises(projekte.ProjektFehler):   # nur die Lehrkraft
+            self.team(aktion="wieder_aufnehmen", besprechung_id=erst["id"])
+        with self.assertRaises(projekte.ProjektFehler):   # nur die zuletzt abgeschlossene
+            self.lk(aktion="wieder_aufnehmen", besprechung_id=erst["id"] + 99)
+        self.assertEqual(self.lk(aktion="wieder_aufnehmen", besprechung_id=erst["id"]), {"woche": "2026-11-02"})
+        with self.assertRaises(projekte.ProjektFehler):   # nicht doppelt
+            self.lk(aktion="wieder_aufnehmen", besprechung_id=erst["id"])
+        # Lehrkraft: die Besprechung ist wieder die aktuelle, mit der Kurzzusammenfassung von damals
+        d = besprechung.lesen(self.con, self.pid, lehrkraft=True)
+        self.assertEqual(d["woche"], "2026-11-02")
+        self.assertEqual(d["wieder_offen"]["seit"], "2026-11-04T10:00:00")
+        self.assertEqual(d["zusammenfassung"]["eingefroren"], "2026-11-03T08:50:00")
+        self.assertEqual(d["zusammenfassung"]["vorbereitung"], "Gehäuse gedruckt.")
+        self.assertEqual(d["notizen"], "erste Notiz")
+        self.assertEqual([e["text"] for e in d["ergebnis"]], ["24 V ist freigegeben"])
+        self.assertEqual(d["protokolle"], [])   # steht oben, nicht doppelt
+        # Team: bleibt bei der naechsten Besprechung und sieht das bisherige Protokoll
+        t = besprechung.lesen(self.con, self.pid)
+        self.assertEqual((t["woche"], t["vorbereitung"]), ("2026-11-09", "Lüfter bestellt."))
+        self.assertEqual([e["text"] for e in t["protokolle"][0]["ergebnis"]], ["24 V ist freigegeben"])
+        with self.assertRaises(projekte.ProjektFehler):
+            self.team(aktion="eintrag_neu", art="frage", text="falsche Woche", woche="2026-11-02")
+        frage = self.team(aktion="eintrag_neu", art="frage", text="Wann kommt der Lüfter?")["eintrag_id"]   # ohne Woche: die naechste
+        self.assertEqual(self.con.execute("SELECT b.woche FROM eintrag e JOIN besprechung b ON b.id = e.besprechung_id WHERE e.id = ?",
+                                          (frage,)).fetchone()[0], "2026-11-09")
+        # nachtragen und erneut abschliessen
+        self.zeit = "2026-11-04T10:05:00"
+        self.lk(aktion="eintrag_neu", art="auftrag", text="Datenblatt ablegen", frist="2026-11-10", woche="2026-11-02")
+        self.lk(aktion="notizen", text="erste Notiz, ergänzt", woche="2026-11-02")
+        self.lk(aktion="abschliessen", woche="2026-11-02")
+        z = self.con.execute("SELECT * FROM besprechung WHERE id = ?", (erst["id"],)).fetchone()
+        self.assertEqual((z["abgeschlossen"], z["wieder_offen"]), ("2026-11-03T08:50:00", None))   # erster Zeitpunkt bleibt
+        t = besprechung.lesen(self.con, self.pid)
+        p = t["protokolle"][0]
+        self.assertEqual([e["text"] for e in p["ergebnis"]], ["24 V ist freigegeben", "Datenblatt ablegen"])
+        self.assertEqual(p["nachgetragen"], [{"zeit": "2026-11-04T10:05:00", "von": "gob"}])
+        self.assertNotIn("zusammenfassung", p)
+        self.assertNotIn("ergänzt", str(t))   # Lehrernotizen nie beim Team
+        self.assertEqual((t["woche"], t["vorbereitung"]), ("2026-11-09", "Lüfter bestellt."))
+        d = besprechung.lesen(self.con, self.pid, lehrkraft=True)
+        self.assertEqual(d["woche"], "2026-11-09")
+        self.assertEqual(d["protokolle"][0]["zusammenfassung"], alt_zus)   # Kurzzusammenfassung von damals bleibt
+        self.assertEqual(d["protokolle"][0]["notizen"], "erste Notiz, ergänzt")
+        self.assertTrue(d["protokolle"][0]["aufnehmbar"])
+        self.assertEqual(besprechung._seit(self.con, self.pid, "2026-11-09"), "2026-11-03T08:50:00")
+        with self.assertRaises(projekte.ProjektFehler):   # danach wieder zu
+            self.lk(aktion="eintrag_neu", art="absprache", text="zu spät", woche="2026-11-02")
+
     def test_team_darf_nur_eigenes_verwerfen(self):
         auftrag = self.lk(aktion="eintrag_neu", art="auftrag", text="Datenblatt suchen", frist="2026-11-05")["eintrag_id"]
         idee = self.team(aktion="eintrag_neu", art="idee", text="2 Lüfter parallel?")["eintrag_id"]

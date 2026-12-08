@@ -23,7 +23,41 @@ const Besprechung = (() => {
       el('span', { class: 'ez-text' }, e.text, e.verantwortlich ? el('span', { class: 'chip', text: e.verantwortlich }) : null), status);
   }
 
-  function protokolle(liste, lehrkraft, basis, titel) {
+  // Inhalt der Kurzzusammenfassung. abhaken: Fragen lassen sich als geklärt markieren (laufende Besprechung); ohne: nur lesen.
+  function kurzInhalt(z, abhaken) {
+    const abschnitt = (titel, inhalt, leer) => el('div', { class: 'zf' }, el('div', { class: 'etikett', text: titel }),
+      inhalt && (!Array.isArray(inhalt) || inhalt.length) ? inhalt : el('div', { class: 'leise klein-text', text: leer }));
+    return [
+      el('div', { class: 'zeile' },
+        el('span', { class: 'punkt gross ' + (z.ampel ? z.ampel.ampel : 'ohne') }),
+        el('b', { text: z.ampel ? 'Gesamtstatus ' + T.kwText(z.ampel.woche) + ': ' + AMPEL[z.ampel.ampel] : 'Noch keine Ampel' }),
+        (z.verlauf || []).length ? el('span', { class: 'leise' }, ' · letzte Besprechungen ', el('span', { class: 'punkte' },
+          z.verlauf.map(v => el('span', { class: 'punkt ' + (v.ampel || 'ohne'), title: T.kwText(v.woche) + ': ' + (AMPEL[v.ampel] || 'keine Ampel') })))) : null),
+      abschnitt('Stand des Teams', z.vorbereitung ? [el('p', { class: 'vortext', text: z.vorbereitung }),
+        el('div', { class: 'leise klein-text', text: 'eingetragen ' + T.zeitText(z.vorbereitet) })] : null, 'Das Team hat nichts vorbereitet.'),
+      abschnitt('Fragen und Themen des Teams', (z.fragen || []).map(e => el(abhaken ? 'label' : 'div', { class: 'ez' },
+        abhaken ? el('input', { type: 'checkbox', onchange: ev => abhaken(e, ev.target.checked) }) : el('span', { class: 'ez-m', text: '?' }),
+        el('span', { class: 'chip', text: ARTEN[e.art] }), el('span', { class: 'ez-text', text: e.text }),
+        el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }))),
+        'Keine offenen Fragen.'),
+      abschnitt('Seit der letzten Besprechung', (z.aenderungen || []).map(a => el('div', { class: 'ez' },
+        el('span', { class: 'ez-m', text: '›' }), el('span', { text: a.text }))), 'Am Raster hat sich nichts geändert.'),
+      abschnitt('Probleme', (z.probleme || []).map(p => el('div', { class: 'ez' },
+        el('span', { class: 'punkt ' + p.ampel }), el('span', { class: 'ez-text' }, el('b', { text: p.aufgabe }), ': ' + p.problem,
+          el('div', { class: 'leise klein-text', text: '→ ' + p.massnahme + (p.verantwortlich ? ' (' + p.verantwortlich + ')' : '') + ' · seit ' + T.kwText(p.seit) })))),
+        'Keine offenen Probleme.'),
+      abschnitt('Aufträge', (z.auftraege || []).map(e => auftragZeile(e)), 'Keine Aufträge offen.'),
+      abschnitt('Ausblick', z.ausblick ? el('div', { text: '◆ ' + z.ausblick.titel + ' · ' + T.kwText(z.ausblick.woche) + ' · noch ' +
+        z.ausblick.projektwochen + (z.ausblick.projektwochen === 1 ? ' Projektwoche' : ' Projektwochen') }) : null, 'Kein Meilenstein geplant.'),
+      abschnitt('Basisplan', z.basisplan ? el('div', { text: z.basisplan }) : null, 'Noch kein Basisplan festgelegt.'),
+    ];
+  }
+
+  const nachtragText = p => (p.nachgetragen || []).length ? ' · nachträglich ergänzt ' + T.zeitText(p.nachgetragen[p.nachgetragen.length - 1].zeit) +
+    ' von ' + p.nachgetragen[p.nachgetragen.length - 1].von.toUpperCase() : '';
+
+  // aufnehmen: nur in der Lehreransicht, fuer die zuletzt abgeschlossene Besprechung (p.aufnehmbar)
+  function protokolle(liste, lehrkraft, basis, titel, aufnehmen) {
     if (!liste.length) return el('div', { class: 'leise', text: 'Noch keine abgeschlossene Besprechung.' });
     return el('div', { class: 'stapel-eng' }, liste.map(p => {
       const nach = art => (p.ergebnis || []).filter(e => e.art === art);
@@ -41,10 +75,15 @@ const Besprechung = (() => {
           p.vorbereitung ? el('div', {}, el('div', { class: 'etikett', text: 'Stand des Teams' }), el('p', { class: 'vortext', text: p.vorbereitung })) : null,
           lehrkraft && p.notizen ? el('div', { class: 'notiz-alt' }, el('div', { class: 'etikett', text: 'Lehrernotizen (nur Lehrkräfte)' }),
             el('p', { class: 'vortext', text: p.notizen })) : null,
+          lehrkraft && p.zusammenfassung ? el('details', { class: 'kurz-alt' },
+            el('summary', { text: 'Kurzzusammenfassung, wie sie in der Besprechung war (nur Lehrkräfte)' }),
+            el('div', { class: 'stapel-eng' }, kurzInhalt(p.zusammenfassung))) : null,
           el('div', { class: 'zeile' },
             p.tafel ? el('button', { type: 'button', onclick: () => Tafel.ansehen(basis + '/tafel/' + p.id, basis) }, 'Tafel ansehen') : null,
-            Tafel.downloadKnoepfe(basis, p, titel || 'Projekt')),
-          el('div', { class: 'leise klein-text', text: 'abgeschlossen ' + T.zeitText(p.abgeschlossen) + (p.von ? ' von ' + p.von.toUpperCase() : '') })));
+            Tafel.downloadKnoepfe(basis, p, titel || 'Projekt'),
+            aufnehmen && p.aufnehmbar ? el('button', { type: 'button', class: 'rechts-knopf', onclick: () => aufnehmen(p),
+              title: 'Die Besprechung noch einmal öffnen, um Absprachen, Aufträge oder Notizen nachzutragen' }, '↺ Wieder aufnehmen') : null),
+          el('div', { class: 'leise klein-text', text: 'abgeschlossen ' + T.zeitText(p.abgeschlossen) + (p.von ? ' von ' + p.von.toUpperCase() : '') + nachtragText(p) })));
     }));
   }
 
@@ -56,7 +95,8 @@ const Besprechung = (() => {
     let B = start.besprechung;
     if (!ort) titelSetzen('Besprechung · ' + projekt.titel);
     const links = el('div', { class: 'stapel' }), ergebnisOrt = el('div'), frueher = el('div');
-    const unter = el('span', { class: 'leise' });
+    const unter = el('span', { class: 'leise' }), hinweisOrt = el('div');
+    const abschliessKnopf = el('button', { type: 'button', class: 'haupt', onclick: () => abschliessen() }, 'Abschließen');
     const notizen = el('textarea', { rows: '10', maxlength: '20000', 'aria-label': 'Lehrernotizen', value: B.notizen });
     const notizStand = el('span', { class: 'leise klein-text' });
     let notizTimer = null;
@@ -83,32 +123,11 @@ const Besprechung = (() => {
 
     function zusammenfassung() {
       const z = B.zusammenfassung;
-      const abschnitt = (titel, inhalt, leer) => el('div', { class: 'zf' }, el('div', { class: 'etikett', text: titel }),
-        inhalt && (!Array.isArray(inhalt) || inhalt.length) ? inhalt : el('div', { class: 'leise klein-text', text: leer }));
       return el('section', { class: 'karte stapel-eng' },
         el('h2', { class: 'dreieck', text: 'Kurzzusammenfassung' }),
-        el('div', { class: 'zeile' },
-          el('span', { class: 'punkt gross ' + (z.ampel ? z.ampel.ampel : 'ohne') }),
-          el('b', { text: z.ampel ? 'Gesamtstatus ' + T.kwText(z.ampel.woche) + ': ' + AMPEL[z.ampel.ampel] : 'Noch keine Ampel' }),
-          z.verlauf.length ? el('span', { class: 'leise' }, ' · letzte Besprechungen ', el('span', { class: 'punkte' },
-            z.verlauf.map(v => el('span', { class: 'punkt ' + (v.ampel || 'ohne'), title: T.kwText(v.woche) + ': ' + (AMPEL[v.ampel] || 'keine Ampel') })))) : null),
-        abschnitt('Stand des Teams', z.vorbereitung ? [el('p', { class: 'vortext', text: z.vorbereitung }),
-          el('div', { class: 'leise klein-text', text: 'eingetragen ' + T.zeitText(z.vorbereitet) })] : null, 'Das Team hat nichts vorbereitet.'),
-        abschnitt('Fragen und Themen des Teams', z.fragen.map(e => el('label', { class: 'ez' },
-          el('input', { type: 'checkbox', onchange: ev => senden({ aktion: 'erledigt', eintrag_id: e.id, erledigt: ev.target.checked }, 'Als geklärt markiert.') }),
-          el('span', { class: 'chip', text: ARTEN[e.art] }), el('span', { class: 'ez-text', text: e.text }),
-          el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }))),
-          'Keine offenen Fragen.'),
-        abschnitt('Seit der letzten Besprechung', z.aenderungen.map(a => el('div', { class: 'ez' },
-          el('span', { class: 'ez-m', text: '›' }), el('span', { text: a.text }))), 'Am Raster hat sich nichts geändert.'),
-        abschnitt('Probleme', z.probleme.map(p => el('div', { class: 'ez' },
-          el('span', { class: 'punkt ' + p.ampel }), el('span', { class: 'ez-text' }, el('b', { text: p.aufgabe }), ': ' + p.problem,
-            el('div', { class: 'leise klein-text', text: '→ ' + p.massnahme + (p.verantwortlich ? ' (' + p.verantwortlich + ')' : '') + ' · seit ' + T.kwText(p.seit) })))),
-          'Keine offenen Probleme.'),
-        abschnitt('Aufträge', z.auftraege.map(e => auftragZeile(e)), 'Keine Aufträge offen.'),
-        abschnitt('Ausblick', z.ausblick ? el('div', { text: '◆ ' + z.ausblick.titel + ' · ' + T.kwText(z.ausblick.woche) + ' · noch ' +
-          z.ausblick.projektwochen + (z.ausblick.projektwochen === 1 ? ' Projektwoche' : ' Projektwochen') }) : null, 'Kein Meilenstein geplant.'),
-        abschnitt('Basisplan', z.basisplan ? el('div', { text: z.basisplan }) : null, 'Noch kein Basisplan festgelegt.'));
+        z.eingefroren ? el('div', { class: 'leise klein-text', text: 'So wie sie in der Besprechung am ' + T.zeitText(z.eingefroren) +
+          ' stand. Offene Fragen sind aktuell.' }) : null,
+        kurzInhalt(z, (e, an) => senden({ aktion: 'erledigt', eintrag_id: e.id, erledigt: an }, 'Als geklärt markiert.')));
     }
 
     function ergebnis() {
@@ -169,11 +188,32 @@ const Besprechung = (() => {
       zeichnen();
     }
 
-    async function abschliessen() {
+    async function aufnehmen(p) {
       if (notizTimer) await notizenSpeichern();
       const ok = await T.dialog({
-        titel: 'Besprechung abschließen?', knopf: 'Abschließen',
-        inhalt: el('p', { text: B.ergebnis.length + (B.ergebnis.length === 1 ? ' Ergebnis geht' : ' Ergebnisse gehen') + ' ins Protokoll, das auch das Team sieht (ohne Lehrernotizen). ' +
+        titel: 'Besprechung ' + T.kwText(p.woche) + ' wieder aufnehmen?', knopf: 'Wieder aufnehmen',
+        inhalt: el('div', { class: 'stapel-eng' },
+          el('p', { text: 'Die Besprechung steht dann wieder oben: Du kannst Absprachen, Aufträge und Meilensteine ergänzen oder verwerfen, ' +
+            'Fragen abhaken, die Lehrernotizen ändern und an der Tafel weiterarbeiten.' }),
+          el('p', { text: 'Das Team sieht bis zum erneuten Abschließen das bisherige Protokoll und bereitet weiter die nächste Besprechung vor.' })),
+        speichern: async () => {
+          const r = await T.api('POST', basis + '/besprechung', { aktion: 'wieder_aufnehmen', besprechung_id: p.id });
+          B = r.besprechung;
+          return true;
+        },
+      });
+      if (ok) { notizen.value = B.notizen; notizStand.textContent = ''; zeichnen(); window.scrollTo({ top: 0, behavior: 'smooth' }); T.meldung('Wieder aufgenommen.'); }
+    }
+
+    async function abschliessen() {
+      if (notizTimer) await notizenSpeichern();
+      const nach = !!B.wieder_offen;
+      const ok = await T.dialog({
+        titel: nach ? 'Besprechung erneut abschließen?' : 'Besprechung abschließen?', knopf: nach ? 'Erneut abschließen' : 'Abschließen',
+        inhalt: el('p', { text: nach
+          ? 'Das Protokoll ' + T.kwText(B.woche) + ' wird ersetzt: ' + B.ergebnis.length + (B.ergebnis.length === 1 ? ' Ergebnis' : ' Ergebnisse') +
+            ', geklärte Fragen und die Tafel, wie sie jetzt sind. Die Kurzzusammenfassung bleibt so, wie sie in der Besprechung war. Das Team sieht den Vermerk „nachträglich ergänzt“.'
+          : B.ergebnis.length + (B.ergebnis.length === 1 ? ' Ergebnis geht' : ' Ergebnisse gehen') + ' ins Protokoll, das auch das Team sieht (ohne Lehrernotizen). ' +
           'Offene Aufträge, Fragen und Ideen wandern zur nächsten Besprechung.' }),
         speichern: async () => {
           const r = await T.api('POST', basis + '/besprechung', { aktion: 'abschliessen', woche: B.woche });
@@ -181,22 +221,28 @@ const Besprechung = (() => {
           return true;
         },
       });
-      if (ok) { T.meldung('Abgeschlossen. Das Protokoll steht unten.'); notizen.value = B.notizen; notizStand.textContent = ''; zeichnen(); }
+      if (ok) { T.meldung(nach ? 'Erneut abgeschlossen. Das Protokoll ist ergänzt.' : 'Abgeschlossen. Das Protokoll steht unten.'); notizen.value = B.notizen; notizStand.textContent = ''; zeichnen(); }
     }
 
     function zeichnen() {
       unter.textContent = terminText(B);
+      abschliessKnopf.textContent = B.wieder_offen ? 'Erneut abschließen' : 'Abschließen';
+      T.setzen(hinweisOrt, B.wieder_offen ? el('div', { class: 'banner', role: 'status' },
+        el('b', { text: '↺ Nachträglich: Besprechung ' + T.kwText(B.woche) }),
+        ' – wieder aufgenommen ' + T.zeitText(B.wieder_offen.seit) + '. Ergänze, was fehlt, und schließe sie dann erneut ab. ' +
+        'Bis dahin sieht das Team das bisherige Protokoll.') : null);
       T.setzen(links, zusammenfassung());
       T.setzen(ergebnisOrt, ergebnis());
       T.setzen(frueher, el('section', { class: 'karte stapel-eng' }, el('h2', { class: 'dreieck', text: 'Frühere Besprechungen' }),
-        protokolle(B.protokolle, true, basis, B.projekt_titel)));
+        protokolle(B.protokolle, true, basis, B.projekt_titel, aufnehmen)));
     }
 
     T.setzen(ort || inhalt,
       el('div', { class: 'werkzeug' }, ort ? el('h2', { class: 'dreieck', text: 'Besprechung' }) : el('h1', { class: 'dreieck', text: 'Besprechung · ' + projekt.titel }), unter,
         ort ? null : el('a', { class: 'knopf', href: '#projekt/' + pid }, 'Zum Projekt'),
         el('button', { type: 'button', onclick: () => Tafel.aufsBoard(pid) }, 'Tafel aufs Board ▶'),
-        el('button', { type: 'button', class: 'haupt', onclick: abschliessen }, 'Abschließen')),
+        abschliessKnopf),
+      hinweisOrt,
       el('div', { class: 'bespr' }, links, el('div', { class: 'stapel' }, ergebnisOrt,
         el('section', { class: 'karte stapel-eng' }, el('h2', { class: 'dreieck', text: 'Lehrernotizen' }),
           el('p', { class: 'leise klein-text', text: 'Nur für Lehrkräfte dieses Projekts. Das Team sieht sie nie, auch nicht im Protokoll.' }),

@@ -51,7 +51,23 @@ def _anlegen(con, pid, woche):
     return _zeile(con, pid, woche)
 
 
-def aktuelle_woche(con, pid):
+def _wieder_offen(con, pid):
+    """Die abgeschlossene Besprechung, die eine Lehrkraft gerade nachtraeglich bearbeitet (hoechstens eine je Projekt)."""
+    return con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND wieder_offen IS NOT NULL", (pid,)).fetchone()
+
+
+def gesperrt(z):
+    """Abgeschlossen und nicht wieder aufgenommen: dann ist an dieser Besprechung nichts mehr zu aendern."""
+    return z is not None and bool(z["abgeschlossen"]) and not z["wieder_offen"]
+
+
+def aktuelle_woche(con, pid, lehrkraft=True):
+    """Die Woche der Besprechung, die gerade dran ist. Hat die Lehrkraft eine abgeschlossene wieder aufgenommen, ist es fuer
+    sie diese; das Team bleibt bei der naechsten (es sieht bis zum erneuten Abschliessen das bisherige Protokoll)."""
+    if lehrkraft:
+        z = _wieder_offen(con, pid)
+        if z is not None:
+            return z["woche"]
     heute = _heute()
     for b in con.execute("SELECT woche FROM buchung WHERE projekt_id = ? AND aktiv = 1 AND datum >= ? ORDER BY datum, uhrzeit",
                          (pid, (heute - 6 * TAG).isoformat())).fetchall():
@@ -216,14 +232,21 @@ def zusammenfassung(con, pid, woche):
 
 # --- Lesen ---
 
-def _protokolle(con, pid, lehrkraft):
+def _protokolle(con, pid, lehrkraft, ohne_offene=False):
+    """Die abgeschlossenen Besprechungen, neueste zuerst. Eine wieder aufgenommene steht mit ihrem bisherigen Protokoll
+    darin (fuers Team und den Bericht); die Lehrkraft, die sie gerade bearbeitet, bekommt sie mit ohne_offene=True nicht."""
     liste = []
-    for z in con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL ORDER BY woche DESC", (pid,)):
+    zeilen = con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL ORDER BY woche DESC", (pid,)).fetchall()
+    offen = any(z["wieder_offen"] for z in zeilen)
+    for i, z in enumerate(zeilen):
+        if ohne_offene and z["wieder_offen"]:
+            continue
         p = json.loads(z["protokoll"] or "{}")
         p.update({"id": z["id"], "woche": z["woche"], "abgeschlossen": z["abgeschlossen"], "von": z["abgeschlossen_von"],
                   "tafel": bool(p.get("tafel") and (p["tafel"]["striche"] or p["tafel"]["positionen"]))})   # Tafel einzeln laden
         if lehrkraft:
             p["notizen"] = z["notizen"]
+            p["aufnehmbar"] = i == 0 and not offen   # nur die letzte, und nur eine zur Zeit
         else:
             p.pop("zusammenfassung", None)
         liste.append(p)
@@ -233,7 +256,7 @@ def _protokolle(con, pid, lehrkraft):
 def lesen(con, pid, lehrkraft=False):
     """Aktuelle Besprechung mit offenen Eintraegen und den Protokollen. Die Lehrkraft bekommt dazu Kurzzusammenfassung,
     Lehrernotizen und die Ergebnisse dieser Besprechung."""
-    woche = aktuelle_woche(con, pid)
+    woche = aktuelle_woche(con, pid, lehrkraft)
     z = _zeile(con, pid, woche)
     kuerzel = _kuerzel(con, pid)
     seit = _seit(con, pid, woche)
@@ -246,7 +269,7 @@ def lesen(con, pid, lehrkraft=False):
         "eintraege": offen,
         "mitglieder": [{"id": m["id"], "kuerzel": m["kuerzel"], "name": m["vorname"] + " " + m["nachname"]}
                        for m in con.execute("SELECT * FROM mitglied WHERE projekt_id = ? AND aktiv = 1 ORDER BY nachname", (pid,))],
-        "protokolle": _protokolle(con, pid, lehrkraft),
+        "protokolle": _protokolle(con, pid, lehrkraft, ohne_offene=lehrkraft),
         "projektwochen": termine.projektwochen(con, _projekt(con, pid)),
         "projekt_titel": _projekt(con, pid)["titel"],   # fuer Dateinamen (PDF, Bild)
     }
@@ -257,6 +280,13 @@ def lesen(con, pid, lehrkraft=False):
     if lehrkraft:
         d["zusammenfassung"] = zusammenfassung(con, pid, woche)
         d["notizen"] = z["notizen"] if z else ""
+        if z is not None and z["wieder_offen"]:
+            # nachtraeglich: die Kurzzusammenfassung so, wie sie in der Besprechung war; nur die offenen Fragen sind aktuell
+            alt = json.loads(z["protokoll"] or "{}").get("zusammenfassung")
+            if alt:
+                alt["fragen"] = d["zusammenfassung"]["fragen"]
+                d["zusammenfassung"] = dict(alt, eingefroren=z["abgeschlossen"])
+            d["wieder_offen"] = {"seit": z["wieder_offen"], "abgeschlossen": z["abgeschlossen"], "von": z["abgeschlossen_von"]}
         d["ergebnis"] = [_eintrag(e, kuerzel) for e in con.execute(
             "SELECT * FROM eintrag WHERE besprechung_id = ? AND art IN ('absprache', 'auftrag', 'meilenstein') AND verworfen = 0 "
             "ORDER BY id", (z["id"],))] if z else []
@@ -293,11 +323,28 @@ def aendern(con, pid, wer_art, wer, d):
     aktion = d.get("aktion")
     # die Oberflaeche schickt die Woche mit, die sie zeigt: so landet nichts (z. B. ein doppeltes Abschliessen)
     # still in der naechsten Besprechung
-    woche = montag(d["woche"]).isoformat() if d.get("woche") else aktuelle_woche(con, pid)
+    woche = montag(d["woche"]).isoformat() if d.get("woche") else aktuelle_woche(con, pid, lehrkraft)
     z = _zeile(con, pid, woche)
-    if z is not None and z["abgeschlossen"] and aktion in ("vorbereitung", "eintrag_neu", "meilenstein", "abschliessen"):
+    if gesperrt(z) and aktion in ("vorbereitung", "eintrag_neu", "meilenstein", "abschliessen"):
+        raise ProjektFehler("Diese Besprechung ist schon abgeschlossen. Bitte die Seite neu laden.")
+    if z is not None and z["wieder_offen"] and not lehrkraft and aktion in ("vorbereitung", "eintrag_neu"):
+        # das Team arbeitet schon fuer die naechste Besprechung; die Oberflaeche schickt deren Woche mit
         raise ProjektFehler("Diese Besprechung ist schon abgeschlossen. Bitte die Seite neu laden.")
     jetzt = db.jetzt()
+
+    if aktion == "wieder_aufnehmen":
+        if not lehrkraft:
+            raise ProjektFehler("Eine Besprechung wieder aufnehmen kann nur die Lehrkraft.")
+        with db.transaktion(con):
+            letzte = con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL ORDER BY woche DESC LIMIT 1",
+                                 (pid,)).fetchone()
+            if letzte is None or str(letzte["id"]) != str(d.get("besprechung_id")):
+                raise ProjektFehler("Wieder aufnehmen lässt sich nur die zuletzt abgeschlossene Besprechung.")
+            if _wieder_offen(con, pid) is not None:
+                raise ProjektFehler("Diese Besprechung ist schon wieder aufgenommen.")
+            con.execute("UPDATE besprechung SET wieder_offen = ? WHERE id = ?", (jetzt, letzte["id"]))
+            db.ereignis(con, pid, wer_art, wer, "besprechung_wieder_aufgenommen", woche=letzte["woche"])
+        return {"woche": letzte["woche"]}
 
     if aktion == "meilenstein":   # ueber das Tracking-Sheet (eigene Transaktion), dazu ein Eintrag fuers Protokoll
         if not lehrkraft:
@@ -376,6 +423,18 @@ def aendern(con, pid, wer_art, wer, d):
                 "SELECT * FROM eintrag WHERE projekt_id = ? AND art IN ('frage', 'thema', 'idee') AND verworfen = 0 AND erledigt > ? "
                 "ORDER BY id", (pid, seit))]
             from . import tafel   # hier, weil tafel seinerseits besprechung braucht
+            if b["wieder_offen"]:
+                # erneut abschliessen: Termin und Kurzzusammenfassung bleiben, wie sie in der Besprechung waren; Ergebnis,
+                # Geklaertes und Tafel kommen neu dazu. 'abgeschlossen' bleibt der erste Zeitpunkt, damit die naechste
+                # Kurzzusammenfassung weiter ab dort zaehlt.
+                alt = json.loads(b["protokoll"] or "{}")
+                protokoll = dict(alt, vorbereitung=b["vorbereitung"], ergebnis=ergebnis, geklaert=geklaert,
+                                 tafel=tafel.momentaufnahme(con, pid, woche), tafel_bild=d.get("bild_name") or alt.get("tafel_bild"),
+                                 nachgetragen=(alt.get("nachgetragen") or []) + [{"zeit": jetzt, "von": wer}])
+                con.execute("UPDATE besprechung SET wieder_offen = NULL, protokoll = ? WHERE id = ?",
+                            (json.dumps(protokoll, ensure_ascii=False), b["id"]))
+                ereignis("besprechung_nachgetragen", woche=woche, ergebnisse=len(ergebnis))
+                return {}
             protokoll = {"termin": _termin(con, pid, woche), "vorbereitung": b["vorbereitung"],
                          "zusammenfassung": zusammenfassung(con, pid, woche), "ergebnis": ergebnis, "geklaert": geklaert,
                          "tafel": tafel.momentaufnahme(con, pid, woche),

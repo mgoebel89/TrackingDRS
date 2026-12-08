@@ -130,7 +130,8 @@ def cockpit(con, konto, klasse=None):
 BEREICHE = {
     "raster": SHEET + ("version",),
     "besprechung": ("termin_gebucht", "termin_storniert", "termin_entfallen", "vorbereitung", "eintrag_neu", "eintrag_erledigt",
-                    "eintrag_offen", "eintrag_verworfen", "eintrag_umgewandelt", "besprechung_abgeschlossen"),
+                    "eintrag_offen", "eintrag_verworfen", "eintrag_umgewandelt", "besprechung_abgeschlossen",
+                    "besprechung_wieder_aufgenommen", "besprechung_nachgetragen"),
     "anfragen": ("anfrage_neu", "anfrage_status", "anfrage_nachricht", "anfrage_wieder", "sonderfenster", "position_neu", "position_geaendert",
                  "position_gestrichen", "position_zurueck", "liste_eingereicht", "position_entschieden", "position_status"),
 }
@@ -217,6 +218,8 @@ def _hinweise(ereignisse):
             hinweise.append({"art": "entfallen", "text": "Termin entfällt: " + d.get("grund", "")})
         elif art == "besprechung_abgeschlossen":
             hinweise.append({"art": "besprechung", "text": "Besprechung abgeschlossen (%s Ergebnisse)" % d.get("ergebnisse")})
+        elif art == "besprechung_nachgetragen":
+            hinweise.append({"art": "besprechung", "text": "Protokoll %s nachträglich ergänzt" % termine.kw_text(d["woche"])})
     for aid, n in nachrichten.items():
         hinweise.append({"art": "nachricht", "anfrage_id": aid,
                          "text": "%d %s vom Team: %s" % (n["anzahl"], "Nachricht" if n["anzahl"] == 1 else "Nachrichten", n["titel"])})
