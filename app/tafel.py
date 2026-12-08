@@ -138,6 +138,7 @@ def lesen(con, pid):
         t["striche"], t["positionen"], t["objekte"] = _vortrag(con, pid, woche)   # so sieht die neue Tafel aus
     p = con.execute("SELECT titel, klasse FROM projekt WHERE id = ?", (pid,)).fetchone()
     return {"projekt": {"id": pid, "titel": p["titel"], "klasse": p["klasse"]}, "woche": woche,
+            "nachtraeglich": bool(z and z["wieder_offen"]),   # wieder aufgenommene Besprechung: "Erneut abschließen"
             "termin": besprechung._termin(con, pid, woche), "postits": _ohne_rahmen_ergebnis(postits(con, pid, woche), t["objekte"]),
             "striche": t["striche"],
             "positionen": t["positionen"], "objekte": t["objekte"], "stand": stand(con, pid, bid), "anwesend": anwesend(pid),
@@ -174,7 +175,7 @@ def eingefroren(con, pid, bid):
 
 def _tafel_zeile(con, pid, woche):
     b = besprechung._anlegen(con, pid, woche)
-    if b["abgeschlossen"]:
+    if besprechung.gesperrt(b):
         raise ProjektFehler("Diese Besprechung ist schon abgeschlossen.")
     if con.execute("SELECT 1 FROM tafel WHERE besprechung_id = ?", (b["id"],)).fetchone() is None:
         striche, positionen, objekte = _vortrag(con, pid, woche)   # offene Rahmen der letzten Tafel wandern mit
@@ -515,7 +516,7 @@ def _umwandeln(con, pid, wer, woche, eid, zone, d):
         raise ProjektFehler("Meilensteine ändert man im Tracking-Sheet.")
     with db.transaktion(con):
         b = besprechung._anlegen(con, pid, woche)
-        if b["abgeschlossen"]:
+        if besprechung.gesperrt(b):
             raise ProjektFehler("Diese Besprechung ist schon abgeschlossen.")
         if zone in ("absprachen", "auftraege"):
             art = ERGEBNIS_ZONEN[zone]

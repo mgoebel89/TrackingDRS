@@ -456,6 +456,11 @@ table.matrix tr.achtung td:first-child { box-shadow: inset 3px 0 0 var(--rot); }
 .protokoll summary { cursor: pointer; }
 .protokoll[open] summary { margin-bottom: 8px; }
 .notiz-alt { background: #fffbea; border-radius: 6px; padding: 6px 8px; }
+/* Protokoll: Kurzzusammenfassung beim Abschliessen (nur Lehrkraefte), Wieder aufnehmen */
+.kurz-alt { border: 1px solid var(--linie, #dde3ea); border-radius: 6px; padding: 6px 8px; }
+.kurz-alt > summary { cursor: pointer; font-weight: 600; font-size: .92em; }
+.kurz-alt[open] > summary { margin-bottom: 6px; }
+.rechts-knopf { margin-left: auto; }
 .neu-eintrag { display: flex; gap: 6px; flex-wrap: wrap; }
 .neu-eintrag input { flex: 1 1 220px; width: auto; }
 

@@ -189,6 +189,9 @@ def besprechung_pdf(con, daten_dir, pid, bid):
     kopf = "Besprechung %s · %s (%s)" % (_kw(z["woche"]), proj["titel"], proj["klasse"])
     unter = ((_datum(termin["datum"]) + ", " + termin["uhrzeit"] + " Uhr · ") if termin else "") + \
         "abgeschlossen %s %s" % (_datum(z["abgeschlossen"]), z["abgeschlossen"][11:16])
+    if p.get("nachgetragen"):
+        n = p["nachgetragen"][-1]
+        unter += " · nachträglich ergänzt %s %s" % (_datum(n["zeit"]), n["zeit"][11:16])
     d.zeile(kopf, 16, True)
     d.y -= 18
     d.zeile(unter, 9, farbe=(0.36, 0.4, 0.47))

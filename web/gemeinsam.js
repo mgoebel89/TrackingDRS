@@ -316,6 +316,8 @@ const T = {
       eintrag_verworfen: () => 'Verworfen: „' + d.text + '“',
       eintrag_umgewandelt: () => '„' + d.text + '“ an der Tafel: ' + ({ idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart],
       besprechung_abgeschlossen: () => 'Besprechung ' + T.kwText(d.woche) + ' abgeschlossen (' + d.ergebnisse + ' Ergebnisse)',
+      besprechung_wieder_aufgenommen: () => 'Besprechung ' + T.kwText(d.woche) + ' wieder aufgenommen',
+      besprechung_nachgetragen: () => 'Protokoll ' + T.kwText(d.woche) + ' nachträglich ergänzt (' + d.ergebnisse + ' Ergebnisse)',
       anfrage_neu: () => ({ rueckfrage: 'Rückfrage', ausleihe: 'Ausleihe', abnahme: 'Abnahme' })[d.anfrageart] + ': „' + d.titel + '“',
       anfrage_status: () => '„' + d.titel + '“: ' + ({ beantwortet: 'beantwortet', bereitgelegt: 'bereitgelegt', ausgegeben: 'ausgegeben',
         zurueck: 'zurückgegeben', abgelehnt: 'abgelehnt', freigegeben: 'freigegeben', nachbessern: 'nachbessern', zurueckgezogen: 'zurückgezogen',
