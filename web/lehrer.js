@@ -128,12 +128,38 @@ async function schuljahrArchivieren(jahre) {
   if (ok !== null) { T.meldung(ok + ' Projekte archiviert.'); zeigen(); }
 }
 
-function lehrkraftAuswahl(alle, gewaehlt) {
-  return el('fieldset', { class: 'felder', style: 'border:0;padding:0;margin:0' },
+// Betreuende Lehrkraefte mit Hauptbetreuung: die Auswahl erscheint ab zwei Lehrkraeften und bietet nur angehakte an
+function lehrkraftAuswahl(alle, gewaehlt, haupt) {
+  const sichtbar = alle.filter(l => !l.gesperrt || gewaehlt.includes(l.id));
+  const wahl = el('select', { name: 'hauptbetreuung' });
+  const hauptFeld = T.feld('Hauptbetreuung', wahl, 'Pflicht-Besprechung nur bei der Hauptbetreuung. Hat sie in einer Woche keine ' +
+    'Besprechung (z. B. Ausfall), können die Teams freiwillig bei den anderen buchen. „keine“: alle gleich, eine Besprechung je Woche bei irgendwem.');
+  let vorher = haupt == null ? '' : String(haupt);
+  const fs = el('fieldset', { class: 'felder', style: 'border:0;padding:0;margin:0' },
     el('legend', { class: 'etikett', text: 'Betreut von' }),
-    alle.filter(l => !l.gesperrt || gewaehlt.includes(l.id)).map(l => el('label', { class: 'haken' },
+    sichtbar.map(l => el('label', { class: 'haken' },
       el('input', { type: 'checkbox', name: 'lehrkraft', value: String(l.id), checked: gewaehlt.includes(l.id) }),
-      l.name + ' (' + l.kuerzel.toUpperCase() + ')')));
+      l.name + ' (' + l.kuerzel.toUpperCase() + ')')),
+    hauptFeld);
+  const auffrischen = () => {
+    if (wahl.options.length) vorher = wahl.value;
+    const an = sichtbar.filter(l => fs.querySelector('input[name=lehrkraft][value="' + l.id + '"]').checked);
+    T.setzen(wahl, el('option', { value: '', text: 'keine (alle gleich)' }),
+      an.map(l => el('option', { value: String(l.id), text: l.name + ' (' + l.kuerzel.toUpperCase() + ')' })));
+    wahl.value = an.some(l => String(l.id) === vorher) ? vorher : '';
+    hauptFeld.hidden = an.length < 2;
+  };
+  fs.addEventListener('change', e => { if (e.target.name === 'lehrkraft') auffrischen(); });
+  auffrischen();
+  return fs;
+}
+
+// Hauptbetreuung fuer den Server: bei nur einer Lehrkraft ist sie es (kommt eine zweite dazu, bleibt die erste Haupt)
+function gewaehlteHaupt(form) {
+  const ids = gewaehlteLehrkraefte(form);
+  if (ids.length === 1) return ids[0];
+  const w = form.querySelector('select[name=hauptbetreuung]').value;
+  return w ? Number(w) : null;
 }
 
 function gewaehlteLehrkraefte(form) {
@@ -165,12 +191,12 @@ async function neuesProjekt() {
       el('div', { class: 'felder zwei' }, T.feld('Start', f.start, 'zählt ab dem Montag dieser Woche'), T.feld('Ende', f.ende)),
       T.feld('Vorlage', f.vorlage),
       el('p', { class: 'leise klein-text', text: 'Die Namen trägt das Team beim ersten Öffnen des Team-Links selbst ein.' }),
-      lehrkraftAuswahl(alle, [S.konto.id])),
+      lehrkraftAuswahl(alle, [S.konto.id], S.konto.id)),
     speichern: async form => {
       const { projekt } = await T.api('POST', '/api/projekte', {
         titel: f.titel.value, klasse: f.klasse.value, start: f.start.value, ende: f.ende.value,
         schuljahr: f.schuljahr.value, vorlage: f.vorlage.value,
-        lehrkraefte: gewaehlteLehrkraefte(form),
+        lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form),
       });
       return projekt.id;
     },
@@ -227,7 +253,8 @@ async function projektZeigen(id, reiter, unter) {
 }
 
 function projektUebersicht(p, ort, warnungenZeigen, warnungenLaden) {
-  const namen = p.lehrkraft_ids.map(i => ((S.lehrkraefte || []).find(l => l.id === i) || { name: '?' }).name);
+  const namen = p.lehrkraft_ids.map(i => ((S.lehrkraefte || []).find(l => l.id === i) || { name: '?' }).name +
+    (p.lehrkraft_ids.length > 1 && i === p.hauptbetreuung ? ' (Hauptbetreuung)' : ''));
   const aktive = p.mitglieder.filter(m => m.aktiv);
   const ueberblick = el('section', { class: 'karte' },
     el('h2', { class: 'dreieck', text: 'Überblick' }),
@@ -335,10 +362,10 @@ async function projektBearbeiten(p) {
       el('div', { class: 'felder zwei' }, T.feld('Klasse', f.klasse), T.feld('Schuljahr', f.schuljahr)),
       el('div', { class: 'felder zwei' }, T.feld('Start', f.start), T.feld('Ende', f.ende)),
       T.feld('Beschreibung', f.beschreibung),
-      lehrkraftAuswahl(alle, p.lehrkraft_ids)),
+      lehrkraftAuswahl(alle, p.lehrkraft_ids, p.hauptbetreuung)),
     speichern: form => T.api('POST', '/api/projekte/' + p.id, {
       titel: f.titel.value, klasse: f.klasse.value, schuljahr: f.schuljahr.value, start: f.start.value, ende: f.ende.value,
-      beschreibung: f.beschreibung.value, lehrkraefte: gewaehlteLehrkraefte(form) }),
+      beschreibung: f.beschreibung.value, lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form) }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }
 }

@@ -7,6 +7,9 @@ betreut. Projekttag = Datum, an dem eine Regel greift, ohne Ferien, Ausfaelle un
 Tages ergeben sich aus dem Besprechungsfenster und der Terminlaenge (einzelne Tage anpassbar).
 Besprechung je Projektzeit (einzelne Tage koennen umstellen): Pflicht (je Woche muss das Team einen Termin buchen),
 freiwillig (das Team darf buchen, ohne Buchung gibt es keine Warnung) oder keine (das Projekt laeuft ohne Termine).
+Hauptbetreuung je Projekt (optional): Hat sie in einer Woche Besprechungstermine, bucht das Team nur bei ihr; die Tage der
+anderen betreuenden Lehrkraefte laufen dann ohne Besprechung ("Besprechung bei XY"). Hat sie in der Woche keine (Ausfall,
+Rhythmus, ohne Besprechung ...), sind die Termine der anderen freiwillig.
 Nichts wird geloescht: Regeln, Ausfaelle, Ferien und Buchungen werden nur deaktiviert.
 """
 import datetime
@@ -199,11 +202,39 @@ def plaetze(t):
     return [_uhr(m) for m in range(anfang, ende - t["laenge"] + 1, t["laenge"])]
 
 
+def hauptbetreuung(con, p, regeln=None):
+    """Lehrkraft-ID der Hauptbetreuung, wenn sie gesetzt ist, das Projekt noch betreut und fuer dessen Klasse eine
+    Projektzeit hat; sonst None (dann sind alle betreuenden Lehrkraefte gleich)."""
+    hid = p["hauptbetreuung"] if "hauptbetreuung" in p.keys() else None
+    if not hid:
+        return None
+    if regeln is None:
+        regeln = projekt_regeln(con, p)
+    return hid if any(r["lehrkraft_id"] == hid for r in regeln) else None
+
+
 def projekt_tage(con, p, von=None, bis=None):
-    """Stattfindende Projekttage eines Projekts (ohne entfallene), begrenzt auf den Projektzeitraum."""
+    """Stattfindende Projekttage eines Projekts (ohne entfallene), begrenzt auf den Projektzeitraum. Mit Hauptbetreuung
+    entscheidet die ganze Woche: Tage der anderen Lehrkraefte sind ohne Besprechung (bei = Kuerzel der Hauptbetreuung),
+    wenn die Hauptbetreuung in der Woche Termine hat, sonst freiwillig (vertretung = True)."""
     start, ende = datetime.date.fromisoformat(p["start"]), _projekt_ende(p)
     von, bis = max(von or start, start), min(bis or ende, ende)
-    return [t for t in tage(con, projekt_regeln(con, p), von, bis) if not t["entfaellt"]]
+    regeln = projekt_regeln(con, p)
+    haupt = hauptbetreuung(con, p, regeln)
+    if haupt is None:
+        return [t for t in tage(con, regeln, von, bis) if not t["entfaellt"]]
+    alle = [t for t in tage(con, regeln, max(montag(von), start), min(montag(bis) + 6 * TAG, ende)) if not t["entfaellt"]]
+    da = {t["woche"] for t in alle if t["lehrkraft_id"] == haupt and not t["ohne_besprechung"]}
+    kuerzel = _kuerzel(con).get(haupt, "?")
+    for t in alle:
+        if t["lehrkraft_id"] == haupt or t["ohne_besprechung"]:
+            continue
+        if t["woche"] in da:
+            t.update(ohne_besprechung="Besprechung bei %s" % kuerzel, freiwillig=False, bei=kuerzel)
+        else:
+            t.update(freiwillig=True, vertretung=kuerzel)
+    v, b = von.isoformat(), bis.isoformat()
+    return [t for t in alle if v <= t["datum"] <= b]
 
 
 def wochen_info(con, p, mit_tagen=False):
@@ -323,7 +354,8 @@ def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False):
                 liste.append(platz)
             tage_aus.append({"regel_id": t["regel_id"], "datum": t["datum"], "lehrkraft": lk.get(t["lehrkraft_id"], "?"),
                              "von": t["von"], "bis": t["bis"], "schluss": t["schluss"], "offen": offen, "plaetze": liste,
-                             "ohne_besprechung": t["ohne_besprechung"], "freiwillig": t["freiwillig"]})
+                             "ohne_besprechung": t["ohne_besprechung"], "freiwillig": t["freiwillig"],
+                             "bei": t.get("bei"), "vertretung": t.get("vertretung")})
         ergebnis.append({
             "woche": w, "schluss": schluss, "fest": fest, "tage": tage_aus,
             "ohne_besprechung": _gruende(tage_w) if all(t["ohne_besprechung"] for t in tage_w) else None,
@@ -415,7 +447,9 @@ def _buchungen_pruefen(con, wer, wer_art="lehrkraft"):
             continue
         grund = "Termin gibt es nicht mehr"
         r = con.execute("SELECT * FROM projektzeit WHERE id = ?", (b["projektzeit_id"],)).fetchone()
-        if r is not None:
+        if t is not None and t.get("bei"):   # die Hauptbetreuung hat in dieser Woche Termine
+            grund = t["ohne_besprechung"]
+        elif r is not None:
             alle = tage(con, [_regel(r)], tag, tag)
             if alle and alle[0]["entfaellt"]:
                 grund = alle[0]["entfaellt"]
@@ -646,6 +680,7 @@ def ferien_entfernen(con, konto, fid):
 # --- Uebersicht der Lehrkraft ---
 
 def _betreute_projekte(con, konto, regel):
+    """Laufende Projekte der Klasse, die die Lehrkraft der Regel betreut."""
     return [p for p in con.execute("SELECT p.* FROM projekt p JOIN projekt_lehrkraft pl ON pl.projekt_id = p.id "
                                    "WHERE pl.lehrkraft_id = ? AND p.archiviert = 0 ORDER BY p.titel", (regel["lehrkraft_id"],))
             if _gleich(p["klasse"], regel["klasse"])]
@@ -660,6 +695,7 @@ def uebersicht(con, konto, von, wochen=4):
     aktive = [r for r in regeln if r["aktiv"]]
     alle = tage(con, aktive, von, bis)
     projekte_je_regel = {r["id"]: _betreute_projekte(con, konto, r) for r in aktive}
+    haupt_je_projekt = {p["id"]: hauptbetreuung(con, p) for ps in projekte_je_regel.values() for p in ps}
     belegt, gebucht = {}, set()
     for z in con.execute("SELECT b.*, p.titel FROM buchung b JOIN projekt p ON p.id = b.projekt_id WHERE b.aktiv = 1 "
                          "AND b.datum BETWEEN ? AND ?", (von.isoformat(), bis.isoformat())):
@@ -675,8 +711,10 @@ def uebersicht(con, konto, von, wochen=4):
                 liste.append({"uhrzeit": u, "projekt_id": z["projekt_id"] if z else None, "team": z["titel"] if z else None,
                               "von_lehrkraft": bool(z) and z["wer_art"] == "lehrkraft",
                               "vergangen": t["datum"] + "T" + u < jetzt[:16]})
+        # Projekte mit einer anderen Hauptbetreuung buchen hier hoechstens freiwillig: nicht als "ohne Termin" zeigen
         ohne = [{"id": p["id"], "titel": p["titel"]} for p in projekte_je_regel[t["regel_id"]]
-                if p["start"] <= t["woche"] <= p["ende"] and (p["id"], t["woche"]) not in gebucht]
+                if p["start"] <= t["woche"] <= p["ende"] and (p["id"], t["woche"]) not in gebucht
+                and haupt_je_projekt[p["id"]] in (None, t["lehrkraft_id"])]
         tage_aus.append(dict(t, plaetze=liste, ohne_termin=[] if t["entfaellt"] or t["ohne_besprechung"] else ohne,
                              projekte=len(projekte_je_regel[t["regel_id"]])))
     return {

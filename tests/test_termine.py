@@ -357,6 +357,104 @@ class Termine(unittest.TestCase):
         self.assertEqual(len(termine.termin_sicht(self.con, self.klima, wochen=6)["wochen"]), 2)   # Lehrkraft: alle
 
 
+class Hauptbetreuung(unittest.TestCase):
+    """Stufe Q: Lehrer A (gob) Mo und Mi, Lehrer B (scu) nur Mi. Pflicht-Besprechung nur bei der Hauptbetreuung A; ist A
+    in einer Woche nicht da, duerfen die Teams freiwillig bei B buchen."""
+    MO, MI = 0, 2
+
+    def setUp(self):
+        self.ordner = tempfile.mkdtemp()
+        self.con = db.oeffnen(self.ordner)
+        self.zeit = "2026-11-02T10:00:00"   # Montag, KW 45
+        patcher = mock.patch.object(db, "jetzt", side_effect=lambda: self.zeit)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        with db.transaktion(self.con):
+            self.a = konten.anlegen(self.con, "gob", "Matthias Göbel", "admin", "geheim123", vorlaeufig=False)
+            self.b = konten.anlegen(self.con, "scu", "Herr Schu", "lehrkraft", "geheim123", vorlaeufig=False)
+        self.pid = projekte.anlegen(self.con, "gob", "Klimaanlage", "BSMT 22b", "2026-10-26", "2027-01-04",
+                                    [self.a["id"], self.b["id"]], [], hauptbetreuung=self.a["id"])
+        self.a_mo = termine.regel_anlegen(self.con, self.a, self.regel(self.MO, "08:30"))
+        self.a_mi = termine.regel_anlegen(self.con, self.a, self.regel(self.MI, "08:30"))
+        self.b_mi = termine.regel_anlegen(self.con, self.b, self.regel(self.MI, "10:30"))
+
+    def tearDown(self):
+        self.con.close()
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def regel(self, tag, fenster):
+        h, m = fenster.split(":")
+        return {"klasse": "BSMT 22b", "wochentag": tag, "rhythmus": "jede", "von": "08:00", "bis": "12:00",
+                "fenster_von": fenster, "fenster_bis": "%02d:%s" % (int(h) + 1, m), "laenge": 15, "schluss_tage": 1,
+                "schluss_zeit": "18:00", "gueltig_von": "2026-08-01", "gueltig_bis": "2027-07-31"}
+
+    def woche(self, montag):
+        return next(w for w in termine.termin_sicht(self.con, self.pid, wochen=8)["wochen"] if w["woche"] == montag)
+
+    def tag(self, montag, regel):
+        return next(t for t in self.woche(montag)["tage"] if t["regel_id"] == regel)
+
+    def arten(self):
+        return {w["art"] for w in termine.warnungen(self.con, self.pid)}
+
+    def test_pflicht_nur_bei_der_hauptbetreuung(self):
+        b = self.tag("2026-11-09", self.b_mi)
+        self.assertEqual((b["bei"], b["plaetze"]), ("GOB", []))
+        self.assertTrue(self.tag("2026-11-09", self.a_mi)["plaetze"][0]["buchbar"])
+        self.assertFalse(self.woche("2026-11-09")["freiwillig"])
+        with self.assertRaises(projekte.ProjektFehler):
+            termine.buchen(self.con, self.pid, "team", "Team", self.b_mi, "2026-11-11", "10:30")
+        self.assertIn("termin_offen", self.arten())   # Pflicht: noch kein Termin
+        termine.buchen(self.con, self.pid, "team", "Team", self.a_mi, "2026-11-11", "08:30")
+
+    def test_hauptbetreuung_ganze_woche_nicht_da(self):
+        termine.ausfall_anlegen(self.con, self.a, {"von": "2026-11-16", "bis": "2026-11-20", "grund": "Fortbildung"})
+        w = self.woche("2026-11-16")
+        self.assertEqual([t["regel_id"] for t in w["tage"]], [self.b_mi])
+        self.assertTrue(w["freiwillig"])
+        self.assertEqual(w["tage"][0]["vertretung"], "GOB")
+        self.zeit = "2026-11-13T10:00:00"   # Freitag vor der Woche: nur ein Hinweis, keine Pflicht
+        self.assertIn("termin_freiwillig", self.arten())
+        self.assertNotIn("termin_offen", self.arten())
+        termine.buchen(self.con, self.pid, "team", "Team", self.b_mi, "2026-11-18", "10:30")
+
+    def test_hauptbetreuung_nur_einen_tag_nicht_da(self):
+        termine.ausfall_anlegen(self.con, self.a, {"von": "2026-11-23", "bis": "2026-11-23", "grund": "krank"})
+        self.assertEqual(self.tag("2026-11-23", self.b_mi)["bei"], "GOB")   # am Mittwoch ist A wieder da
+
+    def test_ohne_hauptbetreuung_wie_bisher(self):
+        projekte.aendern(self.con, "gob", self.pid, {"hauptbetreuung": None})
+        b = self.tag("2026-11-09", self.b_mi)
+        self.assertIsNone(b["bei"])
+        self.assertFalse(b["freiwillig"])
+        termine.buchen(self.con, self.pid, "team", "Team", self.b_mi, "2026-11-11", "10:30")
+
+    def test_hauptbetreuung_setzen_hebt_buchung_bei_b_auf(self):
+        projekte.aendern(self.con, "gob", self.pid, {"hauptbetreuung": ""})
+        termine.buchen(self.con, self.pid, "team", "Team", self.b_mi, "2026-11-11", "10:30")
+        projekte.aendern(self.con, "gob", self.pid, {"hauptbetreuung": self.a["id"]})
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM buchung WHERE aktiv = 1").fetchone()[0], 0)
+        e = [json.loads(z[0]) for z in self.con.execute("SELECT daten FROM ereignis WHERE projekt_id = ? AND art = 'termin_entfallen'",
+                                                         (self.pid,))]
+        self.assertEqual(e[0]["grund"], "Besprechung bei GOB")
+        arten = [z[0] for z in self.con.execute("SELECT art FROM ereignis WHERE projekt_id = ?", (self.pid,))]
+        self.assertEqual(arten.count("hauptbetreuung_geaendert"), 2)
+
+    def test_hauptbetreuung_pruefen(self):
+        with self.assertRaises(projekte.ProjektFehler):   # muss das Projekt betreuen
+            projekte.anlegen(self.con, "gob", "X", "BSMT 22b", "2026-10-26", "2027-01-04", [self.a["id"]], [],
+                             hauptbetreuung=self.b["id"])
+        projekte.aendern(self.con, "gob", self.pid, {"lehrkraefte": [self.b["id"]]})   # A betreut nicht mehr
+        self.assertIsNone(projekte.details(self.con, self.pid)["hauptbetreuung"])
+        self.assertTrue(self.tag("2026-11-09", self.b_mi)["plaetze"][0]["buchbar"])
+
+    def test_uebersicht_von_b_ohne_dieses_projekt(self):
+        tage = termine.uebersicht(self.con, self.b, "2026-11-09", wochen=1)["tage"]
+        self.assertEqual(tage[0]["ohne_termin"], [])
+        tage = termine.uebersicht(self.con, self.a, "2026-11-09", wochen=1)["tage"]
+        self.assertEqual([t["ohne_termin"][0]["titel"] for t in tage], ["Klimaanlage", "Klimaanlage"])
+
+
 class TeamUeberHTTP(unittest.TestCase):
     """Neben HTTPS bedient der HTTP-Port nur die Team-Seiten; Lehrerpfade werden umgeleitet oder abgelehnt."""
 

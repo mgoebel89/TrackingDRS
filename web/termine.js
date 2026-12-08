@@ -62,6 +62,7 @@ const Termine = (() => {
         onclick: () => buchen(w, tag, p) }, el('span', { class: 'mono', text: p.uhrzeit }), el('span', { text }));
     }
 
+    const vertretung = w => (w.tage.find(t => t.vertretung) || {}).vertretung;
     const ohneText = g => 'keine Besprechung' + (g && g !== 'keine Besprechung' ? ' (' + g + ')' : '');
 
     function woche(w) {
@@ -79,9 +80,11 @@ const Termine = (() => {
         w.tage.map(tag => el('div', { class: 'termin-tag' },
           el('div', { class: 'zeile' }, el('b', { text: T.kurzTag(tag.datum) }),
             el('span', { class: 'leise', text: 'Projektzeit ' + tag.von + '–' + tag.bis + ' · ' + tag.lehrkraft }),
-            tag.freiwillig ? el('span', { class: 'chip gruen', text: 'Besprechung freiwillig' }) : null,
+            tag.freiwillig ? el('span', { class: 'chip gruen', text: 'Besprechung freiwillig',
+              title: tag.vertretung ? tag.vertretung + ' hat diese Woche keine Besprechung' : '' }) : null,
             tag.ohne_besprechung || tag.offen || lehrkraft ? null : el('span', { class: 'chip', text: 'Buchung geschlossen' })),
-          tag.ohne_besprechung ? el('div', { class: 'leise', text: 'Projekt läuft, ' + ohneText(tag.ohne_besprechung) + '.' })
+          tag.bei ? el('div', { class: 'leise', text: 'Projekt läuft. Die Besprechung ist diese Woche bei ' + tag.bei + '.' })
+            : tag.ohne_besprechung ? el('div', { class: 'leise', text: 'Projekt läuft, ' + ohneText(tag.ohne_besprechung) + '.' })
             : el('div', { class: 'plaetze' }, tag.plaetze.map(p => platzKnopf(w, tag, p))))));
     }
 
@@ -106,8 +109,9 @@ const Termine = (() => {
       if (w.freiwillig) {
         return el('div', { class: 'banner termin-banner' }, el('b', { text: 'In ' + T.kwText(w.woche) + ' ist die Besprechung freiwillig.' }),
           buchbar ? el('span', { class: 'rechts' }, el('button', { type: 'button', onclick: () => blatt(w) }, 'Termin buchen')) : null,
-          el('div', { class: 'leise klein-text', text: buchbar ? 'Bucht einen Termin, wenn ihr etwas mit der Lehrkraft besprechen wollt. Setzt eure Ampeln wie immer.'
-            : 'Buchen geht nicht mehr. Setzt eure Ampeln wie immer.' }));
+          el('div', { class: 'leise klein-text', text: (vertretung(w) ? vertretung(w) + ' hat diese Woche keine Besprechung. ' : '') +
+            (buchbar ? 'Bucht einen Termin, wenn ihr etwas mit der Lehrkraft besprechen wollt. Setzt eure Ampeln wie immer.'
+              : 'Buchen geht nicht mehr. Setzt eure Ampeln wie immer.') }));
       }
       return el('div', { class: 'banner w termin-banner' }, el('b', { text: 'Noch kein Termin für ' + T.kwText(w.woche) + '.' }),
         buchbar ? el('span', { class: 'rechts' }, el('button', { type: 'button', class: 'haupt', onclick: () => blatt(w) }, 'Termin buchen'))
@@ -116,15 +120,17 @@ const Termine = (() => {
 
     function blatt(w) {
       const frei = t => t.plaetze.filter(p => p.buchbar);
-      let tag = w.tage.find(t => frei(t).length) || w.tage[0];
+      const tage = w.tage.filter(t => !t.bei);   // Tage, an denen die Besprechung bei der Hauptbetreuung ist, nicht anbieten
+      const mehrere = new Set(tage.map(t => t.lehrkraft)).size > 1;
+      let tag = tage.find(t => frei(t).length) || tage[0];
       const d = el('dialog', { class: 'blatt-dialog' });
       const zu = () => { d.close(); d.remove(); };
       const inhalt = el('div', { class: 'stapel-eng' });
       function zeichnenBlatt() {
         T.setzen(inhalt,
           el('div', { class: 'etikett', text: 'Tag' }),
-          el('div', { class: 'tag-wahl' }, w.tage.map(t => el('button', { type: 'button', class: t === tag ? 'an' : '', disabled: !frei(t).length,
-            onclick: () => { tag = t; zeichnenBlatt(); } }, T.kurzTag(t.datum),
+          el('div', { class: 'tag-wahl' }, tage.map(t => el('button', { type: 'button', class: t === tag ? 'an' : '', disabled: !frei(t).length,
+            onclick: () => { tag = t; zeichnenBlatt(); } }, T.kurzTag(t.datum) + (mehrere ? ' · ' + t.lehrkraft : ''),
           el('small', { text: frei(t).length ? (frei(t).length === 1 ? '1 frei' : frei(t).length + ' frei') : t.offen ? 'voll' : 'geschlossen' })))),
           el('div', { class: 'etikett', text: 'Noch frei am ' + T.kurzTag(tag.datum) }),
           frei(tag).length ? el('div', { class: 'frei-zeiten' }, frei(tag).map(p => el('button', { type: 'button', onclick: () => {

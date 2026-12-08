@@ -574,7 +574,7 @@ def api_projekt_anlegen(h, con, daten):
     lehrkraefte = daten.get("lehrkraefte") or [k["id"]]
     pid = projekte.anlegen(con, k["kuerzel"], daten.get("titel"), daten.get("klasse"), daten.get("start"),
                            daten.get("ende"), lehrkraefte, daten.get("mitglieder") or [], daten.get("vorlage") or "standard",
-                           daten.get("schuljahr"), daten.get("beschreibung"))
+                           daten.get("schuljahr"), daten.get("beschreibung"), daten.get("hauptbetreuung"))
     h.antwort(200, {"projekt": projekte.details(con, pid)})
 
 

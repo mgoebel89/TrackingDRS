@@ -284,6 +284,7 @@ const T = {
       projekt_geaendert: () => 'Projekt geändert: ' + Object.keys(d).map(k => ({ titel: 'Titel', klasse: 'Klasse',
         schuljahr: 'Schuljahr', beschreibung: 'Beschreibung', start: 'Start', ende: 'Ende' })[k] || k).join(', '),
       lehrkraefte_geaendert: () => 'Betreuung jetzt: ' + d.lehrkraefte.map(k => k.toUpperCase()).join(', '),
+      hauptbetreuung_geaendert: () => d.kuerzel ? 'Hauptbetreuung jetzt: ' + d.kuerzel.toUpperCase() : 'Keine Hauptbetreuung mehr',
       mitglied_angelegt: () => 'Teammitglied ' + d.name + ' hinzugefügt',
       mitglied_geaendert: () => 'Teammitglied ' + d.name + (d.aktiv ? ' geändert' : ' deaktiviert'),
       link_erneuert: () => 'Team-Link erneuert, der alte gilt nicht mehr',

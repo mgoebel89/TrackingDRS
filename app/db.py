@@ -542,6 +542,12 @@ MIGRATIONEN = [
     """
     ALTER TABLE besprechung ADD COLUMN wieder_offen TEXT
     """,
+    # 21: Hauptbetreuung je Projekt (Stufe Q). Die Pflichtbesprechung ist nur bei ihr; hat sie in einer Woche keine
+    # Besprechung (Ausfall, Rhythmus, ohne Besprechung ...), duerfen die Teams freiwillig bei den anderen betreuenden
+    # Lehrkraeften buchen. Nur eine neue Spalte; leer = alle betreuenden Lehrkraefte gleich (wie bisher).
+    """
+    ALTER TABLE projekt ADD COLUMN hauptbetreuung INTEGER REFERENCES lehrkraft(id)
+    """,
 ]
 
 
