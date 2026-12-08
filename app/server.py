@@ -32,7 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, notizen, pdf,
-               projekte, qr, sheet, tafel, termine, updates, vpn, zweifaktor)
+               projekte, qr, sheet, tafel, termine, updates, vpn, wiederherstellung, zweifaktor)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(BASIS, "web")
@@ -148,6 +148,32 @@ class Handler(BaseHTTPRequestHandler):
             raise Fehler(400, "Ungültige Daten.")
         return daten
 
+    def roh_teil(self, grenze):
+        """Inhalt einer POST-Anfrage ohne JSON (ein Stueck einer Datei) als Funktion, die ihn in eine Datei schreibt.
+        Bei einem Fehler davor bleibt der Inhalt ungelesen: dann die Verbindung schliessen, sonst laese der naechste
+        Aufruf Dateireste."""
+        laenge = _ganzzahl(self.headers.get("Content-Length") or 0)
+        if self.headers.get("X-TrackingDRS") != "1":
+            self.close_connection = True
+            raise Fehler(403, "Anfrage abgelehnt.")
+        if laenge <= 0:
+            self.close_connection = True
+            raise Fehler(400, "Keine Daten.")
+        if laenge > grenze:
+            self.close_connection = True
+            raise Fehler(413, "Das Stück ist zu groß (höchstens %d MB)." % (grenze // (1024 * 1024)))
+
+        def schreiben(f):
+            rest = laenge
+            while rest:
+                teil = self.rfile.read(min(rest, 1024 * 1024))
+                if not teil:
+                    self.close_connection = True
+                    raise Fehler(400, "Die Übertragung ist abgebrochen.")
+                f.write(teil)
+                rest -= len(teil)
+        return schreiben
+
     def cookie(self):
         for teil in (self.headers.get("Cookie") or "").split(";"):
             name, _, wert = teil.strip().partition("=")
@@ -228,6 +254,8 @@ class Handler(BaseHTTPRequestHandler):
             con = db.verbinden(self.server.db_pfad)
             if methode == "GET" and not pfad.startswith("/api/"):
                 return self.seite(con, pfad)
+            if methode == "POST" and pfad in ROH_ROUTEN:   # Datei als Inhalt (kein JSON), liest der Aufgerufene selbst
+                return ROH_ROUTEN[pfad](self, con)
             for m, muster, funktion in ROUTEN:
                 treffer = muster.fullmatch(pfad)
                 if m == methode and treffer:
@@ -239,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
         except Fehler as f:
             self.antwort(f.status, {"fehler": f.meldung})
         except (konten.KontoFehler, projekte.ProjektFehler, einstellungen.EinstellungFehler, updates.UpdateFehler,
-                vpn.VpnFehler) as f:
+                vpn.VpnFehler, wiederherstellung.WiederherstellungFehler) as f:
             self.antwort(400, {"fehler": str(f)})
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError, socket.timeout):
             pass
@@ -1215,6 +1243,59 @@ def api_sicherung(h, con, daten):
               extra=[("Content-Disposition", 'attachment; filename="trackingdrs-sicherung-%s.zip"' % db.jetzt()[:10])])
 
 
+# --- Sicherung einspielen (Einstellungen > Sicherung, nur Admins), siehe app/wiederherstellung.py ---
+
+def api_wiederherstellung(h, con, daten):
+    _admin(h, con)
+    h.antwort(200, wiederherstellung.stand(_daten_dir(h)))
+
+
+def api_wiederherstellung_teil(h, con):
+    """Ein Stueck der ZIP (?start=<Position>&fertig=1 beim letzten). Nach dem letzten wird die Sicherung geprueft."""
+    try:
+        a = _admin(h, con)
+        start = _ganzzahl(_abfrage(h, "start") or 0)
+        schreiben = h.roh_teil(wiederherstellung.TEIL_MAX)
+    except Fehler:
+        h.close_connection = True   # Inhalt ungelesen
+        raise
+    try:
+        groesse = wiederherstellung.teil_annehmen(_daten_dir(h), start, schreiben)
+    except wiederherstellung.WiederherstellungFehler:
+        h.close_connection = True   # womoeglich ungelesen
+        raise
+    if _abfrage(h, "fertig") != "1":
+        return h.antwort(200, {"angekommen": groesse})
+    pfad = os.path.join(wiederherstellung.ordner(_daten_dir(h)), wiederherstellung.UPLOAD)
+    try:
+        angaben = wiederherstellung.bereitlegen(pfad, _daten_dir(h), verschieben=True)
+    finally:
+        if os.path.exists(pfad):
+            os.remove(pfad)
+    print("Sicherung hochgeladen von %s (Stand %d, %s Konten, %s Projekte, %d Dateien)" % (
+        a["kuerzel"], angaben["stand"], angaben["konten"], angaben["projekte"], angaben["dateien"]), flush=True)
+    h.antwort(200, wiederherstellung.stand(_daten_dir(h)))
+
+
+def api_wiederherstellung_einspielen(h, con, daten):
+    # ersetzt alle Daten: dafuer das eigene Passwort
+    a = _admin(h, con)
+    pw = con.execute("SELECT pw FROM lehrkraft WHERE id = ?", (a["id"],)).fetchone()[0]
+    if not konten.passwort_stimmt(pw, daten.get("passwort") or ""):
+        raise wiederherstellung.WiederherstellungFehler("Das Passwort stimmt nicht.")
+    wiederherstellung.anfordern(_daten_dir(h), str(daten.get("pruefsumme") or ""))
+    print("Sicherung einspielen angefordert von %s" % a["kuerzel"], flush=True)
+    h.antwort(200, wiederherstellung.stand(_daten_dir(h)))
+
+
+def api_wiederherstellung_verwerfen(h, con, daten):
+    _admin(h, con)
+    if wiederherstellung.stand(_daten_dir(h))["wartet"]:
+        raise wiederherstellung.WiederherstellungFehler("Das Einspielen ist schon beauftragt.")
+    wiederherstellung.verwerfen(_daten_dir(h))
+    h.antwort(200, wiederherstellung.stand(_daten_dir(h)))
+
+
 def api_team_extras(h, con, daten, token):
     h.antwort(200, _extras(con, _team_projekt(con, token)))
 
@@ -1369,7 +1450,10 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/sicherung\.zip", api_sicherung),
     ("GET", r"/api/update", api_update),
     ("POST", r"/api/update", api_update_anfordern),
-    ("GET", r"/api/update/sicherung/(vor-update-[0-9_-]+\.zip)", api_update_sicherung),
+    ("GET", r"/api/update/sicherung/(vor-(?:update|wiederherstellung)-[0-9_-]+\.zip)", api_update_sicherung),
+    ("GET", r"/api/wiederherstellung", api_wiederherstellung),
+    ("POST", r"/api/wiederherstellung/einspielen", api_wiederherstellung_einspielen),
+    ("POST", r"/api/wiederherstellung/verwerfen", api_wiederherstellung_verwerfen),
     ("GET", r"/api/vpn", api_vpn),
     ("POST", r"/api/vpn", api_vpn_anfordern),
     ("GET", r"/api/projekte/(\d+)/bestellung", api_projekt_bestellung),
@@ -1445,6 +1529,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/bild/([0-9a-f]{24})", api_team_bild),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/termin", api_team_termin),
 ]]
+ROH_ROUTEN = {"/api/wiederherstellung/teil": api_wiederherstellung_teil}   # POST mit Datei als Inhalt (kein JSON)
 
 
 # --- HTTP neben HTTPS: nur die Team-Seiten ---

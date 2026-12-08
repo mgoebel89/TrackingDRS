@@ -28,6 +28,7 @@ Besprechung werden daraus berechnet.
 | M | Dokumente für die Teams (Datenblätter, Anleitungen, CAD bis 20 MB; Lehrkraft lädt hoch, ein Dokument für mehrere Projekte, Team lädt im Reiter „Projekt“ herunter); Besprechung je Projektzeit Pflicht, freiwillig oder keine, einzelne Tage umstellbar (freiwillig: buchen ja, Warnung nein); Tracking-Sheet umschaltbar zwischen Kalenderwochen und einer Spalte je Projekttag (Ferien als eigene Spalte dazwischen); Umschalter mit deutlich markierter Wahl | fertig (0.15.1) |
 | N | Betrieb im Internet hinter einem Proxy mit eigener Domain (`install.sh --internet`, Proxmox-Skript fragt die Betriebsart): HTTPS über den Proxy (Let's Encrypt), nur der Proxy darf in den Container, Besucheradresse aus `X-Forwarded-For`, Team-Links über dieselbe https-Adresse; Zwei-Faktor-Anmeldung für Lehrkräfte (Authenticator-App, zehn Wiederherstellungscodes, im Internet Pflicht, in der Schule freiwillig, Admin kann zurücksetzen); Anleitung für einen IONOS-Server | fertig (0.16.0) |
 | O | Besprechung wieder aufnehmen: die Lehrkraft öffnet die zuletzt abgeschlossene Besprechung noch einmal, ergänzt Ergebnis, Notizen und Tafel und schließt erneut ab (Vermerk „nachträglich ergänzt“, das Team sieht bis dahin das bisherige Protokoll); die Kurzzusammenfassung von damals steht für Lehrkräfte im Protokoll | fertig (0.17.0) |
+| P | Sicherung einspielen in den Einstellungen (wie im Lehrerkalender MT): ZIP hochladen (in Stücken, passt durch jeden Proxy), Prüfung mit Übersicht (Konten, Projekte, Teammitglieder, Dateien, letzte Änderung), Bestätigung mit Passwort; der Dienst sichert den jetzigen Stand und tauscht Datenbank, Fotos, Dokumente und Logo aus; dazu `trackingdrs-wiederherstellen <zip>` auf der Konsole | fertig (0.18.0) |
 | H | optional: Anbindung an SchulLager | geplant |
 
 ## Installation (Proxmox VE)
@@ -67,6 +68,7 @@ Zwei-Faktor-Anmeldung.
 |---|---|
 | `trackingdrs-update` | neuesten Stand holen und neu installieren, Daten bleiben |
 | `trackingdrs sicherung` | Sicherung (ZIP) nach `/var/lib/trackingdrs/sicherungen` |
+| `trackingdrs-wiederherstellen <zip>` | Sicherung prüfen und einspielen (ersetzt alle Daten, sichert vorher den jetzigen Stand) |
 | `trackingdrs vpn einrichten` | WireGuard zum VPN-Server einrichten (fragt Server, Schlüssel, Adresse; zeigt den Block für die Server-Config) |
 | `trackingdrs vpn status` | Verbindung, letzten Handshake und Sperrtest zeigen |
 | `trackingdrs vpn sperrtest` | versuchen, über das VPN Server und Heimnetz zu erreichen (alles muss „gesperrt“ sein) |
@@ -124,6 +126,15 @@ GitHub eine neuere gibt (geprüft wird täglich und auf Knopfdruck). *Jetzt aktu
 selbst darf nichts installieren: Er legt nur eine Anfrage-Datei in `/var/lib/trackingdrs/update` ab, systemd startet
 daraufhin `trackingdrs-selbstupdate` als root (`trackingdrs-update-*.path`, `-pruefen.timer`). Ergebnisse und
 Protokoll stehen in `/var/lib/trackingdrs-update`.
+
+**Sicherung einspielen ohne Konsole:** Unter *Einstellungen → Sicherung* nimmt *Sicherung einspielen …* eine ZIP aus
+*Sicherung herunterladen* an, z. B. beim Umzug aus der Schule auf einen Server im Internet. Die Seite lädt sie in
+Stücken zu 16 MB hoch, der Webdienst prüft sie (nur erlaubte Dateien, Datenbank unversehrt, nicht aus einer neueren
+Version, mindestens ein Admin, genug Platz) und zeigt eine Übersicht. Nach Bestätigung mit dem eigenen Passwort legt
+er nur einen Auftrag ab; `trackingdrs-wiederherstellen.path` startet als root `trackingdrs-wiederherstellen anfrage`.
+Das stoppt den Dienst, lässt den Dienstbenutzer den jetzigen Stand sichern (`vor-wiederherstellung-*.zip`) und die
+Daten austauschen und startet den Dienst wieder. Alle Anmeldungen enden. Protokoll in
+`/var/lib/trackingdrs-wiederherstellung`.
 
 ## Entwicklung
 

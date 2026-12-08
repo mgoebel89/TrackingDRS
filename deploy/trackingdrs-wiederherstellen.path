@@ -1,0 +1,10 @@
+# Einstellungen > Sicherung > Einspielen: der Webdienst legt /var/lib/trackingdrs/wiederherstellung/einspielen an.
+[Unit]
+Description=TrackingDRS: Sicherung einspielen auf Knopfdruck
+
+[Path]
+PathExists=/var/lib/trackingdrs/wiederherstellung/einspielen
+Unit=trackingdrs-wiederherstellen.service
+
+[Install]
+WantedBy=multi-user.target
