@@ -15,8 +15,8 @@ Getroffene Entscheidungen:
 | Adressen | eine Subdomain je Programm, z. B. `tracking.deine-domain.de` |
 | Domain | neu bei IONOS |
 | Proxy | Nginx Proxy Manager (mit Weboberfläche) |
-| Verwaltung | nur über das vorhandene WireGuard-VPN |
-| Backup | nachts über WireGuard in die Schule (Proxmox Backup Server) |
+| Verwaltung | nur von der öffentlichen IP des vorhandenen VPN-Servers (Freigabe in IONOS-Firewall und Proxy); der Host selbst ist nicht im VPN |
+| Backup | nachts auf dem Server selbst, dazu regelmäßig die ZIP-Sicherung von TrackingDRS herunterladen; Backup über WireGuard in die Schule vorerst nicht |
 | Bestehende Daten | ziehen vom Schul-Container auf den IONOS-Server um |
 | Datenschutz | Freigabe für das externe Hosting liegt vor |
 
@@ -26,8 +26,8 @@ Getroffene Entscheidungen:
                       Internet
                          │  nur 80 und 443 offen (IONOS-Firewall)
                 ┌────────┴─────────┐
-                │  Proxmox-Host    │  öffentliche IP, Proxmox-Oberfläche und SSH nur über WireGuard
-                │  (IONOS)         │──── wg0 ──── vorhandener WireGuard-Server ──── Schule / zuhause
+                │  Proxmox-Host    │  öffentliche IP; SSH, Proxmox- und Proxy-Oberfläche nur von der
+                │  (IONOS)         │  IP des VPN-Servers (wer mit dem VPN verbunden ist, kommt von dort)
                 └────────┬─────────┘
                          │ vmbr1 = internes Netz 10.10.10.0/24 (NAT nach außen)
       ┌──────────────────┼────────────────────┬───────────────────┐
@@ -49,8 +49,8 @@ Getroffene Entscheidungen:
 |---|---|---|
 | Schülerteams | Team-Link `https://tracking.deine-domain.de/t/…` (bzw. QR-Code) | nein |
 | Lehrkräfte | `https://tracking.deine-domain.de` mit Kürzel, Passwort und App-Code | nein |
-| Admin: Proxmox-Oberfläche, SSH, Proxy-Oberfläche | über die VPN-Adresse des Hosts | **ja** |
-| Backup in die Schule | über das VPN | (automatisch) |
+| Admin: Proxmox-Oberfläche, Proxy-Oberfläche | `https://pve.deine-domain.de`, `https://npm.deine-domain.de` (Teil C) | **ja** |
+| Admin: SSH | `ssh root@<öffentliche IP>` | **ja** |
 
 Schüler und Lehrkräfte brauchen also kein VPN, egal ob in der Schule, zuhause oder am Handy. Ein Stammzertifikat
 (`ca.crt`) muss auch niemand mehr installieren, weil die Zertifikate von Let's Encrypt überall gültig sind.
@@ -169,9 +169,10 @@ Im IONOS-Kundenbereich beim Server die Firewall-Richtlinie so setzen:
 |---|---|---|---|
 | 80 | TCP | alle | Let's Encrypt und Weiterleitung auf HTTPS |
 | 443 | TCP | alle | alle Programme |
-| 22 | TCP | nur deine aktuelle IP | **nur während der Einrichtung**, danach entfernen (Teil C) |
+| 22 | TCP | während der Einrichtung deine aktuelle IP, danach nur die IP des VPN-Servers (Teil C) | SSH |
+| 8006 | TCP | wie 22, nur bis die Subdomain aus Teil C läuft | Proxmox-Oberfläche |
 
-Alles andere bleibt zu, auch 8006 (Proxmox) und 81 (Proxy-Oberfläche).
+Alles andere bleibt zu, auch 81 (Proxy-Oberfläche).
 
 ---
 
@@ -240,8 +241,8 @@ leitet nach außen weiter (NAT) und schickt 80/443 an den Proxy-Container.
    ```
 
    Alternative ohne Docker: das Nginx-Proxy-Manager-Skript der Proxmox-Community-Skripte.
-3. Die Oberfläche auf Port 81 ist nur intern erreichbar. Öffnen per SSH-Tunnel über den Host (nach Teil C über die
-   VPN-Adresse des Hosts):
+3. Die Oberfläche auf Port 81 ist nur intern erreichbar. Für die Ersteinrichtung per SSH-Tunnel über den Host
+   öffnen (später über die Subdomain aus Teil C):
 
    ```bash
    ssh -L 8181:10.10.10.10:81 root@<Host>
@@ -267,40 +268,103 @@ Für jedes weitere Programm genauso, nur mit anderer Subdomain und Adresse.
 
 ---
 
-## Teil C: Verwaltung nur über WireGuard
+## Teil C: Verwaltung nur über das VPN
 
-Der Proxmox-Host wird Teilnehmer im vorhandenen WireGuard-VPN (wie heute der TrackingDRS-Container). Er baut die
-Verbindung selbst auf, deshalb braucht die IONOS-Firewall keinen zusätzlichen Port.
+Der Host ist **nicht** Teilnehmer im VPN. Stattdessen nutzt die Verwaltung, dass der vorhandene WireGuard-Server
+den ganzen Verkehr seiner Teilnehmer ins Internet weiterleitet: Wer mit dem VPN verbunden ist, kommt beim
+IONOS-Server mit der **öffentlichen IP des VPN-Servers** an. Nur diese IP wird für die Verwaltung freigegeben.
 
-1. Auf dem Host: `apt install wireguard`, Schlüssel erzeugen, `/etc/wireguard/wg0.conf` mit einer freien
-   VPN-Adresse (z. B. `10.8.0.30/32`), dem VPN-Server als `[Peer]`, `AllowedIPs` = nur das VPN-Netz (nicht
-   `0.0.0.0/0`) und `PersistentKeepalive = 25`. Dann `systemctl enable --now wg-quick@wg0`.
-2. Auf dem VPN-Server den Host als Peer eintragen (`AllowedIPs = 10.8.0.30/32`).
-3. Testen: von zuhause über das VPN `ssh root@10.8.0.30` und `https://10.8.0.30:8006`.
-4. **Erst wenn das klappt:** Port 22 aus der IONOS-Firewall entfernen. Ab dann gibt es Proxmox-Oberfläche, SSH und
-   die Proxy-Oberfläche (Tunnel aus B2 über `10.8.0.30`) nur noch über das VPN.
-5. Sperre auf dem VPN-Server, nach dem Muster von `vps/sperre.sh`: Der IONOS-Host darf über das VPN **keine** neuen
-   Verbindungen ins Schul- oder Heimnetz aufbauen, mit genau einer Ausnahme: zum Proxmox Backup Server in der Schule
-   (TCP 8007, Teil D). So bleibt die Schule geschützt, auch wenn der Server im Internet einmal übernommen würde.
+Voraussetzungen:
+
+- Der VPN-Server hat eine **feste** öffentliche IP. Ändert sie sich, sperrst du dich aus; dann hilft nur die
+  Remote-Konsole (KVM) im IONOS-Kundenbereich (Freigaben auf die neue IP umstellen).
+- Im VPN sind nur Geräte, denen du traust. Sie alle kommen bis zur Anmeldung von SSH, Proxmox und Proxy-Oberfläche
+  (Passwort bzw. Schlüssel und 2FA bleiben nötig).
+- Der WireGuard-Client leitet **alles** über das VPN (`AllowedIPs = 0.0.0.0/0`), sonst kommst du mit deiner eigenen
+  IP an. Prüfen mit VPN an: `curl ifconfig.me` (Windows: `curl.exe ifconfig.me`) zeigt die IP des VPN-Servers.
+
+### C1 SSH
+
+In der IONOS-Firewall (A4) Port 22 nur noch für die IP des VPN-Servers freigeben. Mit VPN: `ssh root@<öffentliche IP>`.
+
+### C2 Zugriffsliste im Proxy
+
+In Nginx Proxy Manager unter *Access Lists → Add Access List*:
+
+- **Details:** Name `Nur VPN`, *Satisfy Any* und *Pass Auth to Host* aus
+- **Authorization:** leer
+- **Access:** `allow` mit der IP des VPN-Servers, dann `deny` mit `all`
+
+### C3 Proxy- und Proxmox-Oberfläche über Subdomains
+
+Jeweils unter *Hosts → Proxy Hosts → Add Proxy Host*, zuerst mit Access List *Publicly Accessible* und dem
+Let's-Encrypt-Zertifikat wie in B3 (die Zugriffsliste kann sonst die Prüfung von Let's Encrypt blockieren), danach
+die Access List auf `Nur VPN` umstellen:
+
+| Subdomain | Scheme | Forward Hostname/IP | Port | Besonderheit |
+|---|---|---|---|---|
+| `npm.deine-domain.de` | `http` | `127.0.0.1` | 81 | *Block Common Exploits* an |
+| `pve.deine-domain.de` | `https` | `10.10.10.1` | 8006 | *Websockets Support* an (für die Konsole) |
+
+DNS muss nicht angefasst werden, der `*`-Eintrag gilt schon. Danach Port 8006 aus der IONOS-Firewall entfernen.
+
+### C4 Testen
+
+- **VPN an:** beide Subdomains zeigen die Anmeldung, `ssh` klappt.
+- **VPN aus** (z. B. Handy über Mobilfunk): die Subdomains zeigen **403 Forbidden**, SSH antwortet nicht.
 
 Zusätzlich empfohlen: SSH nur mit Schlüssel (`PasswordAuthentication no`) und für die Proxmox-Oberfläche
 Zwei-Faktor (TOTP) unter *Datacenter → Permissions → Two Factor* einschalten.
 
+### Möglichkeit für später: Host als Teilnehmer im VPN
+
+Nur nötig, wenn das Backup in die Schule (siehe Teil D) kommen soll. Der Host bekommt dann eine eigene VPN-Adresse
+(`/etc/wireguard/wg0.conf`, `AllowedIPs` nur das VPN-Netz, `PersistentKeepalive = 25`), der VPN-Server einen
+`[Peer]` mit dieser Adresse als `/32`, und eine Sperre nach dem Muster von `vps/sperre.sh`: Der IONOS-Host darf über
+das VPN keine neuen Verbindungen ins Schul- oder Heimnetz aufbauen, mit genau einer Ausnahme, dem Proxmox Backup
+Server in der Schule (TCP 8007). So bliebe die Schule geschützt, auch wenn der Server im Internet einmal übernommen
+würde.
+
 ---
 
-## Teil D: Backup in die Schule
+## Teil D: Backup
 
-1. In der Schule einen **Proxmox Backup Server** (PBS) betreiben (eigene Maschine oder VM auf dem Schul-Proxmox) mit
-   einem Datastore und einem eigenen Benutzer bzw. API-Token nur für den IONOS-Host.
-2. Auf dem IONOS-Proxmox unter *Datacenter → Storage → Add → Proxmox Backup Server* den PBS über seine Adresse im VPN
-   eintragen (Fingerprint vom PBS übernehmen). **Verschlüsselung** einschalten und den Schlüssel sicher ablegen
-   (ohne ihn ist das Backup nicht lesbar, auch nicht für dich).
-3. *Datacenter → Backup → Add:* alle Container, täglich nachts (z. B. 02:30), Modus *Snapshot* (auf einem VPS
-   *Suspend*, siehe Teil A), Aufbewahrung z. B.
-   7 täglich, 4 wöchentlich, 6 monatlich.
-4. Einmal im Halbjahr eine Wiederherstellung auf dem Schul-Proxmox ausprobieren.
+Zwei Stufen: ein nächtliches Backup der Container auf dem Server selbst (hilft bei kaputtem Update oder
+Fehlbedienung) und eine Kopie außerhalb des Servers (hilft, wenn der ganze Server ausfällt oder gekündigt wird).
 
-Unabhängig davon bleibt in TrackingDRS die ZIP-Sicherung im Lehrerbereich und mit `trackingdrs sicherung`.
+### D1 Nächtliches Backup auf dem Server
+
+1. Unter *Datacenter → Storage → local → Edit* prüfen, dass bei *Content* auch **Backup** (VZDump backup file)
+   ausgewählt ist.
+2. *Datacenter → Backup → Add:*
+   - Storage `local`, Selection mode *All* (so ist jeder neue Container automatisch dabei)
+   - Schedule täglich nachts, z. B. `02:30`
+   - Mode *Snapshot* (auf einem VPS *Suspend*, siehe Teil A), Compression `ZSTD`
+   - Retention z. B. *Keep Daily* 7, *Keep Weekly* 4
+3. Mit *Run now* einmal sofort starten und unter *local → Backups* nachsehen. Den Platz im Auge behalten
+   (*Datacenter → Summary*): jede Sicherung braucht ungefähr so viel wie die belegten Daten der Container.
+
+Wiederherstellen: *local → Backups*, Sicherung wählen, *Restore*. Den Container vorher stoppen, oder eine neue
+CT-ID wählen und *Start after restore* aus lassen, damit nicht zwei Container mit derselben IP laufen.
+
+### D2 Kopie außerhalb des Servers
+
+- **TrackingDRS:** regelmäßig (z. B. jeden Freitag) unter *Einstellungen → Sicherung* die ZIP herunterladen und in
+  der Schule ablegen. Sie enthält alle Daten (Datenbank, Fotos, Dokumente, Logo) und lässt sich auf jedem
+  TrackingDRS mit *Sicherung einspielen* wiederherstellen (wie in E3).
+- **Optional ganze Container:** mit VPN aus PowerShell eine Sicherung aus D1 holen, z. B.
+  `scp root@<öffentliche IP>:/var/lib/vz/dump/vzdump-lxc-121-*.tar.zst .` Sie lässt sich auf jedem Proxmox
+  (auch dem in der Schule) zurückspielen.
+
+Einmal im Halbjahr eine ZIP in einen Test-Container einspielen und nachsehen, ob alles da ist.
+
+### Möglichkeit für später: Backup in die Schule
+
+Mit dem Host im VPN (siehe Ende von Teil C) kann der IONOS-Proxmox nachts verschlüsselt auf einen **Proxmox Backup
+Server** in der Schule sichern: PBS mit eigenem Datastore und API-Token nur für den IONOS-Host, auf dem
+IONOS-Proxmox unter *Datacenter → Storage → Add → Proxmox Backup Server* über seine VPN-Adresse eintragen
+(Fingerprint übernehmen, **Verschlüsselung** an, Schlüssel sicher ablegen), Backup-Job wie in D1 auf diesen
+Speicher, Aufbewahrung z. B. 7 täglich, 4 wöchentlich, 6 monatlich.
 
 ---
 
@@ -402,14 +466,43 @@ Für jedes neue Programm:
    gilt schon).
 4. Der Container ist automatisch im nächtlichen Backup, wenn der Backup-Job auf *alle* steht.
 
+### Möglichkeit: Lehrerkalender MT (nicht umgesetzt)
+
+> **Stand 12/2026:** Der Lehrerkalender MT bleibt vorerst im Schulnetz. Dieser Abschnitt hält fest, was für einen
+> späteren Umzug nötig wäre.
+
+Technisch geht es, der Lehrerkalender (Stand 0.37.1) kann aber bisher nur im Schulnetz laufen. Vorher bräuchte er
+eine Betriebsart *Internet* wie TrackingDRS ab 0.16.0:
+
+| Was fehlt | Warum |
+|---|---|
+| Betrieb hinter dem Proxy: intern nur HTTP, Besucheradresse aus `X-Forwarded-For`, nur vom Proxy geglaubt | Heute macht er eigenes HTTPS und sieht jede Anfrage als vom Proxy kommend. Die Sperre nach 5 Fehlversuchen gilt je Rechner, hinter dem Proxy würde ein einzelner Angreifer **alle** Lehrkräfte aussperren. |
+| Zwei-Faktor-Anmeldung als Pflicht, Einrichtung direkt nach der ersten Anmeldung | Heute ist der zweite Faktor freiwillig. |
+| `install.sh --internet`, Firewall nur Proxy → Programm-Port, keine eigene CA, kein VPN | Installation und Firewall kennen nur den Schulbetrieb. |
+| Auswahl Schule/Internet im Proxmox-Skript | wie `proxmox/trackingdrs.sh` |
+
+Die Lösung aus TrackingDRS lässt sich übernehmen, beide Programme sind gleich aufgebaut. Danach wie oben: Container
+z. B. CT 122 / `10.10.10.22`, Subdomain z. B. `kalender.deine-domain.de` in Nginx Proxy Manager, Daten mit
+*Sicherung einspielen* (Admin → System) aus der Schule übernehmen.
+
+Vorher zu klären:
+
+- **Datenschutz:** Im Lehrerkalender stehen deutlich heiklere Daten als in TrackingDRS (Noten, Beobachtungen zum
+  Verhalten, Schülerfotos, Abwesenheiten, Protokolle von Unterrichtsbesuchen). Die Freigabe für TrackingDRS gilt
+  dafür nicht; Schulleitung und Datenschutzbeauftragte müssen das externe Hosting eigens freigeben. Bauen und mit
+  Testdaten ausprobieren geht schon vorher.
+- **Paperless:** Vom IONOS-Server aus geht die Anbindung nur an ein Paperless, das aus dem Internet erreichbar ist.
+  Ein Paperless im Heimnetz, das heute über das VPN angebunden ist, erreicht der Server nicht (der Host ist nicht im
+  VPN, siehe Teil C).
+
 ## Checkliste
 
 - [ ] Server bestellt (Standort Deutschland), AVV abgelegt
 - [ ] Domain bestellt, `*`-Eintrag zeigt auf den Server
 - [ ] Proxmox läuft, Remote-Konsole (KVM) getestet
-- [ ] IONOS-Firewall: nur 80/443 offen
+- [ ] IONOS-Firewall: 80/443 offen, 22 nur von der IP des VPN-Servers
 - [ ] vmbr1 mit NAT, Proxy-Container erreichbar
-- [ ] WireGuard: Host im VPN, Sperre auf dem VPN-Server, Port 22 außen zu
+- [ ] Zugriffsliste `Nur VPN`, Proxy- und Proxmox-Oberfläche über Subdomains, 8006 außen zu, Test mit VPN an/aus
 - [ ] 2FA für die Proxmox-Oberfläche, SSH nur mit Schlüssel
-- [ ] Backup in die Schule läuft, Wiederherstellung einmal getestet
+- [ ] Nächtliches Backup auf dem Server läuft, ZIP-Sicherung wird regelmäßig heruntergeladen, Einspielen einmal getestet
 - [ ] TrackingDRS im Betrieb *Internet* (E1), Zwei-Faktor für alle Lehrkräfte (E2), Umzug nach E3
