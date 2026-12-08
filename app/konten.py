@@ -1,8 +1,13 @@
 """Lehrkraft-Konten: Passwoerter (PBKDF2), Anmeldung per signiertem Cookie, Sperre gegen Passwort-Raten,
 Einrichtungscode fuer das erste Admin-Konto.
 
-Cookie-Inhalt: <id>.<ablauf>.<stand>.<signatur>. `stand` steigt bei Passwortwechsel und Sperre, damit alle
-bestehenden Anmeldungen ungueltig werden. Abmelden merkt sich die Signatur bis zum Ablauf.
+Cookie-Inhalt: <id>.<ablauf>.<stand>.<signatur>. `stand` steigt bei Passwortwechsel, Sperre und beim Einrichten oder
+Zuruecksetzen der Zwei-Faktor-Anmeldung, damit alle bestehenden Anmeldungen ungueltig werden. Abmelden merkt sich die
+Signatur bis zum Ablauf.
+
+Zwei-Faktor (zweifaktor.py): Hat ein Konto eine App eingerichtet, gibt das Passwort allein noch keine Anmeldung,
+sondern einen Vorgang (signiert, 5 Minuten), zu dem dann der Code aus der App oder ein Wiederherstellungscode
+gehoert. Jede gueltige Anmeldung eines solchen Kontos ist deshalb mit beiden Faktoren entstanden.
 """
 import hashlib
 import hmac
@@ -10,7 +15,7 @@ import re
 import secrets
 import time
 
-from . import db
+from . import db, zweifaktor
 
 SITZUNG_S = 10 * 3600
 ITERATIONEN = 200_000
@@ -20,6 +25,7 @@ KUERZEL = re.compile(r"[a-z0-9]{2,8}")
 FEHLVERSUCHE = 5          # danach ist die Anmeldung von diesem Rechner eine Weile gesperrt
 SPERRE_S = 60             # jede weitere Sperre doppelt so lang ...
 SPERRE_MAX_S = 15 * 60    # ... aber hoechstens so lang
+VORGANG_S = 5 * 60        # so lange gilt das richtige Passwort, bis der Code aus der App kommen muss
 
 
 class KontoFehler(Exception):
@@ -57,7 +63,8 @@ def _geheimnis(con):
 
 def oeffentlich(zeile):
     return {"id": zeile["id"], "kuerzel": zeile["kuerzel"], "name": zeile["name"], "rolle": zeile["rolle"],
-            "pw_vorlaeufig": bool(zeile["pw_vorlaeufig"]), "gesperrt": bool(zeile["gesperrt"])}
+            "pw_vorlaeufig": bool(zeile["pw_vorlaeufig"]), "gesperrt": bool(zeile["gesperrt"]),
+            "zwei_faktor": "totp_geheim" in zeile.keys() and bool(zeile["totp_geheim"])}   # alte Stände (Tests) ohne Spalte
 
 
 def _kuerzel_pruefen(kuerzel):
@@ -149,12 +156,16 @@ def _signatur(con, text):
 def sitzung_erzeugen(con, lehrkraft_id, uhr=None):
     stand = con.execute("SELECT stand FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()[0]
     ablauf = int((time.time() if uhr is None else uhr) + SITZUNG_S)
-    text = "%d.%d.%d" % (lehrkraft_id, ablauf, stand)
-    return "%s.%s" % (text, _signatur(con, text))
+    while True:   # in derselben Sekunde ab- und wieder angemeldet: sonst gleiche Signatur wie die abgemeldete
+        text = "%d.%d.%d" % (lehrkraft_id, ablauf, stand)
+        signatur = _signatur(con, text)
+        if not con.execute("SELECT 1 FROM abgemeldet WHERE signatur = ?", (signatur,)).fetchone():
+            return "%s.%s" % (text, signatur)
+        ablauf += 1
 
 
-def anmelden(con, kuerzel, passwort):
-    """Prueft Kuerzel und Passwort. Rueckgabe: (Cookie-Wert, Kontoangaben)."""
+def passwort_pruefen(con, kuerzel, passwort):
+    """Prueft Kuerzel und Passwort. Rueckgabe: die Zeile des Kontos."""
     zeile = con.execute("SELECT * FROM lehrkraft WHERE kuerzel = ?", ((kuerzel or "").strip().lower(),)).fetchone()
     # auch bei unbekanntem Kuerzel rechnen, damit die Antwortzeit nichts verraet
     stimmt = passwort_stimmt(zeile["pw"] if zeile else "pbkdf2_sha256$%d$00$00" % ITERATIONEN, passwort)
@@ -162,7 +173,103 @@ def anmelden(con, kuerzel, passwort):
         raise KontoFehler("Kürzel oder Passwort stimmt nicht.")
     if zeile["gesperrt"]:
         raise KontoFehler("Dieses Konto ist gesperrt.")
+    return zeile
+
+
+def anmelden(con, kuerzel, passwort):
+    """Anmeldung ohne Zwei-Faktor. Rueckgabe: (Cookie-Wert, Kontoangaben)."""
+    zeile = passwort_pruefen(con, kuerzel, passwort)
+    if zeile["totp_geheim"]:
+        raise KontoFehler("Für dieses Konto ist ein Code aus der Authenticator-App nötig.")
     return sitzung_erzeugen(con, zeile["id"]), oeffentlich(zeile)
+
+
+def passwort_bestaetigen(con, lehrkraft_id, passwort):
+    """Fuer heikle Aenderungen am eigenen Konto: das Passwort noch einmal eingeben."""
+    zeile = con.execute("SELECT pw FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()
+    if zeile is None or not passwort_stimmt(zeile["pw"], passwort):
+        raise KontoFehler("Das Passwort stimmt nicht.")
+
+
+# --- Zwei-Faktor ---
+
+def vorgang_erzeugen(con, lehrkraft_id, uhr=None):
+    """Nach richtigem Passwort: Nachweis fuer den zweiten Schritt (kein Zugang, nur 5 Minuten gueltig)."""
+    stand = con.execute("SELECT stand FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()[0]
+    text = "%d.%d.%d" % (lehrkraft_id, int((time.time() if uhr is None else uhr) + VORGANG_S), stand)
+    return "%s.%s" % (text, _signatur(con, "2fa." + text))
+
+
+def vorgang_pruefen(con, token, uhr=None):
+    """Zeile des Kontos zum Vorgang, oder None (abgelaufen, gefaelscht, Konto inzwischen geaendert)."""
+    try:
+        lid, ablauf, stand, signatur = (token or "").split(".")
+        if not hmac.compare_digest(signatur, _signatur(con, "2fa.%s.%s.%s" % (lid, ablauf, stand))):
+            return None
+        zeile = con.execute("SELECT * FROM lehrkraft WHERE id = ?", (int(lid),)).fetchone()
+    except ValueError:
+        return None
+    if zeile is None or zeile["gesperrt"] or int(stand) != zeile["stand"]:
+        return None
+    if int(ablauf) < (time.time() if uhr is None else uhr):
+        return None
+    return zeile
+
+
+def zweiter_faktor(con, zeile, code, uhr=None):
+    """Prueft den Code aus der App oder einen Wiederherstellungscode. Rueckgabe: 'app', 'wiederherstellung' oder None.
+    Ein Code gilt nur einmal."""
+    schritt = zweifaktor.code_pruefen(zeile["totp_geheim"], code, zeile["totp_schritt"], uhr)
+    if schritt is not None:
+        con.execute("UPDATE lehrkraft SET totp_schritt = ? WHERE id = ? AND totp_schritt < ?", (schritt, zeile["id"], schritt))
+        return "app" if con.execute("SELECT changes()").fetchone()[0] else None
+    rest = zweifaktor.code_einloesen(zeile["totp_codes"], code)
+    if rest is not None:
+        con.execute("UPDATE lehrkraft SET totp_codes = ? WHERE id = ? AND totp_codes = ?", (rest, zeile["id"], zeile["totp_codes"]))
+        return "wiederherstellung" if con.execute("SELECT changes()").fetchone()[0] else None
+    return None
+
+
+def codes_uebrig(con, lehrkraft_id):
+    zeile = con.execute("SELECT totp_codes FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()
+    return zweifaktor.codes_uebrig(zeile[0]) if zeile else 0
+
+
+def zwei_faktor_beginnen(con, lehrkraft_id):
+    """Neues Geheimnis fuer die App (gilt erst nach zwei_faktor_bestaetigen). Rueckgabe: (Geheimnis, otpauth-Adresse)."""
+    zeile = con.execute("SELECT kuerzel FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()
+    geheimnis = zweifaktor.geheimnis_neu()
+    con.execute("UPDATE lehrkraft SET totp_neu = ? WHERE id = ?", (geheimnis, lehrkraft_id))
+    return geheimnis, zweifaktor.uri(geheimnis, zeile["kuerzel"])
+
+
+def zwei_faktor_bestaetigen(con, lehrkraft_id, code, uhr=None):
+    """Erster Code aus der App: Geheimnis uebernehmen, neue Wiederherstellungscodes, alle anderen Anmeldungen
+    beenden. Rueckgabe: die Codes (nur jetzt im Klartext)."""
+    zeile = con.execute("SELECT totp_neu FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()
+    if zeile is None or not zeile["totp_neu"]:
+        raise KontoFehler("Bitte die Einrichtung neu beginnen.")
+    schritt = zweifaktor.code_pruefen(zeile["totp_neu"], code, 0, uhr)
+    if schritt is None:
+        raise KontoFehler("Der Code passt nicht. Bitte den aktuellen Code aus der App eingeben (Uhrzeit am Handy prüfen).")
+    codes, gespeichert = zweifaktor.codes_neu()
+    con.execute("UPDATE lehrkraft SET totp_geheim = totp_neu, totp_neu = NULL, totp_schritt = ?, totp_codes = ?, "
+                "stand = stand + 1 WHERE id = ?", (schritt, gespeichert, lehrkraft_id))
+    return codes
+
+
+def codes_erneuern(con, lehrkraft_id):
+    if not con.execute("SELECT totp_geheim FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()[0]:
+        raise KontoFehler("Die Zwei-Faktor-Anmeldung ist nicht eingerichtet.")
+    codes, gespeichert = zweifaktor.codes_neu()
+    con.execute("UPDATE lehrkraft SET totp_codes = ? WHERE id = ?", (gespeichert, lehrkraft_id))
+    return codes
+
+
+def zwei_faktor_entfernen(con, lehrkraft_id):
+    """Ausschalten bzw. zuruecksetzen (Handy verloren): App und Codes weg, alle Anmeldungen beendet."""
+    con.execute("UPDATE lehrkraft SET totp_geheim = NULL, totp_neu = NULL, totp_schritt = 0, totp_codes = NULL, "
+                "stand = stand + 1 WHERE id = ?", (lehrkraft_id,))
 
 
 def sitzung_pruefen(con, token, uhr=None):

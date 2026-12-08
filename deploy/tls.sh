@@ -19,6 +19,8 @@
 #   server.key  Schluessel der Webseite    root:trackingdrs 640
 #   server.crt  Zertifikat der Webseite    644      (397 Tage, wird vorher erneuert)
 set -euo pipefail
+# im Internet (install.sh --internet) macht der Proxy HTTPS: kein eigenes Zertifikat
+if grep -qs '^TRACKINGDRS_PROXY=.' /etc/trackingdrs/betrieb.env; then exit 0; fi
 DIR="${TLS_DIR:-/var/lib/trackingdrs/tls}"
 NAME="$(hostname -s)"
 NEUSTART=""

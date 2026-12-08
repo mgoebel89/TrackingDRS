@@ -973,3 +973,12 @@ table.r-tab:focus-visible td.w.sel { box-shadow: inset 0 0 0 3px var(--blau); }
 .reiter-hilfe { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: .9rem; text-decoration: none; padding: 4px 8px; border-radius: var(--r); }
 .reiter-hilfe:hover { background: var(--blau-hell); }
 .reiter-hilfe-frage { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blau); color: #fff; font-size: .8rem; }
+
+/* Zwei-Faktor-Anmeldung: QR-Code, Schluessel, Wiederherstellungscodes */
+.zf-schritte { margin: 0; padding-left: 1.3em; display: grid; gap: 10px; }
+.zf-qr { display: block; width: 200px; height: 200px; margin: 8px 0 6px; background: #fff; border: 1px solid var(--linie); border-radius: 6px; image-rendering: pixelated; }
+.zf-schluessel { display: inline-block; word-break: break-all; user-select: all; font-size: .9em; }
+.zf-code { font-size: 1.3rem; letter-spacing: .2em; max-width: 12ch; }
+.zf-codes { list-style: none; margin: 0; padding: 10px 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px;
+  background: var(--knopf); border-radius: 8px; user-select: all; }
+@media (max-width: 420px) { .zf-codes { grid-template-columns: 1fr; } }

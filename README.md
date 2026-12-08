@@ -26,6 +26,7 @@ Besprechung werden daraus berechnet.
 | K | Projekttag ohne Besprechung: einzelner Tag (Tag-Dialog in der Wochenansicht) oder Zeitraum je Klasse; das Projekt läuft (Ampeln, Version zum Buchungsschluss), gebuchte Termine werden mit Vorschau abgesagt, das Team sieht „Besprechung entfällt“ und bucht die nächste Woche, Einträge für die Besprechung wandern in die nächste | fertig (0.13.0) |
 | L | Team darf die Oberpunkte selbst ändern (je Projekt sperrbar, im Verlauf sichtbar); Team-Ansicht barrierefreier (Tracking-Sheet per Tastatur mit Ansage für Screenreader, Ampel gestreift/kariert statt nur Farbe, beschriftete Knöpfe und Zähler, Sprunglink, Bildansicht mit Esc); Anleitungen für Teams (`/anleitung`) und Lehrkräfte (`/anleitung/lehrkraft`) ohne Anmeldung: Bildschirmfotos mit Punkten, Vorlesen, Schriftgröße, Zeilenabstand, Kontrast, gut lesbare Schrift, QR-Code fürs Handy, „So geht …“ an jedem Team-Reiter | fertig (0.14.0) |
 | M | Dokumente für die Teams (Datenblätter, Anleitungen, CAD bis 20 MB; Lehrkraft lädt hoch, ein Dokument für mehrere Projekte, Team lädt im Reiter „Projekt“ herunter); Besprechung je Projektzeit Pflicht, freiwillig oder keine, einzelne Tage umstellbar (freiwillig: buchen ja, Warnung nein); Tracking-Sheet umschaltbar zwischen Kalenderwochen und einer Spalte je Projekttag (Ferien als eigene Spalte dazwischen); Umschalter mit deutlich markierter Wahl | fertig (0.15.1) |
+| N | Betrieb im Internet hinter einem Proxy mit eigener Domain (`install.sh --internet`, Proxmox-Skript fragt die Betriebsart): HTTPS über den Proxy (Let's Encrypt), nur der Proxy darf in den Container, Besucheradresse aus `X-Forwarded-For`, Team-Links über dieselbe https-Adresse; Zwei-Faktor-Anmeldung für Lehrkräfte (Authenticator-App, zehn Wiederherstellungscodes, im Internet Pflicht, in der Schule freiwillig, Admin kann zurücksetzen); Anleitung für einen IONOS-Server | fertig (0.16.0) |
 | H | optional: Anbindung an SchulLager | geplant |
 
 ## Installation (Proxmox VE)
@@ -54,7 +55,10 @@ Zertifizierungsstelle darf nur für das Netz des Containers ausstellen.
 abgelehnt. Der Lehrerbereich zeigt den Team-Link schon mit `http://` an.
 
 **Auf einem gemieteten Server (IONOS) mit eigener Domain:** siehe [docs/ionos-server.md](docs/ionos-server.md)
-(Proxmox, eine Subdomain je DRS-Programm, Proxy, Backup in die Schule, Umzug der Daten).
+(Proxmox, eine Subdomain je DRS-Programm, Proxy, Backup in die Schule, Umzug der Daten). Das Proxmox-Skript fragt
+dafür die Betriebsart *Internet* ab; ohne Proxmox: `bash /opt/trackingdrs/deploy/install.sh --internet
+tracking.example.de 10.10.10.10 8080` (Domain, Adresse des Proxys, Port). Lehrkräfte brauchen dann die
+Zwei-Faktor-Anmeldung.
 
 ## Betrieb
 
@@ -68,6 +72,7 @@ abgelehnt. Der Lehrerbereich zeigt den Team-Link schon mit `http://` an.
 | `trackingdrs einrichtungscode` | Code für die erste Einrichtung zeigen |
 | `trackingdrs konten` | Lehrkraft-Konten auflisten |
 | `trackingdrs passwort <kürzel>` | vorläufiges Passwort setzen und Konto entsperren |
+| `trackingdrs zwei-faktor <kürzel>` | Zwei-Faktor-Anmeldung zurücksetzen (Handy und Codes weg) |
 | `journalctl -u trackingdrs -f` | Protokoll der Webseite |
 
 Daten: `/var/lib/trackingdrs` (SQLite-Datenbank, Zertifikate). Programm: `/opt/trackingdrs` (gehört root).
