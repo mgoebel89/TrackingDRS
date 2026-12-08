@@ -3,9 +3,8 @@
 Diese Anleitung beschreibt, wie TrackingDRS und später weitere DRS-Programme auf einem gemieteten Server bei IONOS
 laufen: mit Proxmox wie in der Schule, einer eigenen Domain und einer Subdomain je Programm.
 
-> **Stand:** Teil A bis D (Server, Netz, VPN, Proxy, Backup) lassen sich heute schon umsetzen. Für Teil E braucht
-> TrackingDRS zwei Erweiterungen, die noch nicht gebaut sind: die Betriebsart **„Domain hinter Proxy“** und die
-> **Zwei-Faktor-Anmeldung** für Lehrkräfte. Bis dahin TrackingDRS nicht auf dem IONOS-Server öffentlich machen.
+> **Stand:** Ab Version 0.16.0 kann TrackingDRS im Internet hinter einem Proxy laufen (Betriebsart *Internet*) und
+> verlangt dort von allen Lehrkräften die **Zwei-Faktor-Anmeldung**. Alle Teile dieser Anleitung lassen sich umsetzen.
 
 Getroffene Entscheidungen:
 
@@ -256,7 +255,7 @@ leitet nach außen weiter (NAT) und schickt 80/443 an den Proxy-Container.
 In Nginx Proxy Manager unter *Hosts → Proxy Hosts → Add Proxy Host*:
 
 - **Details:** Domain `tracking.deine-domain.de`, Scheme `http`, Forward Hostname `10.10.10.21`, Port des
-  Programms (bei TrackingDRS im Domain-Betrieb voraussichtlich `8080`), *Block Common Exploits* an.
+  Programms (bei TrackingDRS im Betrieb *Internet* `8080`), *Block Common Exploits* an.
 - **SSL:** *Request a new SSL Certificate* (Let's Encrypt), *Force SSL*, *HTTP/2*, *HSTS* an.
 - **Advanced** (für Uploads bis 28 MB, z. B. Dokumente):
 
@@ -307,16 +306,45 @@ Unabhängig davon bleibt in TrackingDRS die ZIP-Sicherung im Lehrerbereich und m
 
 ## Teil E: TrackingDRS auf dem IONOS-Server
 
-> **Voraussetzung (noch nicht gebaut):** TrackingDRS mit Betriebsart „Domain hinter Proxy“ und Zwei-Faktor-Anmeldung.
-> Was diese Betriebsart können muss, steht unten unter *Was TrackingDRS dafür braucht*.
+Voraussetzung: TrackingDRS ab Version 0.16.0.
 
 ### E1 Container anlegen
 
-Auf dem IONOS-Proxmox wie in der Schule mit dem Einzeiler aus der README, dabei Netz `vmbr1`, IP `10.10.10.21/24`,
-Gateway `10.10.10.1`, CT-ID 121 angeben. Bei der Installation die Betriebsart *Domain* mit
-`tracking.deine-domain.de` wählen. Danach in Nginx Proxy Manager den Proxy-Host nach B3 eintragen.
+Auf dem IONOS-Proxmox in der Shell des Knotens den Einzeiler aus der README starten:
 
-### E2 Daten aus der Schule umziehen
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/mgoebel89/TrackingDRS/main/proxmox/trackingdrs.sh)"
+```
+
+- *Neuen Container anlegen*, CT-ID z. B. 121
+- Betriebsart **Internet** wählen, Domain `tracking.deine-domain.de`, Proxy `10.10.10.10`, Port `8080`
+- Netz: Brücke `vmbr1`, IP `10.10.10.21/24`, Gateway `10.10.10.1` (das Skript schlägt das vor)
+- Richtwerte: 1 Kern, 512 MB RAM, 10 GB
+
+Am Ende zeigt das Skript den Einrichtungscode. Dann in Nginx Proxy Manager den Proxy Host nach B3 eintragen
+(`tracking.deine-domain.de` → `http://10.10.10.21:8080`) und `https://tracking.deine-domain.de/einrichtung` öffnen.
+Das erste Admin-Konto richtet direkt danach seine Authenticator-App ein.
+
+Einen vorhandenen Container stellst du in der Konsole des Containers um (`pct enter 121`):
+
+```bash
+bash /opt/trackingdrs/deploy/install.sh --internet tracking.deine-domain.de 10.10.10.10 8080
+```
+
+Zurück ins Schulnetz geht es mit `--schule`. Spätere Updates behalten die Betriebsart.
+
+### E2 Zwei-Faktor-Anmeldung für die Lehrkräfte
+
+- Bei der ersten Anmeldung im Internet richtet jede Lehrkraft ihre Authenticator-App ein (Microsoft
+  Authenticator, Google Authenticator, FreeOTP, Aegis …): QR-Code scannen, Code eingeben, zehn
+  **Wiederherstellungscodes** notieren. Ohne diesen Schritt geht im Lehrerbereich nichts.
+- Danach fragt jede Anmeldung nach Kürzel, Passwort und dem 6-stelligen Code aus der App.
+- Handy weg: mit einem Wiederherstellungscode anmelden (jeder gilt einmal) und unter *Mein Konto → Neues Handy
+  einrichten*. Ohne Codes: Ein Admin setzt die Zwei-Faktor-Anmeldung unter *Lehrkräfte → Bearbeiten* zurück.
+- Notfall, wenn kein Admin mehr hineinkommt: auf dem Proxmox-Host `pct enter 121`, dann
+  `trackingdrs zwei-faktor <kürzel>` (und ggf. `trackingdrs passwort <kürzel>`).
+
+### E3 Daten aus der Schule umziehen
 
 Kein Schülereintrag darf verloren gehen. Deshalb in dieser Reihenfolge:
 
@@ -337,10 +365,15 @@ Kein Schülereintrag darf verloren gehen. Deshalb in dieser Reihenfolge:
 
    ```bash
    systemctl stop trackingdrs
+   rm -f /var/lib/trackingdrs/trackingdrs.sqlite-wal /var/lib/trackingdrs/trackingdrs.sqlite-shm
    python3 -m zipfile -e /root/trackingdrs-sicherung.zip /var/lib/trackingdrs/
    chown -R trackingdrs:trackingdrs /var/lib/trackingdrs
    systemctl start trackingdrs
    ```
+
+   Die Zeile mit `rm` ist wichtig: Reste der Testdatenbank (`-wal`, `-shm`) würden sonst über die eingespielte
+   Datenbank geschrieben. Die Konten kommen mit, auch die Passwörter; die Zwei-Faktor-Anmeldung richtet jede
+   Lehrkraft danach einmal ein (Schritt 8).
 
 6. **Prüfen:** Anzahl Projekte und Teams, je ein Tracking-Sheet mit Einträgen, Fotos, Dokumente, Mindmaps und
    Tafeln stichprobenartig mit dem Schul-Container vergleichen (der läuft dafür kurz wieder, aber nur für dich).
@@ -350,9 +383,9 @@ Kein Schülereintrag darf verloren gehen. Deshalb in dieser Reihenfolge:
 9. **Schul-Container abschalten**, aber das Proxmox-Backup und die ZIP mindestens bis zum Schuljahresende aufheben.
    Kalender-Abos (Dienstkalender, Ferien) laufen weiter, weil der Container sie selbst abholt.
 
-### Was TrackingDRS dafür braucht (noch zu bauen)
+### Unterschiede der beiden Betriebsarten
 
-| Bereich | heute (Schulnetz) | Betriebsart „Domain hinter Proxy“ |
+| Bereich | Schule | Internet (hinter dem Proxy) |
 |---|---|---|
 | HTTPS | eigene Zertifizierungsstelle, `ca.crt` auf Lehrergeräten | macht der Proxy (Let's Encrypt); TrackingDRS spricht intern nur HTTP |
 | Team-Links | über HTTP, Port 80 | über `https://tracking.deine-domain.de` |
@@ -360,7 +393,8 @@ Kein Schülereintrag darf verloren gehen. Deshalb in dieser Reihenfolge:
 | Cookies | `Secure` nur bei eigener TLS | immer `Secure` |
 | Lehrer-Anmeldung | Kürzel + Passwort | zusätzlich App-Code (TOTP), Wiederherstellungscodes, Admin kann 2FA zurücksetzen |
 | Firewall im Container | 22, 80, 443 offen; VPN-Regeln | nur der Proxy darf auf den Programm-Port; kein VPN, keine eigene CA |
-| Installation | `install.sh` | Option *Domain* mit Domainname; Proxmox-Skript fragt Netz `vmbr1` und Adresse ab |
+| Installation | `install.sh` bzw. `--schule` | `install.sh --internet <domain> <proxy> [port]`, Einstellungen in `/etc/trackingdrs/betrieb.env` |
+| SSH in den Container | Port 22 | keins; `pct enter <CT-ID>` auf dem Proxmox-Host |
 
 ## Weitere DRS-Programme
 
@@ -383,4 +417,4 @@ Für jedes neue Programm:
 - [ ] WireGuard: Host im VPN, Sperre auf dem VPN-Server, Port 22 außen zu
 - [ ] 2FA für die Proxmox-Oberfläche, SSH nur mit Schlüssel
 - [ ] Backup in die Schule läuft, Wiederherstellung einmal getestet
-- [ ] TrackingDRS mit Betriebsart „Domain“ und 2FA (sobald gebaut), Umzug nach E2
+- [ ] TrackingDRS im Betrieb *Internet* (E1), Zwei-Faktor für alle Lehrkräfte (E2), Umzug nach E3

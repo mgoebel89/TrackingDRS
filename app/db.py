@@ -529,6 +529,14 @@ MIGRATIONEN = [
     ALTER TABLE projektzeit ADD COLUMN besprechung TEXT NOT NULL DEFAULT 'pflicht' CHECK (besprechung IN ('pflicht', 'freiwillig', 'keine'));
     ALTER TABLE projekttag ADD COLUMN besprechung TEXT CHECK (besprechung IN ('pflicht', 'freiwillig'))
     """,
+    # 19: Zwei-Faktor-Anmeldung fuer Lehrkraefte (Betrieb im Internet). Nur neue Spalten am Konto: Geheimnis der App,
+    # neues Geheimnis waehrend der Einrichtung, zuletzt benutzter Zeitschritt, Wiederherstellungscodes (SHA-256).
+    """
+    ALTER TABLE lehrkraft ADD COLUMN totp_geheim TEXT;
+    ALTER TABLE lehrkraft ADD COLUMN totp_neu TEXT;
+    ALTER TABLE lehrkraft ADD COLUMN totp_schritt INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE lehrkraft ADD COLUMN totp_codes TEXT
+    """,
 ]
 
 

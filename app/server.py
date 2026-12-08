@@ -3,14 +3,22 @@ die Dateien unter /static, das Logo und das Stammzertifikat (Schuelergeraete hab
 sollen ohne Warnung aufgehen); alles andere leitet nach HTTPS um.
 
 Ohne Zertifikat (oder mit TRACKINGDRS_OHNE_TLS=1 zum lokalen Testen) laeuft die ganze Seite ueber HTTP.
+
+Betrieb im Internet (TRACKINGDRS_PROXY gesetzt, siehe docs/ionos-server.md): Ein Proxy (z.B. Nginx Proxy Manager)
+macht HTTPS mit Let's-Encrypt-Zertifikat und reicht alles per HTTP an TRACKINGDRS_HTTP_PORT weiter. Dann gilt:
+nur der Proxy (und 127.0.0.1) darf anfragen, die Adresse des Besuchers kommt aus X-Forwarded-For, Cookies sind immer
+Secure, Team-Links gehen ueber dieselbe https-Adresse, und Lehrkraefte brauchen die Zwei-Faktor-Anmeldung.
+
 Umgebungsvariablen: TRACKINGDRS_DATEN, TRACKINGDRS_TLS_DIR, TRACKINGDRS_HTTPS_PORT, TRACKINGDRS_HTTP_PORT,
-TRACKINGDRS_BIND, TRACKINGDRS_OHNE_TLS.
+TRACKINGDRS_BIND, TRACKINGDRS_OHNE_TLS, TRACKINGDRS_PROXY (Adressen des Proxys, durch Komma getrennt),
+TRACKINGDRS_DOMAIN (z.B. tracking.example.de), TRACKINGDRS_2FA (pflicht: Zwei-Faktor auch ohne Proxy verlangen).
 
 Alle Aenderungen laufen ueber POST mit JSON und dem Kopf X-TrackingDRS: 1 (Schutz vor fremden Formularen).
 Lehrkraefte melden sich per Cookie an, Teams nur ueber ihren geheimen Link.
 """
 import base64
 import binascii
+import ipaddress
 import json
 import mimetypes
 import os
@@ -24,7 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, notizen, pdf,
-               projekte, qr, sheet, tafel, termine, updates, vpn)
+               projekte, qr, sheet, tafel, termine, updates, vpn, zweifaktor)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(BASIS, "web")
@@ -34,6 +42,9 @@ HTTPS_PORT = int(os.environ.get("TRACKINGDRS_HTTPS_PORT", "443"))
 HTTP_PORT = int(os.environ.get("TRACKINGDRS_HTTP_PORT", "80"))
 BIND = os.environ.get("TRACKINGDRS_BIND", "0.0.0.0")
 OHNE_TLS = os.environ.get("TRACKINGDRS_OHNE_TLS") == "1"
+PROXY = tuple(a.strip() for a in os.environ.get("TRACKINGDRS_PROXY", "").split(",") if a.strip())
+DOMAIN = os.environ.get("TRACKINGDRS_DOMAIN", "").strip().lower()
+ZWEI_FAKTOR_PFLICHT = os.environ.get("TRACKINGDRS_2FA") == "pflicht"
 
 COOKIE = "tdrs"
 MAX_BODY = 28 * 1024 * 1024   # Dokument (bis 20 MB) als Base64
@@ -48,6 +59,16 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 
 SPERRE = konten.Sperre()
+CODE_SPERRE = konten.Sperre()   # falsche Codes je Konto (nicht nur je Rechner): bremst Raten von vielen Adressen aus
+
+
+def im_internet():
+    """Betrieb hinter einem Proxy im Internet (TRACKINGDRS_PROXY)."""
+    return bool(PROXY)
+
+
+def zwei_faktor_pflicht():
+    return ZWEI_FAKTOR_PFLICHT or im_internet()
 
 
 class Fehler(Exception):
@@ -81,6 +102,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")   # der Team-Link steht in der Adresse
         self.send_header("Content-Security-Policy", CSP)
+        if im_internet():
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         for name, wert in extra:
             self.send_header(name, wert)
         self.end_headers()
@@ -133,13 +156,27 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def cookie_setzen(self, wert, max_age):
-        sicher = "; Secure" if getattr(self.server, "ist_tls", False) else ""
+        sicher = "; Secure" if self.ueber_https() else ""
         return ("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d%s" % (COOKIE, wert, max_age, sicher))
 
     def adresse(self):
-        return self.client_address[0]
+        """Adresse des Besuchers. Hinter dem Proxy: der letzte Eintrag in X-Forwarded-For (den setzt der Proxy selbst;
+        weiter links stehende kann der Besucher faelschen). Anderen Absendern wird der Kopf nicht geglaubt."""
+        direkt = self.client_address[0]
+        if direkt in PROXY:
+            weiter = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+            try:
+                return str(ipaddress.ip_address(weiter))
+            except ValueError:
+                pass
+        return direkt
 
-    def konto(self, con, pflicht=True, vorlaeufig_ok=False):
+    def ueber_https(self):
+        return getattr(self.server, "ist_tls", False) or im_internet()
+
+    def konto(self, con, pflicht=True, vorlaeufig_ok=False, einrichten_ok=False):
+        """Angemeldete Lehrkraft. vorlaeufig_ok: auch mit vorlaeufigem Passwort; einrichten_ok: auch ohne die
+        verlangte Zwei-Faktor-Anmeldung (nur, um sie einzurichten)."""
         k = konten.sitzung_pruefen(con, self.cookie())
         if k is None:
             if pflicht:
@@ -147,6 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if k["pw_vorlaeufig"] and not vorlaeufig_ok:
             raise Fehler(403, "Bitte zuerst ein eigenes Passwort festlegen.")
+        if zwei_faktor_pflicht() and not k["zwei_faktor"] and not einrichten_ok:
+            raise Fehler(403, "Bitte zuerst die Zwei-Faktor-Anmeldung einrichten.")
         return k
 
     # --- Verteilung ---
@@ -176,6 +215,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _verteilen(self, methode):
         pfad = urllib.parse.urlsplit(self.path).path
+        if im_internet() and self.client_address[0] not in PROXY + ("127.0.0.1", "::1"):
+            # nur ueber den Proxy (die Firewall sperrt das schon; das hier gilt, falls sie fehlt)
+            return self.antwort(403, {"fehler": "Bitte über https://%s aufrufen." % (DOMAIN or "die Adresse der Schule")})
         if self.nur_team and not TEAM_PFADE.fullmatch(pfad):
             try:
                 return self.zu_https(methode)
@@ -223,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
         treffer = STATISCH.fullmatch(pfad)
         if treffer:
             return self.datei(os.path.join(WEB_DIR, treffer.group(1)), cache=False)
-        if pfad == "/ca.crt":
+        if pfad == "/ca.crt" and not im_internet():   # im Internet gilt das Zertifikat des Proxys
             return self.ca_zertifikat()
         if pfad == "/logo":
             return self.logo(con)
@@ -246,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host") or ""
         if not re.fullmatch(r"[A-Za-z0-9.\-]{1,253}(:\d{1,5})?|\[[0-9A-Fa-f:.]{2,45}\](:\d{1,5})?", host):
             raise Fehler(400, "Ungültige Adresse.")
-        url = ("https://" if getattr(self.server, "ist_tls", False) else "http://") + host + "/anleitung"
+        url = ("https://" if self.ueber_https() else "http://") + (DOMAIN or host) + "/anleitung"
         self.antwort(200, qr.svg(url).encode("utf-8"), "image/svg+xml; charset=utf-8",
                      extra=[("Content-Security-Policy", "sandbox"), ("Cache-Control", "max-age=300")], cache=True)
 
@@ -283,19 +325,51 @@ def api_einrichtung(h, con, daten):
     h.antwort(200, {"konto": konto}, extra=[h.cookie_setzen(wert, konten.SITZUNG_S)])
 
 
-def api_anmelden(h, con, daten):
-    wartezeit = SPERRE.wartezeit(h.adresse())
+def _warten(sperre, schluessel):
+    wartezeit = sperre.wartezeit(schluessel)
     if wartezeit:
         raise Fehler(429, "Zu viele Fehlversuche. Bitte %d Sekunden warten." % wartezeit)
+
+
+def api_anmelden(h, con, daten):
+    """Schritt 1: Kuerzel und Passwort. Ohne Zwei-Faktor gibt es sofort die Anmeldung, sonst einen Vorgang fuer den
+    Code aus der App (api_anmelden_code)."""
+    _warten(SPERRE, h.adresse())
     try:
-        wert, konto = konten.anmelden(con, daten.get("kuerzel"), daten.get("passwort"))
+        zeile = konten.passwort_pruefen(con, daten.get("kuerzel"), daten.get("passwort"))
     except konten.KontoFehler:
         dauer = SPERRE.fehlversuch(h.adresse())
         print("Anmeldung fehlgeschlagen: %s von %s%s" % ((daten.get("kuerzel") or "")[:12], h.adresse(),
               ", gesperrt fuer %d s" % dauer if dauer else ""), flush=True)
         raise
+    if zeile["totp_geheim"]:
+        h.antwort(200, {"code_noetig": True, "vorgang": konten.vorgang_erzeugen(con, zeile["id"])})
+        return
     SPERRE.erfolg(h.adresse())
-    h.antwort(200, {"konto": konto}, extra=[h.cookie_setzen(wert, konten.SITZUNG_S)])
+    h.antwort(200, {"konto": konten.oeffentlich(zeile)},
+              extra=[h.cookie_setzen(konten.sitzung_erzeugen(con, zeile["id"]), konten.SITZUNG_S)])
+
+
+def api_anmelden_code(h, con, daten):
+    """Schritt 2: Code aus der App oder Wiederherstellungscode zum Vorgang aus Schritt 1."""
+    _warten(SPERRE, h.adresse())
+    zeile = konten.vorgang_pruefen(con, daten.get("vorgang"))
+    if zeile is None:
+        raise Fehler(400, "Die Anmeldung ist abgelaufen. Bitte Kürzel und Passwort noch einmal eingeben.")
+    _warten(CODE_SPERRE, zeile["id"])
+    with db.transaktion(con):
+        art = konten.zweiter_faktor(con, zeile, daten.get("code"))
+    if art is None:
+        dauer = max(SPERRE.fehlversuch(h.adresse()), CODE_SPERRE.fehlversuch(zeile["id"]))
+        print("Code falsch: %s von %s%s" % (zeile["kuerzel"], h.adresse(), ", gesperrt fuer %d s" % dauer if dauer else ""), flush=True)
+        raise Fehler(400, "Der Code stimmt nicht. Bitte den aktuellen Code aus der App eingeben.")
+    SPERRE.erfolg(h.adresse())
+    CODE_SPERRE.erfolg(zeile["id"])
+    rest = konten.codes_uebrig(con, zeile["id"]) if art == "wiederherstellung" else None
+    if art == "wiederherstellung":
+        print("Anmeldung mit Wiederherstellungscode: %s (noch %d)" % (zeile["kuerzel"], rest), flush=True)
+    h.antwort(200, {"konto": konten.holen(con, zeile["id"]), "codes_uebrig": rest},
+              extra=[h.cookie_setzen(konten.sitzung_erzeugen(con, zeile["id"]), konten.SITZUNG_S)])
 
 
 def api_abmelden(h, con, daten):
@@ -305,18 +379,67 @@ def api_abmelden(h, con, daten):
 
 def api_ich(h, con, daten):
     # Team-Links gehen ueber HTTP (team_port), solange der Lehrerbereich ueber HTTPS laeuft
-    k = h.konto(con, vorlaeufig_ok=True)
+    k = h.konto(con, vorlaeufig_ok=True, einrichten_ok=True)
     h.antwort(200, {"konto": k, "team_port": HTTP_PORT if h.server.ist_tls else None,
+                    "betrieb": "internet" if im_internet() else "schule",
+                    "zwei_faktor_pflicht": zwei_faktor_pflicht(),
+                    "codes_uebrig": konten.codes_uebrig(con, k["id"]) if k["zwei_faktor"] else None,
                     "update": updates.kurz() if k["rolle"] == "admin" else None,
                     "vpn": vpn.kurz() if k["rolle"] == "admin" else None})
 
 
 def api_passwort(h, con, daten):
-    k = h.konto(con, vorlaeufig_ok=True)
+    k = h.konto(con, vorlaeufig_ok=True, einrichten_ok=True)
     with db.transaktion(con):
         konten.passwort_aendern(con, k["id"], daten.get("alt"), daten.get("neu"))
     wert = konten.sitzung_erzeugen(con, k["id"])   # alte Anmeldungen sind jetzt ungueltig, diese bleibt
     h.antwort(200, {"konto": konten.holen(con, k["id"])}, extra=[h.cookie_setzen(wert, konten.SITZUNG_S)])
+
+
+def api_zwei_faktor(h, con, daten):
+    """Eigene Zwei-Faktor-Anmeldung: beginnen (neues Geheimnis, QR-Code), bestaetigen (erster Code aus der App),
+    codes (neue Wiederherstellungscodes), aus (nur, wenn sie nicht verlangt wird). Alles ausser der ersten Einrichtung
+    braucht das Passwort."""
+    k = h.konto(con, einrichten_ok=True)
+    aktion = daten.get("aktion")
+    if aktion in ("codes", "aus") or (aktion == "beginnen" and k["zwei_faktor"]):
+        _warten(SPERRE, h.adresse())
+        try:
+            konten.passwort_bestaetigen(con, k["id"], daten.get("passwort"))
+        except konten.KontoFehler:
+            SPERRE.fehlversuch(h.adresse())
+            raise
+    if aktion == "beginnen":
+        with db.transaktion(con):
+            geheimnis, adresse = konten.zwei_faktor_beginnen(con, k["id"])
+        h.antwort(200, {"geheimnis": zweifaktor.lesbar(geheimnis), "qr": qr.svg(adresse), "aussteller": zweifaktor.AUSSTELLER})
+    elif aktion == "bestaetigen":
+        _warten(CODE_SPERRE, k["id"])
+        try:
+            with db.transaktion(con):
+                codes = konten.zwei_faktor_bestaetigen(con, k["id"], daten.get("code"))
+        except konten.KontoFehler:
+            CODE_SPERRE.fehlversuch(k["id"])
+            raise
+        CODE_SPERRE.erfolg(k["id"])
+        print("Zwei-Faktor eingerichtet: %s" % k["kuerzel"], flush=True)
+        # andere Anmeldungen sind jetzt beendet, diese bleibt
+        h.antwort(200, {"codes": codes, "konto": konten.holen(con, k["id"])},
+                  extra=[h.cookie_setzen(konten.sitzung_erzeugen(con, k["id"]), konten.SITZUNG_S)])
+    elif aktion == "codes":
+        with db.transaktion(con):
+            codes = konten.codes_erneuern(con, k["id"])
+        h.antwort(200, {"codes": codes})
+    elif aktion == "aus":
+        if zwei_faktor_pflicht():
+            raise Fehler(400, "Die Zwei-Faktor-Anmeldung ist hier Pflicht. Für ein neues Handy: neu einrichten.")
+        with db.transaktion(con):
+            konten.zwei_faktor_entfernen(con, k["id"])
+        print("Zwei-Faktor ausgeschaltet: %s" % k["kuerzel"], flush=True)
+        h.antwort(200, {"konto": konten.holen(con, k["id"])},
+                  extra=[h.cookie_setzen(konten.sitzung_erzeugen(con, k["id"]), konten.SITZUNG_S)])
+    else:
+        raise Fehler(400, "Unbekannte Aktion.")
 
 
 def _admin(h, con):
@@ -347,7 +470,10 @@ def api_lehrkraft_aendern(h, con, daten, lid):
         k = konten.aendern(con, lid, name=daten.get("name"), rolle=daten.get("rolle"), gesperrt=daten.get("gesperrt"))
         if daten.get("passwort"):
             konten.passwort_setzen(con, lid, daten["passwort"], vorlaeufig=True)
-    print("Konto %s geaendert von %s" % (k["kuerzel"], a["kuerzel"]), flush=True)
+        if daten.get("zwei_faktor_zuruecksetzen"):   # z.B. Handy verloren: richtet sie bei der naechsten Anmeldung neu ein
+            konten.zwei_faktor_entfernen(con, lid)
+    print("Konto %s geaendert von %s%s" % (k["kuerzel"], a["kuerzel"],
+          ", Zwei-Faktor zurueckgesetzt" if daten.get("zwei_faktor_zuruecksetzen") else ""), flush=True)
     h.antwort(200, {"lehrkraft": konten.holen(con, lid)})
 
 
@@ -1057,6 +1183,8 @@ def api_vpn(h, con, daten):
 def api_vpn_anfordern(h, con, daten):
     # Einrichten und Ausschalten aendern, wer von aussen an den Container kommt: dafuer das eigene Passwort
     a = _admin(h, con)
+    if im_internet():
+        raise vpn.VpnFehler("Im Betrieb im Internet gibt es kein VPN für TrackingDRS.")
     if daten.get("aktion") in ("einrichten", "aus"):
         pw = con.execute("SELECT pw FROM lehrkraft WHERE id = ?", (a["id"],)).fetchone()[0]
         if not konten.passwort_stimmt(pw, daten.get("passwort") or ""):
@@ -1189,6 +1317,8 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/status", api_status),
     ("POST", r"/api/einrichtung", api_einrichtung),
     ("POST", r"/api/anmelden", api_anmelden),
+    ("POST", r"/api/anmelden/code", api_anmelden_code),
+    ("POST", r"/api/zwei-faktor", api_zwei_faktor),
     ("POST", r"/api/abmelden", api_abmelden),
     ("GET", r"/api/ich", api_ich),
     ("POST", r"/api/passwort", api_passwort),
@@ -1397,8 +1527,12 @@ def main():
     code = konten.einrichtungscode(con)
     con.close()
     db_pfad = os.path.join(DATEN_DIR, "trackingdrs.sqlite")
-    kontext = None if OHNE_TLS else tls_kontext()
-    if kontext is None:
+    kontext = None if (OHNE_TLS or im_internet()) else tls_kontext()
+    if im_internet():
+        server = HTTPServer((BIND, HTTP_PORT), Handler, db_pfad)
+        print("TrackingDRS %s hinter dem Proxy (%s) auf http://%s:%d fuer https://%s" % (
+            VERSION, ", ".join(PROXY), BIND, HTTP_PORT, DOMAIN or "?"), flush=True)
+    elif kontext is None:
         if not OHNE_TLS:
             print("HTTPS aus: kein Zertifikat in %s (trackingdrs-tls). Alles laeuft ueber HTTP." % TLS_DIR, flush=True)
         server = HTTPServer((BIND, HTTP_PORT), Handler, db_pfad)

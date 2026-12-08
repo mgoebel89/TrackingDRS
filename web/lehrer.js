@@ -37,6 +37,9 @@ async function start() {
     S.teamPort = ich.team_port;
     S.update = ich.update;
     S.vpn = ich.vpn;
+    S.betrieb = ich.betrieb;
+    S.zfPflicht = ich.zwei_faktor_pflicht;
+    S.codesUebrig = ich.codes_uebrig;
   } catch (e) {
     if (e.status === 401) { location.replace('/anmelden'); return; }
     fehlerZeigen(e);
@@ -49,6 +52,8 @@ async function start() {
     try { await T.api('POST', '/api/abmelden', {}); } finally { location.href = '/anmelden'; }
   });
   if (S.konto.pw_vorlaeufig) await passwortPflicht();
+  if (S.zfPflicht && !S.konto.zwei_faktor) await zweiFaktorEinrichten({ pflicht: true });
+  codesWarnen();
   window.addEventListener('hashchange', zeigen);
   zeigen();
   Vorgang.beobachten();
@@ -799,7 +804,9 @@ async function lehrkraefteZeigen() {
         el('td', { text: l.name }),
         el('td', { text: l.rolle === 'admin' ? 'Admin' : 'Lehrkraft' }),
         el('td', {}, l.gesperrt ? el('span', { class: 'chip rot', text: 'gesperrt' })
-          : l.pw_vorlaeufig ? el('span', { class: 'chip', text: 'vorläufiges Passwort' }) : 'aktiv'),
+          : l.pw_vorlaeufig ? el('span', { class: 'chip', text: 'vorläufiges Passwort' }) : 'aktiv',
+          l.zwei_faktor ? [' ', el('span', { class: 'chip blau', title: 'Zwei-Faktor-Anmeldung eingerichtet', text: '2FA' })]
+            : S.zfPflicht && !l.gesperrt ? [' ', el('span', { class: 'chip', title: 'richtet die Zwei-Faktor-Anmeldung bei der nächsten Anmeldung ein', text: '2FA offen' })] : null),
         el('td', {}, el('button', { type: 'button', class: 'leicht', onclick: () => lehrkraftDialog(l) }, 'Bearbeiten'))))))));
 }
 
@@ -810,6 +817,7 @@ async function lehrkraftDialog(l) {
     name: el('input', { required: true, maxlength: '80', value: l ? l.name : '' }),
     rolle: el('select', {}, el('option', { value: 'lehrkraft', text: 'Lehrkraft' }), el('option', { value: 'admin', text: 'Admin (verwaltet auch Konten)' })),
     gesperrt: el('input', { type: 'checkbox', checked: l ? l.gesperrt : false }),
+    zf: el('input', { type: 'checkbox' }),
   };
   if (l) f.rolle.value = l.rolle;
   const neuesPw = el('button', { type: 'button', onclick: () => { pw.value = passwortVorschlag(); } }, 'Neues vorläufiges Passwort');
@@ -821,11 +829,13 @@ async function lehrkraftDialog(l) {
       T.feld('Name', f.name),
       l ? el('div', { class: 'zeile' }, neuesPw) : null,
       T.feld('Vorläufiges Passwort', pw, l ? 'nur ausgefüllt, wenn du ein neues erzeugst' : 'muss bei der ersten Anmeldung geändert werden'),
-      l ? el('label', { class: 'haken' }, f.gesperrt, 'Konto gesperrt (beendet alle Anmeldungen)') : null),
+      l ? el('label', { class: 'haken' }, f.gesperrt, 'Konto gesperrt (beendet alle Anmeldungen)') : null,
+      l && l.zwei_faktor ? el('label', { class: 'haken' }, f.zf,
+        'Zwei-Faktor-Anmeldung zurücksetzen (z. B. Handy verloren); wird bei der nächsten Anmeldung neu eingerichtet') : null),
     speichern: async () => {
       if (l) {
         await T.api('POST', '/api/lehrkraefte/' + l.id, { name: f.name.value, rolle: f.rolle.value, gesperrt: f.gesperrt.checked,
-          passwort: pw.value || undefined });
+          passwort: pw.value || undefined, zwei_faktor_zuruecksetzen: f.zf.checked || undefined });
       } else {
         await T.api('POST', '/api/lehrkraefte', { kuerzel: f.kuerzel.value, name: f.name.value, rolle: f.rolle.value, passwort: pw.value });
       }
@@ -896,7 +906,7 @@ async function einstellungenZeigen() {
           catch (e) { T.meldung(e.message, true); }
         } }, 'Entfernen') : el('span', { class: 'chip', text: 'mitgeliefert' })))),
     updateKarte(),
-    vpnKarte(),
+    S.betrieb === 'internet' ? null : vpnKarte(),
     el('section', { class: 'karte stapel-eng' },
       el('h2', { class: 'dreieck', text: 'Sicherung' }),
       el('p', { class: 'leise', text: 'ZIP mit Datenbank, Fotos, Mindmaps und Logo (ohne Zertifikate). Zusätzlich sichert Proxmox den ganzen Container. ' +
@@ -1301,8 +1311,107 @@ async function kontoZeigen() {
       el('dt', { text: 'Name' }), el('dd', { text: S.konto.name }),
       el('dt', { text: 'Kürzel' }), el('dd', { text: S.konto.kuerzel }),
       el('dt', { text: 'Rolle' }), el('dd', { text: S.konto.rolle === 'admin' ? 'Admin' : 'Lehrkraft' }))),
-    el('section', { class: 'karte' }, el('h2', { class: 'dreieck', text: 'Passwort ändern' }), form));
+    el('section', { class: 'karte' }, el('h2', { class: 'dreieck', text: 'Passwort ändern' }), form),
+    zweiFaktorKarte());
   inhalt.appendChild(await Cockpit.dienstKarte());
+}
+
+// --- Zwei-Faktor-Anmeldung ---
+// Im Internet Pflicht, in der Schule freiwillig. Einrichten: QR-Code mit einer Authenticator-App scannen, ersten Code
+// bestaetigen, dann zehn Wiederherstellungscodes notieren (nur einmal sichtbar).
+
+function qrBild(svg) {
+  return el('img', { class: 'zf-qr', alt: 'QR-Code für die Authenticator-App', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) });
+}
+
+async function zweiFaktorEinrichten({ pflicht = false, start = null } = {}) {
+  const neu = start || await T.api('POST', '/api/zwei-faktor', { aktion: 'beginnen' });
+  const code = el('input', { autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: '7', required: true, class: 'mono zf-code' });
+  const r = await T.dialog({
+    titel: 'Zwei-Faktor-Anmeldung einrichten', knopf: 'Bestätigen', fest: pflicht,
+    inhalt: el('div', { class: 'felder' },
+      pflicht ? el('p', { text: 'TrackingDRS ist aus dem Internet erreichbar. Damit niemand mit einem erratenen Passwort hineinkommt, ' +
+        'fragt die Anmeldung zusätzlich nach einem Code von deinem Handy. Das dauert einmal etwa zwei Minuten.' }) : null,
+      el('ol', { class: 'zf-schritte' },
+        el('li', { text: 'Eine Authenticator-App aufs Handy laden, z. B. Microsoft Authenticator, Google Authenticator, FreeOTP oder Aegis.' }),
+        el('li', {}, 'In der App ein Konto hinzufügen („+“) und diesen QR-Code scannen:', qrBild(neu.qr),
+          el('span', { class: 'hilfe' }, 'Scannen geht nicht? Den Schlüssel von Hand eingeben (Art: zeitbasiert): ',
+            el('span', { class: 'mono zf-schluessel', text: neu.geheimnis }))),
+        el('li', { text: 'Den 6-stelligen Code, den die App jetzt bei „' + neu.aussteller + '“ zeigt, hier eingeben.' })),
+      T.feld('Code aus der App', code),
+      pflicht ? el('p', { class: 'leise' }, 'Gerade kein Handy zur Hand? ',
+        el('button', { type: 'button', class: 'leicht', onclick: async () => {
+          try { await T.api('POST', '/api/abmelden', {}); } finally { location.href = '/anmelden'; }
+        } }, 'Abmelden'), ' und später einrichten.') : null),
+    speichern: () => T.api('POST', '/api/zwei-faktor', { aktion: 'bestaetigen', code: code.value }),
+  });
+  if (!r) return false;
+  S.konto = r.konto;
+  S.codesUebrig = r.codes.length;
+  await codesZeigen(r.codes);
+  T.meldung('Zwei-Faktor-Anmeldung eingerichtet. Andere Anmeldungen sind beendet.');
+  return true;
+}
+
+async function codesZeigen(codes) {
+  await T.dialog({
+    titel: 'Wiederherstellungscodes', knopf: 'Ich habe die Codes notiert', abbrechen: null, fest: true,
+    inhalt: el('div', { class: 'felder' },
+      el('p', { text: 'Mit einem dieser Codes kommst du hinein, wenn das Handy weg ist. Jeder Code gilt nur einmal. ' +
+        'Bitte notieren oder ausdrucken und getrennt vom Handy aufbewahren. Sie werden nur jetzt angezeigt.' }),
+      el('ul', { class: 'zf-codes mono' }, codes.map(c => el('li', { text: c }))),
+      el('div', {}, el('button', { type: 'button', onclick: () => T.kopieren(codes.join('\n')) }, 'Alle kopieren'))),
+  });
+}
+
+// heikle Aenderung: erst das Passwort, dann die Aktion (Fehler erscheinen im Dialog)
+function mitPasswort(titel, text, knopf, aktion, gefaehrlich = false) {
+  const pw = el('input', { type: 'password', required: true, autocomplete: 'current-password' });
+  return T.dialog({ titel, knopf, gefaehrlich,
+    inhalt: el('div', { class: 'felder' }, el('p', { text }), T.feld('Dein Passwort', pw)),
+    speichern: () => aktion(pw.value) });
+}
+
+function zweiFaktorKarte() {
+  const an = S.konto.zwei_faktor;
+  const text = an ? 'Eingerichtet. Bei der Anmeldung fragt TrackingDRS zusätzlich nach dem Code aus deiner Authenticator-App.' +
+      (S.codesUebrig !== null && S.codesUebrig !== undefined ? ' Noch ' + S.codesUebrig + ' von 10 Wiederherstellungscodes übrig.' : '')
+    : S.zfPflicht ? 'Noch nicht eingerichtet. Hier ist sie Pflicht.'
+    : 'Nicht eingerichtet. Freiwillig: Bei der Anmeldung kommt dann zum Passwort ein Code von deinem Handy dazu.';
+  const neuesHandy = async () => {
+    const start = await mitPasswort('Neues Handy einrichten', 'Danach gilt nur noch die App auf dem neuen Handy.', 'Weiter',
+      p => T.api('POST', '/api/zwei-faktor', { aktion: 'beginnen', passwort: p }));
+    if (start && await zweiFaktorEinrichten({ start })) zeigen();
+  };
+  const neueCodes = async () => {
+    const r = await mitPasswort('Neue Wiederherstellungscodes', 'Die bisherigen Codes werden ungültig.', 'Neue Codes erzeugen',
+      p => T.api('POST', '/api/zwei-faktor', { aktion: 'codes', passwort: p }));
+    if (r) { S.codesUebrig = r.codes.length; await codesZeigen(r.codes); zeigen(); }
+  };
+  const aus = async () => {
+    const r = await mitPasswort('Zwei-Faktor-Anmeldung ausschalten', 'Dann reicht wieder das Passwort allein.', 'Ausschalten',
+      p => T.api('POST', '/api/zwei-faktor', { aktion: 'aus', passwort: p }), true);
+    if (r) { S.konto = r.konto; S.codesUebrig = null; T.meldung('Zwei-Faktor-Anmeldung ausgeschaltet.'); zeigen(); }
+  };
+  return el('section', { class: 'karte stapel-eng' },
+    el('h2', { class: 'dreieck', text: 'Zwei-Faktor-Anmeldung' }),
+    el('p', { class: an ? '' : 'leise', text }),
+    el('div', { class: 'zeile' }, an
+      ? [el('button', { type: 'button', onclick: neuesHandy }, 'Neues Handy einrichten'),
+        el('button', { type: 'button', onclick: neueCodes }, 'Neue Wiederherstellungscodes'),
+        S.zfPflicht ? null : el('button', { type: 'button', class: 'warnen', onclick: aus }, 'Ausschalten')]
+      : el('button', { type: 'button', class: 'haupt', onclick: async () => { if (await zweiFaktorEinrichten()) zeigen(); } }, 'Einrichten')));
+}
+
+// nach der Anmeldung mit einem Wiederherstellungscode bzw. wenn sie zur Neige gehen
+function codesWarnen() {
+  let benutzt = null;
+  try { benutzt = sessionStorage.getItem('trackingdrs-codes-uebrig'); sessionStorage.removeItem('trackingdrs-codes-uebrig'); } catch (e) { /* egal */ }
+  if (benutzt !== null) T.meldung('Du hast dich mit einem Wiederherstellungscode angemeldet. Noch ' + benutzt + ' übrig. ' +
+    'Ist das Handy weg? Unter „Mein Konto“ ein neues einrichten.', true);
+  else if (S.konto.zwei_faktor && S.codesUebrig !== null && S.codesUebrig <= 3) {
+    T.meldung('Nur noch ' + S.codesUebrig + ' Wiederherstellungscodes übrig. Neue gibt es unter „Mein Konto“.', true);
+  }
 }
 
 start();

@@ -235,6 +235,7 @@ def sicherung(con, daten_dir):
             z.writestr("LIESMICH.txt", (
                 "TrackingDRS-Sicherung vom %s\n\nWiederherstellen (im Container als root):\n"
                 "  systemctl stop trackingdrs\n"
+                "  rm -f /var/lib/trackingdrs/trackingdrs.sqlite-wal /var/lib/trackingdrs/trackingdrs.sqlite-shm\n"
                 "  ZIP nach /var/lib/trackingdrs entpacken (trackingdrs.sqlite, bilder/, logo.*)\n"
                 "  chown -R trackingdrs:trackingdrs /var/lib/trackingdrs\n"
                 "  systemctl start trackingdrs\n" % db.jetzt()).encode("utf-8"))
