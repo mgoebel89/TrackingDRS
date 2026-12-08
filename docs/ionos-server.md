@@ -91,8 +91,13 @@ im Tarif nachlesen).
 ### Wie klein darf der Server sein?
 
 Gemessen im Testbetrieb (Dezember 2026, Version 0.15.1): TrackingDRS braucht im Betrieb rund **25 MB RAM**, unter Last
-(400 gleichzeitige Anfragen) höchstens **40 MB**; ein Upload von 28 MB kurzzeitig etwa 100 MB mehr. Der Rest ist
-Unterbau:
+(400 gleichzeitige Anfragen) höchstens **40 MB**; ein Upload von 28 MB kurzzeitig etwa 100 MB mehr.
+
+Lasttest für den erwarteten Betrieb, **35 Schüler und 5 Lehrkräfte gleichzeitig**, im ungünstigsten Fall alle auf der
+Besprechungstafel (sie fragt alle 1,5 s nach), dazu Hilfe und Sheet, 90 Sekunden auf einem einzigen CPU-Kern:
+rund 34 Anfragen pro Sekunde, keine Fehler, Antwortzeit im Median 2,4 ms (95 % unter 4 ms), **6,5 % eines Kerns**,
+**27 MB RAM**. Echte Projekte mit vollen Tafeln liefern größere Antworten; selbst das Mehrfache davon ist für einen
+VPS-Kern wenig. Engpass ist also nicht TrackingDRS, sondern der Unterbau:
 
 | Teil | RAM (Richtwert) | Platte |
 |---|---|---|
