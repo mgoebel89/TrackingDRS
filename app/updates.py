@@ -17,7 +17,7 @@ from . import VERSION, db
 STAND_DIR = os.environ.get("TRACKINGDRS_UPDATE_DIR", "/var/lib/trackingdrs-update")
 EINHEIT = os.environ.get("TRACKINGDRS_UPDATE_EINHEIT", "/etc/systemd/system/trackingdrs-update-ausfuehren.path")
 ARTEN = ("pruefen", "ausfuehren")
-SICHERUNG = re.compile(r"vor-update-[0-9_-]+\.zip")
+SICHERUNG = re.compile(r"vor-(?:update|wiederherstellung)-[0-9_-]+\.zip")   # vor einem Update bzw. vor dem Einspielen
 
 
 class UpdateFehler(Exception):
@@ -99,15 +99,16 @@ def sicherung_pfad(daten_dir, name):
     return pfad
 
 
-def sicherung_ablegen(con, daten_dir, behalten=5):
-    """Sicherung vor einem Update (Konsole: trackingdrs sicherung). Die aeltesten ueber `behalten` werden geloescht."""
+def sicherung_ablegen(con, daten_dir, behalten=5, art="update"):
+    """Sicherung vor einem Update (Konsole: trackingdrs sicherung) bzw. vor dem Einspielen einer Sicherung
+    (art="wiederherstellung"). Je Art bleiben die neuesten `behalten`, aeltere werden geloescht."""
     import shutil
     from . import extras
     ordner = os.path.join(daten_dir, "sicherungen")
     os.makedirs(ordner, mode=0o750, exist_ok=True)
-    ziel = os.path.join(ordner, "vor-update-%s.zip" % db.jetzt()[:19].replace("T", "_").replace(":", "-"))   # 2026-11-02_14-05-33
+    ziel = os.path.join(ordner, "vor-%s-%s.zip" % (art, db.jetzt()[:19].replace("T", "_").replace(":", "-")))   # 2026-11-02_14-05-33
     shutil.move(extras.sicherung(con, daten_dir), ziel)
     os.chmod(ziel, 0o640)
-    for alt in sicherungen(daten_dir)[behalten:]:
+    for alt in [s for s in sicherungen(daten_dir) if s["name"].startswith("vor-%s-" % art)][behalten:]:
         os.remove(os.path.join(ordner, alt["name"]))
     return ziel

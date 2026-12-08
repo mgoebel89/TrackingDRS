@@ -1,0 +1,8 @@
+# Sicherung einspielen im Auftrag von Einstellungen > Sicherung (als root: Dienst stoppen, austauschen lassen, Dienst starten).
+[Unit]
+Description=TrackingDRS: Sicherung einspielen
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/trackingdrs-wiederherstellen anfrage
+TimeoutStartSec=30min

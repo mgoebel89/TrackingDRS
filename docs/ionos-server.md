@@ -351,29 +351,24 @@ Kein Schülereintrag darf verloren gehen. Deshalb in dieser Reihenfolge:
 1. **Zeitpunkt:** außerhalb der Projektzeit (z. B. Wochenende), Teams vorher informieren.
 2. **Neuen Server fertig testen:** mit einem Testprojekt, Anmeldung mit App-Code, Team-Link vom Handy über
    Mobilfunk. Danach den Container neu aufsetzen oder die Testdaten löschen.
-3. **Schul-Container auf dieselbe Version bringen** wie den neuen (*Einstellungen → Version und Update* bzw.
-   `trackingdrs-update`). Beide müssen dieselbe Version haben.
-4. **Schul-Container anhalten, dann sichern**, damit danach nichts mehr dazukommt:
+3. **Versionen:** Der neue Server darf nicht älter sein als der Schul-Container (eine Sicherung aus einer neueren
+   Version wird abgelehnt, eine ältere wird beim Einspielen angehoben). Am einfachsten beide unter *Einstellungen →
+   Version und Update* auf den neuesten Stand bringen.
+4. **Sicherung im Schul-Container herunterladen** (*Einstellungen → Sicherung → Sicherung herunterladen*) und den
+   Schul-Container **direkt danach anhalten** (im Schul-Proxmox *Herunterfahren*), damit nichts mehr dazukommt.
+   Zusätzlich ein Proxmox-Backup des Schul-Containers machen.
+5. **Auf dem neuen Server einspielen:** *Einstellungen → Sicherung → Sicherung einspielen …*, die ZIP wählen. Die Seite
+   lädt sie in Stücken hoch (so lässt sie auch der Proxy mit seiner 30-MB-Grenze durch), prüft sie und zeigt, was
+   darin steht: Konten, Projekte, Teammitglieder, Fotos und Dokumente, **letzte Änderung**. Die letzte Änderung mit
+   dem letzten Eintrag im Schul-Container vergleichen (*Aktivitäten*). Ist dort etwas Neueres, die Sicherung noch
+   einmal herunterladen. Dann mit Haken und eigenem Passwort bestätigen. Der Dienst stoppt kurz, sichert den
+   bisherigen Stand (`vor-wiederherstellung-….zip`, unter *Version und Update* herunterladbar), tauscht Datenbank,
+   Fotos, Dokumente und Logo aus und startet wieder. Danach sind alle abgemeldet. Die Konten und Passwörter kommen
+   aus der Sicherung; die Zwei-Faktor-Anmeldung richtet jede Lehrkraft danach einmal ein (Schritt 8).
 
-   ```bash
-   systemctl stop trackingdrs
-   trackingdrs sicherung
-   ```
-
-   Die ZIP liegt in `/var/lib/trackingdrs/sicherungen`. Zusätzlich ein Proxmox-Backup des Schul-Containers machen.
-5. **ZIP auf den neuen Container kopieren** (über das VPN, z. B. mit `scp` über den IONOS-Host) und einspielen:
-
-   ```bash
-   systemctl stop trackingdrs
-   rm -f /var/lib/trackingdrs/trackingdrs.sqlite-wal /var/lib/trackingdrs/trackingdrs.sqlite-shm
-   python3 -m zipfile -e /root/trackingdrs-sicherung.zip /var/lib/trackingdrs/
-   chown -R trackingdrs:trackingdrs /var/lib/trackingdrs
-   systemctl start trackingdrs
-   ```
-
-   Die Zeile mit `rm` ist wichtig: Reste der Testdatenbank (`-wal`, `-shm`) würden sonst über die eingespielte
-   Datenbank geschrieben. Die Konten kommen mit, auch die Passwörter; die Zwei-Faktor-Anmeldung richtet jede
-   Lehrkraft danach einmal ein (Schritt 8).
+   Ohne Oberfläche geht es auch auf der Konsole: ZIP in den Container kopieren (`pct push 121 umzug.zip
+   /root/umzug.zip`), dann im Container `trackingdrs-wiederherstellen /root/umzug.zip`. Der Befehl zeigt dieselbe
+   Übersicht und fragt vor dem Einspielen nach.
 
 6. **Prüfen:** Anzahl Projekte und Teams, je ein Tracking-Sheet mit Einträgen, Fotos, Dokumente, Mindmaps und
    Tafeln stichprobenartig mit dem Schul-Container vergleichen (der läuft dafür kurz wieder, aber nur für dich).

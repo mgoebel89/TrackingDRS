@@ -911,7 +911,135 @@ async function einstellungenZeigen() {
       el('h2', { class: 'dreieck', text: 'Sicherung' }),
       el('p', { class: 'leise', text: 'ZIP mit Datenbank, Fotos, Mindmaps und Logo (ohne Zertifikate). Zusätzlich sichert Proxmox den ganzen Container. ' +
         'Die ZIP enthält personenbezogene Daten: sicher aufbewahren.' }),
-      el('div', {}, el('a', { class: 'knopf haupt', href: '/api/sicherung.zip', download: '' }, 'Sicherung herunterladen'))));
+      el('div', {}, el('a', { class: 'knopf haupt', href: '/api/sicherung.zip', download: '' }, 'Sicherung herunterladen')),
+      einspielenTeil()));
+}
+
+// --- Sicherung einspielen (nur Admins), siehe app/wiederherstellung.py ---
+// Die ZIP geht in Stuecken hoch (je hoechstens 16 MB, so laesst sie jeder Proxy durch), der Webdienst prueft sie. Das
+// Einspielen macht root ueber systemd (der Dienst stoppt kurz). Danach sind alle Anmeldungen beendet: zur Anmeldung.
+
+function einspielenTeil() {
+  const ort = el('div', { class: 'stapel-eng einspielen' });
+  const datei = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true });
+  let timer = null, beobachten = false;
+  const weiter = () => { clearTimeout(timer); timer = setTimeout(() => { if (ort.isConnected) laden(); }, 2500); };
+  const mb = n => (n / 1048576).toLocaleString('de-DE', { maximumFractionDigits: n < 10485760 ? 1 : 0 }) + ' MB';
+  const zahl = w => (w === null || w === undefined ? '–' : String(w));
+
+  async function stueck(d, start, teilMax) {
+    const ende = Math.min(start + teilMax, d.size), fertig = ende >= d.size;
+    let antwort, inhalt = {};
+    try {
+      antwort = await fetch('/api/wiederherstellung/teil?start=' + start + (fertig ? '&fertig=1' : ''), { method: 'POST',
+        credentials: 'same-origin', headers: { 'X-TrackingDRS': '1', 'Content-Type': 'application/octet-stream' }, body: d.slice(start, ende) });
+      try { inhalt = await antwort.json(); } catch (e) { /* leer */ }
+    } catch (e) { inhalt = { fehler: 'Keine Verbindung zum Server.' }; }
+    if (!antwort || !antwort.ok) throw new Error(inhalt.fehler || (antwort && antwort.status === 413
+      ? 'Der Proxy hat ein Stück abgewiesen (zu groß).' : 'Hochladen fehlgeschlagen.'));
+    return { ende, fertig, inhalt };
+  }
+
+  datei.addEventListener('change', async () => {
+    const d = datei.files[0];
+    datei.value = '';
+    if (!d) return;
+    const balken = el('progress', { max: '100', value: '0' }), text = el('span', { class: 'leise klein-text' });
+    T.setzen(ort, el('b', { text: 'Sicherung einspielen' }), el('div', { class: 'banner stapel-eng' },
+      el('span', { text: 'Lädt „' + d.name + '“ hoch (' + mb(d.size) + ') …' }), balken, text));
+    try {
+      const teilMax = (await T.api('GET', '/api/wiederherstellung')).teil_max || 16777216;
+      let start = 0, r;
+      do {
+        r = await stueck(d, start, teilMax);
+        start = r.ende;
+        balken.value = Math.round(100 * start / d.size);
+        text.textContent = r.fertig ? 'Hochgeladen. Prüft die Sicherung …' : mb(start) + ' von ' + mb(d.size);
+      } while (!r.fertig);
+      zeichnen(r.inhalt);
+      if (r.inhalt.hochgeladen) einspielen(r.inhalt.hochgeladen);
+    } catch (e) { T.meldung(e.message, true); laden(); }
+  });
+
+  const angaben = h => el('dl', { class: 'daten' },
+    el('dt', { text: 'Letzte Änderung' }), el('dd', { text: h.letzte_aenderung ? T.zeitText(h.letzte_aenderung) : '–' }),
+    el('dt', { text: 'Konten' }), el('dd', { text: zahl(h.konten) + ' (Admins: ' + h.admins.join(', ').toUpperCase() + ')' }),
+    el('dt', { text: 'Projekte' }), el('dd', { text: zahl(h.projekte) + (h.archiviert ? ' (dazu ' + h.archiviert + ' archiviert)' : '') }),
+    el('dt', { text: 'Teammitglieder' }), el('dd', { text: zahl(h.mitglieder) }),
+    el('dt', { text: 'Fotos, Dokumente' }), el('dd', { text: h.dateien + ' (' + mb(h.dateien_groesse) + ')' + (h.logo ? ', mit Logo' : '') }),
+    el('dt', { text: 'Datenbankstand' }), el('dd', { text: h.stand + (h.stand < h.aktueller_stand ? ' (wird beim Einspielen auf ' + h.aktueller_stand + ' gebracht)' : '') }));
+
+  async function einspielen(h) {
+    const pw = el('input', { type: 'password', required: true, autocomplete: 'current-password' });
+    const ok = el('input', { type: 'checkbox' });
+    const r = await T.dialog({
+      titel: 'Sicherung einspielen?', knopf: 'Alle Daten ersetzen', gefaehrlich: true,
+      inhalt: el('div', { class: 'stapel-eng' },
+        el('p', { text: 'In der Sicherung steht:' }), angaben(h),
+        el('div', { class: 'banner warnung', text: 'Alle Daten hier werden durch die Sicherung ersetzt: Konten, Projekte, alle Einträge der Teams, ' +
+          'Fotos, Dokumente und Logo. Vorher wird der jetzige Stand gesichert (unter „Version und Update“ herunterladbar). ' +
+          'Die Seite ist kurz weg, danach melden sich alle neu an – mit den Passwörtern aus der Sicherung.' }),
+        S.betrieb === 'internet' ? el('p', { class: 'leise klein-text', text: 'Im Internet richtet danach jede Lehrkraft ihre Authenticator-App ' +
+          'neu ein, auch du. Team-Links: Der geheime Teil bleibt, die Adresse ist die dieses Servers.' }) : null,
+        el('label', { class: 'haken' }, ok, ' Ich weiß, dass alle Daten hier ersetzt werden.'),
+        T.feld('Dein Passwort zur Bestätigung', pw)),
+      speichern: async () => {
+        if (!ok.checked) throw new Error('Bitte bestätigen, dass alle Daten ersetzt werden.');
+        return T.api('POST', '/api/wiederherstellung/einspielen', { passwort: pw.value, pruefsumme: h.pruefsumme });
+      },
+    });
+    if (r) { beobachten = true; zeichnen(r); weiter(); }
+  }
+
+  async function verwerfen() {
+    try { zeichnen(await T.api('POST', '/api/wiederherstellung/verwerfen', {})); } catch (e) { T.meldung(e.message, true); }
+  }
+
+  async function laden() {
+    let v;
+    try { v = await T.api('GET', '/api/wiederherstellung'); } catch (e) {
+      if (e.status === 401 && beobachten) {   // eingespielt: alle Anmeldungen sind beendet
+        T.setzen(ort, el('div', { class: 'banner', text: 'Sicherung eingespielt. Bitte neu anmelden …' }));
+        setTimeout(() => { location.href = '/anmelden'; }, 1500);
+        return;
+      }
+      if (beobachten) {   // Dienst startet gerade neu
+        T.setzen(ort, el('div', { class: 'banner', text: 'Die Sicherung wird eingespielt, der Dienst startet neu …' }));
+        weiter();
+        return;
+      }
+      T.setzen(ort, el('p', { class: 'leise klein-text', text: e.message }));
+      return;
+    }
+    if (v.laeuft || v.wartet) beobachten = true;
+    else if (beobachten && v.lauf && v.lauf.ende) {
+      beobachten = false;
+      T.meldung(v.lauf.ergebnis === 'ok' ? 'Sicherung eingespielt.' : 'Das Einspielen hat nicht geklappt. Details im Protokoll.', v.lauf.ergebnis !== 'ok');
+    }
+    zeichnen(v);
+    if (v.laeuft || v.wartet) weiter();
+  }
+
+  function zeichnen(v) {
+    const laeuft = v.laeuft || v.wartet, h = v.hochgeladen, lauf = v.lauf && v.lauf.ende ? v.lauf : null;
+    T.setzen(ort, datei,
+      el('b', { text: 'Sicherung einspielen' }),
+      el('p', { class: 'leise', text: 'Eine ZIP aus „Sicherung herunterladen“ übernehmen, z. B. beim Umzug aus der Schule auf einen Server im ' +
+        'Internet. Ersetzt alle Daten hier. Die Sicherung darf nicht aus einer neueren Version stammen.' }),
+      laeuft ? el('div', { class: 'banner', text: 'Die Sicherung wird eingespielt … Danach bitte neu anmelden.' }) : null,
+      !laeuft && h ? el('div', { class: 'stapel-eng' },
+        el('p', { text: 'Bereit zum Einspielen (hochgeladen ' + T.zeitText(h.hochgeladen) + '):' }), angaben(h),
+        el('div', { class: 'zeile' },
+          el('button', { type: 'button', class: 'warnen', disabled: !v.eingerichtet, onclick: () => einspielen(h) }, 'Einspielen …'),
+          el('button', { type: 'button', onclick: verwerfen }, 'Verwerfen'))) : null,
+      !laeuft && !h ? el('div', {}, el('button', { type: 'button', disabled: !v.eingerichtet, onclick: () => datei.click() }, 'Sicherung einspielen …')) : null,
+      !v.eingerichtet ? el('p', { class: 'leise klein-text', text: 'Geht im Container, sobald diese Version dort installiert ist.' }) : null,
+      lauf ? el('details', {}, el('summary', { text: 'Letztes Einspielen: ' + T.zeitText(lauf.ende) + (lauf.ergebnis === 'ok' ? ' · erledigt' : ' · fehlgeschlagen') }),
+        el('pre', { class: 'update-protokoll', text: v.protokoll || '(kein Protokoll)' })) : null);
+  }
+
+  laden();
+  return ort;
 }
 
 // --- Version und Update (nur Admins) ---
@@ -1002,7 +1130,7 @@ function updateKarte() {
       el('div', { class: 'zeile' }, pruefKnopf),
       lauf ? el('details', {}, el('summary', { text: 'Letztes Update: ' + T.zeitText(lauf.ende) + (lauf.ergebnis === 'ok' ? ' · erfolgreich' : ' · fehlgeschlagen') }),
         el('pre', { class: 'update-protokoll', text: u.protokoll || '(kein Protokoll)' })) : null,
-      u.sicherungen.length ? el('details', {}, el('summary', { text: 'Sicherungen vor Updates (' + u.sicherungen.length + ', die letzten 5 bleiben)' }),
+      u.sicherungen.length ? el('details', {}, el('summary', { text: 'Sicherungen vor Updates und vor dem Einspielen (' + u.sicherungen.length + ', je die letzten 5 bleiben)' }),
         el('div', { class: 'stapel-eng' }, u.sicherungen.map(sg => el('a', { href: '/api/update/sicherung/' + sg.name, download: '' },
           sg.name + ' · ' + Math.round(sg.groesse / 1024) + ' KB')))) : null);
     if (S.update && pr && !pr.neu) { S.update = null; updateMarke(); }

@@ -6,23 +6,43 @@
   trackingdrs passwort <kuerzel>          vorlaeufiges Passwort setzen und Konto entsperren (Notfall)
   trackingdrs zwei-faktor <kuerzel>       Zwei-Faktor-Anmeldung zuruecksetzen (Handy und Codes weg, Notfall)
   trackingdrs sicherung                   Sicherung (ZIP) nach /var/lib/trackingdrs/sicherungen (vor jedem Update)
+  trackingdrs wiederherstellung-pruefen <zip>    Sicherung pruefen und zum Einspielen bereitlegen
+  trackingdrs wiederherstellung-ausfuehren [--konsole]   bereitgelegte Sicherung einspielen (bei gestopptem Dienst;
+                                          von trackingdrs-wiederherstellen als root aufgerufen)
   trackingdrs vpn einrichten|status|server|aus   WireGuard zum Server (als root, siehe deploy/vpn.sh)
 """
 import os
 import secrets
 import sys
 
-from . import db, konten, updates
+from . import db, konten, updates, wiederherstellung
 
 
 def _vorlaeufig():
     return secrets.token_urlsafe(9)
 
 
+def _angaben_zeigen(a):
+    print("In der Sicherung:")
+    print("  letzte Änderung   %s" % (a["letzte_aenderung"] or "–"))
+    print("  Konten            %s (Admins: %s)" % (a["konten"], ", ".join(a["admins"])))
+    print("  Projekte          %s (dazu %s archiviert)" % (a["projekte"], a["archiviert"]))
+    print("  Teammitglieder    %s" % a["mitglieder"])
+    print("  Fotos, Dokumente  %d (%d MB)%s" % (a["dateien"], a["dateien_groesse"] // 2**20, ", mit Logo" if a["logo"] else ""))
+    print("  Datenbankstand    %d%s" % (a["stand"], " (wird auf %d gebracht)" % a["aktueller_stand"] if a["stand"] < a["aktueller_stand"] else ""))
+
+
 def main(argv):
     daten_dir = os.environ.get("TRACKINGDRS_DATEN", "/var/lib/trackingdrs")
-    con = db.oeffnen(daten_dir)
     befehl = argv[0] if argv else ""
+    # Einspielen ohne offene Verbindung zur Datenbank, die gleich ausgetauscht wird
+    if befehl == "wiederherstellung-pruefen" and len(argv) == 2:
+        _angaben_zeigen(wiederherstellung.bereitlegen(argv[1], daten_dir))
+        return 0
+    if befehl == "wiederherstellung-ausfuehren":
+        wiederherstellung.ausfuehren(daten_dir, mit_auftrag="--konsole" not in argv)
+        return 0
+    con = db.oeffnen(daten_dir)
     if befehl == "einrichtungscode":
         code = konten.einrichtungscode(con)
         print(code if code else "Die Einrichtung ist abgeschlossen (es gibt schon ein Konto).")
@@ -64,6 +84,6 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except konten.KontoFehler as f:
+    except (konten.KontoFehler, wiederherstellung.WiederherstellungFehler) as f:
         print(f)
         sys.exit(1)
