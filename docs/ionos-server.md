@@ -64,7 +64,8 @@ Schüler und Lehrkräfte brauchen also kein VPN, egal ob in der Schule, zuhause 
 
 - **Dedicated Server** (empfohlen, wenn später mehrere Programme oder auch VMs dazukommen sollen) oder
   **VPS / Cloud Server** (günstiger; Container gehen, VMs in Proxmox meist nicht).
-- Richtwerte für den Anfang: 4 Kerne, 8 GB RAM, 100 GB SSD. TrackingDRS selbst braucht 1 Kern, 1 GB RAM, 8 GB.
+- Größe: siehe *Wie klein darf der Server sein?* unten. Kurz: 2 vCPU, **4 GB RAM**, 80–120 GB reichen für Proxmox,
+  Proxy, TrackingDRS und ein bis zwei weitere kleine Programme. 2 GB RAM sind mit Proxmox zu wenig.
 - Standort: **Rechenzentrum in Deutschland** wählen.
 - Betriebssystem: **Debian**, in der Version, die Proxmox als Unterbau nennt (Proxmox VE 9 = Debian 13). Bietet IONOS
   beim Server direkt ein Proxmox-Image an, kannst du das nehmen und A3 überspringen.
@@ -82,9 +83,46 @@ Ja. Alles in dieser Anleitung läuft auch auf einem IONOS-VPS bzw. Cloud Server,
 | Backup im Modus *Snapshot* | ja (mit ZFS oder LVM-thin) | nein, der Speicher ist ein einfaches Verzeichnis; Proxmox nimmt dann den Modus *Suspend* (Container steht nachts wenige Sekunden still) |
 | Leistung | eigene Hardware | geteilt, für mehrere kleine Programme ausreichend |
 
-Für TrackingDRS und weitere kleine DRS-Programme (alle als Container) reicht ein VPS mit 4 Kernen, 8 GB RAM und
-120–200 GB SSD. Ein Dedicated Server lohnt sich erst, wenn VMs gebraucht werden oder viele Programme dazukommen.
-Umziehen lässt sich später über das Backup (Teil D): Container auf dem neuen Server aus dem Backup wiederherstellen.
+Ein Dedicated Server lohnt sich erst, wenn VMs gebraucht werden oder viele Programme dazukommen. Umziehen lässt sich
+später über das Backup (Teil D): Container auf dem neuen Server aus dem Backup wiederherstellen. Auch ein Wechsel auf
+einen größeren VPS-Tarif ist bei IONOS ohne Neuinstallation möglich, falls der Speicher knapp wird (vor der Bestellung
+im Tarif nachlesen).
+
+### Wie klein darf der Server sein?
+
+Gemessen im Testbetrieb (Dezember 2026, Version 0.15.1): TrackingDRS braucht im Betrieb rund **25 MB RAM**, unter Last
+(400 gleichzeitige Anfragen) höchstens **40 MB**; ein Upload von 28 MB kurzzeitig etwa 100 MB mehr.
+
+Lasttest für den erwarteten Betrieb, **35 Schüler und 5 Lehrkräfte gleichzeitig**, im ungünstigsten Fall alle auf der
+Besprechungstafel (sie fragt alle 1,5 s nach), dazu Hilfe und Sheet, 90 Sekunden auf einem einzigen CPU-Kern:
+rund 34 Anfragen pro Sekunde, keine Fehler, Antwortzeit im Median 2,4 ms (95 % unter 4 ms), **6,5 % eines Kerns**,
+**27 MB RAM**. Echte Projekte mit vollen Tafeln liefern größere Antworten; selbst das Mehrfache davon ist für einen
+VPS-Kern wenig. Engpass ist also nicht TrackingDRS, sondern der Unterbau:
+
+| Teil | RAM (Richtwert) | Platte |
+|---|---|---|
+| Proxmox-Host (Debian + Proxmox-Dienste) | 1,5–2 GB (Proxmox nennt 2 GB als Minimum für sich selbst) | 10 GB |
+| Proxy-Container (Nginx Proxy Manager mit Docker) | 512 MB | 6 GB |
+| TrackingDRS-Container | 512 MB (Grenze im Container) | 10 GB (Fotos, Dokumente bis 20 MB) |
+| je weiteres kleines DRS-Programm | 256–512 MB | 5–10 GB |
+| Reserve, Swap | 0,5–1 GB | 4 GB |
+
+| VPS-Größe | reicht? |
+|---|---|
+| 1 vCPU, 1–2 GB RAM | **nein**, Proxmox allein braucht fast alles |
+| **2 vCPU, 4 GB RAM, 80–120 GB** | **ja**: Proxmox, Proxy, TrackingDRS und ein bis zwei weitere kleine Programme |
+| 4 vCPU, 8 GB RAM, 160–240 GB | ja, mit Luft für viele Programme |
+
+Sparen, damit 4 GB gut reichen:
+
+- Auf einem einzelnen Server unnötige Proxmox-Dienste abschalten:
+  `systemctl disable --now pve-ha-lrm pve-ha-crm` (Hochverfügbarkeit gibt es nur im Cluster).
+- Jedem Container eine feste RAM-Grenze geben (z. B. TrackingDRS 512 MB, Swap 256 MB) und auf dem Host eine
+  Swap-Datei von 2 GB anlegen, damit kurze Spitzen nicht zum Absturz führen.
+- Den Proxy ohne Docker betreiben (Nginx Proxy Manager aus den Proxmox-Community-Skripten oder Caddy statt Nginx
+  Proxy Manager). Das spart etwa 200 MB.
+- Unter *Übersicht* des Hosts im Blick behalten: Liegt die RAM-Belegung dauerhaft über 85 %, den nächstgrößeren
+  Tarif nehmen.
 
 ### A2 Domain und DNS
 
