@@ -69,7 +69,8 @@ dns=""
 if [ "$ip" != dhcp ]; then
   gw=$(frage "Gateway:" "$gw_vorgabe")
   [ -n "$gw" ] && netz="$netz,gw=$gw"
-  dns=$(frage "DNS-Server (leer = wie der Proxmox-Host):" "$gw")
+  # im internen Netz (Internet-Betrieb) laeuft auf dem Gateway kein DNS-Server: dann einen oeffentlichen vorschlagen
+  dns=$(frage "DNS-Server (leer = wie der Proxmox-Host):" "$([ "$betrieb" = internet ] && echo 9.9.9.9 || echo "$gw")")
 fi
 pw=$(whiptail --title "$TITEL" --passwordbox "Root-Passwort fuer den Container (Konsole):" 10 72 3>&1 1>&2 2>&3) || exit 0
 [ -n "$pw" ] || { echo "Ohne Passwort geht es nicht."; exit 1; }
