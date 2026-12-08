@@ -78,7 +78,9 @@ whiptail --title "$TITEL" --yesno "Container $ctid '$name' anlegen?\n\n$kerne Ke
 
 echo "==> Ubuntu-24.04-Vorlage"
 pveam update >/dev/null
-vorlage=$(pveam available --section system | awk '/ubuntu-24\.04-standard/ {print $2}' | sort -V | tail -1)
+# nur die Vorlage fuer den Prozessor des Hosts (die Liste enthaelt auch arm64; die falsche startet mit "Exec format error")
+arch=$(dpkg --print-architecture)
+vorlage=$(pveam available --section system | awk -v a="_${arch}." '/ubuntu-24\.04-standard/ && index($2, a) {print $2}' | sort -V | tail -1)
 [ -n "$vorlage" ] || { echo "Keine Ubuntu-24.04-Vorlage gefunden."; exit 1; }
 pveam list "$vorlagen" | grep -q "$vorlage" || pveam download "$vorlagen" "$vorlage"
 
