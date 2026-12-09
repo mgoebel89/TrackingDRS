@@ -31,10 +31,10 @@ Getroffene Entscheidungen:
                 └────────┬─────────┘
                          │ vmbr1 = internes Netz 10.10.10.0/24 (NAT nach außen)
       ┌──────────────────┼────────────────────┬───────────────────┐
-  CT 110 Proxy       CT 121 TrackingDRS    CT 122 Programm 2    CT 123 …
-  10.10.10.10        10.10.10.21           10.10.10.22
-  Nginx Proxy        tracking.             lager.
-  Manager            deine-domain.de       deine-domain.de
+  CT 110 Proxy       CT 121 TrackingDRS    CT 122 Lehrerkal.    CT 123 Lernbüro …
+  10.10.10.10        10.10.10.21           10.10.10.22          10.10.10.23
+  Nginx Proxy        tracking.             kalender.            lernbuero.
+  Manager            deine-domain.de       deine-domain.de      deine-domain.de
 ```
 
 - Aus dem Internet ist nur der Proxy-Container erreichbar (Port 80 und 443). Er holt die Zertifikate von Let's Encrypt
@@ -448,52 +448,109 @@ Kein Schülereintrag darf verloren gehen. Deshalb in dieser Reihenfolge:
 |---|---|---|
 | HTTPS | eigene Zertifizierungsstelle, `ca.crt` auf Lehrergeräten | macht der Proxy (Let's Encrypt); TrackingDRS spricht intern nur HTTP |
 | Team-Links | über HTTP, Port 80 | über `https://tracking.deine-domain.de` |
-| Adresse der Besucher | direkt | aus `X-Forwarded-For`, aber nur vom Proxy (10.10.10.10) geglaubt; sonst würde die Login-Sperre alle aussperren |
+| Adresse der Besucher | direkt | aus `X-Forwarded-For`, aber nur vom Proxy (10.10.10.10) geglaubt; sonst würde die Login-Sperre alle aussperren. Die Sperre gilt je Adresse **und** Kürzel (ab 0.20.3), weil aus der Schule alle mit derselben Adresse kommen |
 | Cookies | `Secure` nur bei eigener TLS | immer `Secure` |
 | Lehrer-Anmeldung | Kürzel + Passwort | zusätzlich App-Code (TOTP), Wiederherstellungscodes, Admin kann 2FA zurücksetzen |
 | Firewall im Container | 22, 80, 443 offen; VPN-Regeln | nur der Proxy darf auf den Programm-Port; kein VPN, keine eigene CA |
 | Installation | `install.sh` bzw. `--schule` | `install.sh --internet <domain> <proxy> [port]`, Einstellungen in `/etc/trackingdrs/betrieb.env` |
 | SSH in den Container | Port 22 | keins; `pct enter <CT-ID>` auf dem Proxmox-Host |
 
+## Teil F: Lehrerkalender MT auf dem IONOS-Server
+
+Ab Lehrerkalender MT **0.38.0** gibt es dieselbe Betriebsart *Internet* wie in TrackingDRS. Im Internetbetrieb ist
+der zweite Faktor Pflicht, und die Sperre nach Fehlversuchen gilt je Adresse und Konto. Dazu kommt **WireGuard je
+Lehrkraft**, damit jede Lehrkraft ihr eigenes Paperless zuhause erreicht. Die Subdomain unten (`kalender.…`) ist ein
+Beispiel, den Namen legst du selbst fest.
+
+> **Erst klären, dann umziehen:** Im Lehrerkalender stehen deutlich heiklere Daten als in TrackingDRS: Noten,
+> Beobachtungen zum Verhalten, Schülerfotos, Abwesenheiten und Protokolle von Unterrichtsbesuchen. Die Freigabe für
+> TrackingDRS gilt dafür nicht. Schulleitung und Datenschutzbeauftragte müssen das Hosting bei IONOS eigens
+> freigeben. Aufsetzen und mit Testdaten ausprobieren geht schon vorher.
+
+### F1 Container anlegen
+
+Auf dem Proxmox-Host:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/mgoebel89/LehrerkalenderMT/main/proxmox/lehrerkalender.sh)"
+```
+
+| Frage | Eingabe |
+|---|---|
+| Betriebsart | **Internet** |
+| Domain | z. B. `kalender.deine-domain.de` |
+| Proxy | `10.10.10.10`, Port `8080` |
+| CT-ID / Adresse | `122` / `10.10.10.22/24`, Gateway `10.10.10.1`, DNS `9.9.9.9` |
+| Größe | 1 Kern, **1024 MB RAM**, 10 GB Platte |
+
+Mit 4 GB RAM reicht das für Proxmox, Proxy, TrackingDRS, den Lehrerkalender und später das Lernbüro (ohne
+Diktat). Die RAM-Belegung unter *Übersicht* des Hosts im Blick behalten.
+
+### F2 Im Proxy eintragen
+
+In Nginx Proxy Manager einen *Proxy Host* wie in B3 anlegen:
+
+- Domain `kalender.deine-domain.de` → `http://10.10.10.22:8080`
+- *Block Common Exploits* an, **keine** Zugriffsliste (die Lehrkräfte kommen von überall)
+- SSL: Let's Encrypt, *Force SSL*, *HTTP/2*, *HSTS*
+- *Advanced*: `client_max_body_size 520m; proxy_read_timeout 300s;` (Sicherungen und Paperless-Uploads sind
+  größer als bei TrackingDRS)
+
+Danach `https://kalender.deine-domain.de/einrichtung` öffnen. Den Einrichtungscode zeigt das Skript am Ende, oder
+`pct exec 122 -- lehrerkalender einrichtungscode`.
+
+### F3 Daten aus der Schule umziehen
+
+1. Im neuen Container ein vorläufiges Admin-Konto anlegen und den zweiten Faktor einrichten (die Seite verlangt ihn
+   gleich nach der Anmeldung).
+2. **Im Schul-Lehrerkalender:** *Admin › System › Sicherung herunterladen*, danach den Schul-Container anhalten.
+   Vorher ein Proxmox-Backup machen.
+3. **Im neuen Container:** *Admin › System › Sicherung einspielen …* mit der ZIP. Danach gelten die Konten und
+   Passwörter aus der Schule, und alle sind abgemeldet. Das vorläufige Admin-Konto ist damit weg.
+4. Jede Lehrkraft meldet sich einmal an und richtet den zweiten Faktor ein.
+5. **Paperless neu verbinden:** Der Schlüssel für die gespeicherten Paperless-Zugänge bleibt im alten Container. Jede
+   Lehrkraft trägt Adresse und Token unter *Einstellungen › Konto › Dokumente* neu ein, bei Paperless zuhause mit
+   WireGuard (F4).
+6. Das VPN des Schul-Containers gibt es im Internetbetrieb nicht, die Karte unter *Admin › System* fehlt dort.
+
+### F4 WireGuard je Lehrkraft für Paperless zuhause
+
+Der Host ist nicht im VPN (siehe Teil C). Deshalb baut im Internetbetrieb jede Lehrkraft ihre eigene Verbindung zu
+ihrem Heimnetz:
+
+1. **Admin:** *Admin › System › WireGuard für Paperless › Erlauben*. Die Vorgabe ist aus. Ausschalten beendet alle
+   Verbindungen sofort.
+2. **Lehrkraft, im eigenen Router:** eine WireGuard-Verbindung für ein einzelnes Gerät anlegen. Bei der Fritzbox
+   (ab FRITZ!OS 7.50): *Internet › Freigaben › VPN (WireGuard) › Verbindung hinzufügen › Einzelnes Gerät*, Name
+   z. B. „Lehrerkalender“. Die angebotene Datei herunterladen.
+3. **Lehrkraft, im Lehrerkalender:** *Einstellungen › Konto › Dokumente* öffnen. Bei *Weg zu Paperless* „über
+   WireGuard“ wählen, die Datei auswählen und dazu Adresse und Token von Paperless im Heimnetz eintragen, z. B.
+   `http://192.168.178.20:8000`. Dann *Verbinden*. Die Karte zeigt danach, wann der letzte Handshake mit dem Router war.
+
+Wie es funktioniert:
+
+- Je Lehrkraft läuft im Container ein eigener kleiner Tunnel (`wireproxy`). Er braucht keine Root-Rechte und keine
+  Routen.
+- Er gilt nur für die Paperless-Aufrufe dieser Lehrkraft und geht nur nach außen. Aus dem Heimnetz kommt niemand in
+  den Container.
+- Zwei Lehrkräfte dürfen dasselbe Heimnetz haben, z. B. beide `192.168.178.x`.
+- Der Schlüssel liegt verschlüsselt beim Konto. Der Tunnel endet nach 15 Minuten ohne Aufruf.
+- Am IONOS-Server ist nichts einzustellen: Die Verbindung geht vom Container nach außen (UDP, über das NAT von vmbr1).
+
+Grenze: Der Router der Lehrkraft muss aus dem Internet erreichbar sein, also eine eigene öffentliche IPv4-Adresse
+haben (MyFRITZ-Adresse oder DynDNS). Anschlüsse mit **DS-Lite** (oft Kabel und Glasfaser) haben nur IPv6. Dann meldet
+die Karte „keine Antwort vom Router“. Das ließe sich nachrüsten, wenn das interne Netz IPv6 bekommt.
+
 ## Weitere DRS-Programme
 
 Für jedes neue Programm:
 
-1. Container im internen Netz anlegen (nächste freie CT-ID und Adresse, z. B. 122 / `10.10.10.22`).
+1. Container im internen Netz anlegen (nächste freie CT-ID und Adresse, z. B. 124 / `10.10.10.24`).
 2. Programm installieren; es muss hinter einem Proxy laufen können (HTTP intern, echte Besucheradresse aus
    `X-Forwarded-For`, keine eigene TLS).
 3. In Nginx Proxy Manager eine neue Subdomain nach B3 eintragen. DNS muss nicht angefasst werden (der `*`-Eintrag
    gilt schon).
 4. Der Container ist automatisch im nächtlichen Backup, wenn der Backup-Job auf *alle* steht.
-
-### Möglichkeit: Lehrerkalender MT (nicht umgesetzt)
-
-> **Stand 12/2026:** Der Lehrerkalender MT bleibt vorerst im Schulnetz. Dieser Abschnitt hält fest, was für einen
-> späteren Umzug nötig wäre.
-
-Technisch geht es, der Lehrerkalender (Stand 0.37.1) kann aber bisher nur im Schulnetz laufen. Vorher bräuchte er
-eine Betriebsart *Internet* wie TrackingDRS ab 0.16.0:
-
-| Was fehlt | Warum |
-|---|---|
-| Betrieb hinter dem Proxy: intern nur HTTP, Besucheradresse aus `X-Forwarded-For`, nur vom Proxy geglaubt | Heute macht er eigenes HTTPS und sieht jede Anfrage als vom Proxy kommend. Die Sperre nach 5 Fehlversuchen gilt je Rechner, hinter dem Proxy würde ein einzelner Angreifer **alle** Lehrkräfte aussperren. |
-| Zwei-Faktor-Anmeldung als Pflicht, Einrichtung direkt nach der ersten Anmeldung | Heute ist der zweite Faktor freiwillig. |
-| `install.sh --internet`, Firewall nur Proxy → Programm-Port, keine eigene CA, kein VPN | Installation und Firewall kennen nur den Schulbetrieb. |
-| Auswahl Schule/Internet im Proxmox-Skript | wie `proxmox/trackingdrs.sh` |
-
-Die Lösung aus TrackingDRS lässt sich übernehmen, beide Programme sind gleich aufgebaut. Danach wie oben: Container
-z. B. CT 122 / `10.10.10.22`, Subdomain z. B. `kalender.deine-domain.de` in Nginx Proxy Manager, Daten mit
-*Sicherung einspielen* (Admin → System) aus der Schule übernehmen.
-
-Vorher zu klären:
-
-- **Datenschutz:** Im Lehrerkalender stehen deutlich heiklere Daten als in TrackingDRS (Noten, Beobachtungen zum
-  Verhalten, Schülerfotos, Abwesenheiten, Protokolle von Unterrichtsbesuchen). Die Freigabe für TrackingDRS gilt
-  dafür nicht; Schulleitung und Datenschutzbeauftragte müssen das externe Hosting eigens freigeben. Bauen und mit
-  Testdaten ausprobieren geht schon vorher.
-- **Paperless:** Vom IONOS-Server aus geht die Anbindung nur an ein Paperless, das aus dem Internet erreichbar ist.
-  Ein Paperless im Heimnetz, das heute über das VPN angebunden ist, erreicht der Server nicht (der Host ist nicht im
-  VPN, siehe Teil C).
 
 ## Checkliste
 
@@ -506,3 +563,5 @@ Vorher zu klären:
 - [ ] 2FA für die Proxmox-Oberfläche, SSH nur mit Schlüssel
 - [ ] Nächtliches Backup auf dem Server läuft, ZIP-Sicherung wird regelmäßig heruntergeladen, Einspielen einmal getestet
 - [ ] TrackingDRS im Betrieb *Internet* (E1), Zwei-Faktor für alle Lehrkräfte (E2), Umzug nach E3
+- [ ] Lehrerkalender: Freigabe durch Schulleitung und Datenschutz, Container (F1), Proxy (F2), Umzug (F3), WireGuard
+      für Paperless erlaubt (F4)

@@ -55,7 +55,8 @@ class Internet(unittest.TestCase):
         self.ordner = tempfile.mkdtemp()
         db.oeffnen(self.ordner).close()
         for name, wert in (("PROXY", ("127.0.0.1",)), ("DOMAIN", "tracking.example.de"),
-                           ("SPERRE", konten.Sperre()), ("CODE_SPERRE", konten.Sperre())):
+                           ("SPERRE", konten.Sperre()), ("CODE_SPERRE", konten.Sperre()),
+                           ("KONTO_SPERRE", konten.Sperre()), ("ADRESS_SPERRE", konten.Sperre(grenze=konten.FEHLVERSUCHE_ADRESSE))):
             p = mock.patch.object(server, name, wert)
             p.start()
             self.addCleanup(p.stop)
@@ -182,6 +183,23 @@ class Internet(unittest.TestCase):
         # ein anderer Besucher hinter demselben Proxy ist nicht gesperrt
         a, d = self.anfrage("POST", "/api/anmelden", {"kuerzel": "gob", "passwort": "geheim123"}, von="203.0.113.6")
         self.assertEqual(a.status, 200, d)
+
+    def test_sperre_je_adresse_und_konto(self):
+        """Aus einer Schule kommen alle mit derselben Adresse: Tippfehler von rei sperren gob nicht aus (0.20.3)."""
+        self._einrichten()
+        self.cookie = None
+        for _ in range(konten.FEHLVERSUCHE):
+            self.anfrage("POST", "/api/anmelden", {"kuerzel": "rei", "passwort": "falsch"}, von="203.0.113.5")
+        a, _d = self.anfrage("POST", "/api/anmelden", {"kuerzel": "REI", "passwort": "falsch"}, von="203.0.113.5")
+        self.assertEqual(a.status, 429)
+        a, d = self.anfrage("POST", "/api/anmelden", {"kuerzel": "gob", "passwort": "geheim123"}, von="203.0.113.5")
+        self.assertEqual(a.status, 200, d)
+        # wer viele Kuerzel durchprobiert, wird je Adresse gebremst
+        server.sperren_zuruecksetzen()
+        for i in range(konten.FEHLVERSUCHE_ADRESSE):
+            self.anfrage("POST", "/api/anmelden", {"kuerzel": "x%d" % i, "passwort": "falsch"}, von="203.0.113.7")
+        a, _d = self.anfrage("POST", "/api/anmelden", {"kuerzel": "gob", "passwort": "geheim123"}, von="203.0.113.7")
+        self.assertEqual(a.status, 429)
 
     def test_nur_ueber_den_proxy(self):
         h = object.__new__(server.Handler)

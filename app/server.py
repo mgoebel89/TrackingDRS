@@ -58,9 +58,14 @@ TEAM_PFADE = re.compile(r"/t/[A-Za-z0-9_-]{20,64}|/api/t/[A-Za-z0-9_-]{20,64}(/[
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 
-SPERRE = konten.Sperre()
-CODE_SPERRE = konten.Sperre()
-TEAM_SPERRE = konten.Sperre()   # falsche Gruppen-Passwoerter je Rechner und Projekt   # falsche Codes je Konto (nicht nur je Rechner): bremst Raten von vielen Adressen aus
+# Sperren gegen Raten. Aus einer Schule kommen alle Geraete mit derselben Adresse (im Internet sieht der Server nur die
+# Adresse des Schulanschlusses): das Passwort bremst deshalb je Adresse UND Kuerzel, damit Tippfehler einer Lehrkraft
+# nicht alle anderen aussperren. ADRESS_SPERRE bremst erst bei vielen Fehlern (jemand probiert viele Kuerzel).
+SPERRE = konten.Sperre()          # Einrichtungscode (je Adresse)
+KONTO_SPERRE = konten.Sperre()    # (Adresse, Kuerzel) bzw. (Adresse, "#Konto-Nr.")
+ADRESS_SPERRE = konten.Sperre(grenze=konten.FEHLVERSUCHE_ADRESSE)
+CODE_SPERRE = konten.Sperre()     # falsche Codes je Konto (nicht nur je Rechner): bremst Raten von vielen Adressen aus
+TEAM_SPERRE = konten.Sperre()     # falsche Gruppen-Passwoerter je Rechner und Projekt
 
 
 def im_internet():
@@ -362,40 +367,56 @@ def _warten(sperre, schluessel):
         raise Fehler(429, "Zu viele Fehlversuche. Bitte %d Sekunden warten." % wartezeit)
 
 
+def sperren_zuruecksetzen():
+    """Alle Sperren leeren (Tests, Konsole)."""
+    for sperre in (SPERRE, KONTO_SPERRE, ADRESS_SPERRE, CODE_SPERRE, TEAM_SPERRE):
+        sperre.rechner.clear()
+
+
+def _konto_paare(h, kuerzel):
+    adresse = h.adresse()
+    return ((ADRESS_SPERRE, adresse), (KONTO_SPERRE, (adresse, (kuerzel or "").strip().lower()[:32])))
+
+
 def api_anmelden(h, con, daten):
     """Schritt 1: Kuerzel und Passwort. Ohne Zwei-Faktor gibt es sofort die Anmeldung, sonst einen Vorgang fuer den
     Code aus der App (api_anmelden_code)."""
-    _warten(SPERRE, h.adresse())
+    paare = _konto_paare(h, daten.get("kuerzel"))
+    for sperre, schluessel in paare:
+        _warten(sperre, schluessel)
     try:
         zeile = konten.passwort_pruefen(con, daten.get("kuerzel"), daten.get("passwort"))
     except konten.KontoFehler:
-        dauer = SPERRE.fehlversuch(h.adresse())
+        dauer = max(sperre.fehlversuch(schluessel) for sperre, schluessel in paare)
         print("Anmeldung fehlgeschlagen: %s von %s%s" % ((daten.get("kuerzel") or "")[:12], h.adresse(),
               ", gesperrt fuer %d s" % dauer if dauer else ""), flush=True)
         raise
+    for sperre, schluessel in paare:
+        sperre.erfolg(schluessel)
     if zeile["totp_geheim"]:
         h.antwort(200, {"code_noetig": True, "vorgang": konten.vorgang_erzeugen(con, zeile["id"])})
         return
-    SPERRE.erfolg(h.adresse())
     h.antwort(200, {"konto": konten.oeffentlich(zeile)},
               extra=[h.cookie_setzen(konten.sitzung_erzeugen(con, zeile["id"]), konten.SITZUNG_S)])
 
 
 def api_anmelden_code(h, con, daten):
     """Schritt 2: Code aus der App oder Wiederherstellungscode zum Vorgang aus Schritt 1."""
-    _warten(SPERRE, h.adresse())
+    _warten(ADRESS_SPERRE, h.adresse())
     zeile = konten.vorgang_pruefen(con, daten.get("vorgang"))
     if zeile is None:
         raise Fehler(400, "Die Anmeldung ist abgelaufen. Bitte Kürzel und Passwort noch einmal eingeben.")
-    _warten(CODE_SPERRE, zeile["id"])
+    paare = _konto_paare(h, zeile["kuerzel"]) + ((CODE_SPERRE, zeile["id"]),)
+    for sperre, schluessel in paare:
+        _warten(sperre, schluessel)
     with db.transaktion(con):
         art = konten.zweiter_faktor(con, zeile, daten.get("code"))
     if art is None:
-        dauer = max(SPERRE.fehlversuch(h.adresse()), CODE_SPERRE.fehlversuch(zeile["id"]))
+        dauer = max(sperre.fehlversuch(schluessel) for sperre, schluessel in paare)
         print("Code falsch: %s von %s%s" % (zeile["kuerzel"], h.adresse(), ", gesperrt fuer %d s" % dauer if dauer else ""), flush=True)
         raise Fehler(400, "Der Code stimmt nicht. Bitte den aktuellen Code aus der App eingeben.")
-    SPERRE.erfolg(h.adresse())
-    CODE_SPERRE.erfolg(zeile["id"])
+    for sperre, schluessel in paare:
+        sperre.erfolg(schluessel)
     rest = konten.codes_uebrig(con, zeile["id"]) if art == "wiederherstellung" else None
     if art == "wiederherstellung":
         print("Anmeldung mit Wiederherstellungscode: %s (noch %d)" % (zeile["kuerzel"], rest), flush=True)
@@ -434,11 +455,12 @@ def api_zwei_faktor(h, con, daten):
     k = h.konto(con, einrichten_ok=True)
     aktion = daten.get("aktion")
     if aktion in ("codes", "aus") or (aktion == "beginnen" and k["zwei_faktor"]):
-        _warten(SPERRE, h.adresse())
+        schluessel = (h.adresse(), k["kuerzel"])
+        _warten(KONTO_SPERRE, schluessel)
         try:
             konten.passwort_bestaetigen(con, k["id"], daten.get("passwort"))
         except konten.KontoFehler:
-            SPERRE.fehlversuch(h.adresse())
+            KONTO_SPERRE.fehlversuch(schluessel)
             raise
     if aktion == "beginnen":
         with db.transaktion(con):
