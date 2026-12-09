@@ -284,6 +284,12 @@ class Webserver(unittest.TestCase):
         self.assertEqual(d["sheet"]["meilensteine"][0]["titel"], "Konstruktion fertig")
         a, d = self.anfrage("POST", "/api/t/%s/sheet" % token, {"aktion": "aufgabe_neu", "phase_id": phase, "titel": "X"}, cookie=False)
         self.assertEqual(a.status, 200, d)
+        # verwerfen darf nur das Team (eigene Taetigkeiten), nicht die Lehrkraft
+        eigene = next(x for ph in d["sheet"]["phasen"] for x in ph["aufgaben"] if not x["aus_vorlage"])
+        a, d = self.anfrage("POST", "/api/projekte/%d/sheet" % pid, {"aktion": "verwerfen", "aufgabe_id": eigene["id"]})
+        self.assertEqual(a.status, 403)
+        a, d = self.anfrage("POST", "/api/t/%s/sheet" % token, {"aktion": "verwerfen", "aufgabe_id": eigene["id"]}, cookie=False)
+        self.assertEqual(a.status, 200, d)
 
         a, d = self.anfrage("POST", "/api/projekte/%d" % pid, {"titel": ""})
         self.assertEqual(a.status, 400)

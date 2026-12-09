@@ -291,10 +291,15 @@ const Raster = (() => {
         })));
       const tab = el('table', { class: 'r-tab' + (tageAnsicht() ? ' tage' : ''), tabindex: '0', 'aria-label': 'Tracking-Sheet, Tätigkeiten und Wochen',
         'aria-describedby': 'r-hilfe' }, el('thead', {}, kopf), el('tbody', {}, zeilen));
+      // Fokus per Tastatur ohne gewaehlte Zelle: eine Zelle waehlen (die der gewaehlten Taetigkeit, sonst die erste), damit
+      // die Pfeile gehen. Nicht bei Maus/Finger: dann waehlt der Klick selbst (sonst sprang ein Klick auf einen Namen
+      // zur ersten Taetigkeit zurueck, weil das Neuzeichnen den Fokus wiederherstellt).
+      tab.addEventListener('pointerdown', () => { S.zeigerZeit = Date.now(); }, true);
       tab.addEventListener('focus', () => {
         if (S.sel) { ansagen(); return; }
-        const erste = alleAufgaben().find(a => !a.verworfen);
-        if (erste) auswaehlen(erste.id, Math.max(wochen().indexOf(S.sheet.jetzt), 0));
+        if (Date.now() - (S.zeigerZeit || 0) < 1000) return;
+        const ziel = (S.gew && aufgabe(S.gew)) || alleAufgaben().find(a => !a.verworfen);
+        if (ziel) auswaehlen(ziel.id, Math.max(wochen().indexOf(S.sheet.jetzt), 0));
       });
       ereignisse(tab);
       return tab;
@@ -408,13 +413,18 @@ const Raster = (() => {
           el('span', { class: 'm-b st-' + p.ampel }), T.kwText(p.woche) + ': ' + p.problem,
           el('div', { class: 'leise', text: '→ ' + p.massnahme + ' (' + kuerzel(p.verantwortlich_id) + ')' })))));
       }
+      // Verwerfen (nur das Team, nicht bei Vorgaben): durchgestrichen, nichts wird geloescht
+      const verwerfenKnopf = () => el('button', { type: 'button', class: a.verworfen ? '' : 'warnen',
+        title: a.verworfen ? '' : 'Tätigkeit durchstreichen; sie zählt nicht mehr mit und lässt sich wiederherstellen',
+        onclick: () => senden('verwerfen', { aufgabe_id: a.id, verworfen: !a.verworfen }) }, a.verworfen ? 'Wiederherstellen' : 'Verwerfen');
       if (!nurLesen()) {
-        const darfVerwerfen = !a.aus_vorlage;
         teile.push(el('div', { class: 'zeile' },
           a.verworfen ? null : el('button', { type: 'button', title: 'nach oben', 'aria-label': 'nach oben', onclick: () => senden('verschieben', { aufgabe_id: a.id, richtung: -1 }) }, '↑'),
           a.verworfen ? null : el('button', { type: 'button', title: 'nach unten', 'aria-label': 'nach unten', onclick: () => senden('verschieben', { aufgabe_id: a.id, richtung: 1 }) }, '↓'),
-          darfVerwerfen ? el('button', { type: 'button', class: a.verworfen ? '' : 'warnen',
-            onclick: () => senden('verwerfen', { aufgabe_id: a.id, verworfen: !a.verworfen }) }, a.verworfen ? 'Wiederherstellen' : 'Verwerfen') : null));
+          a.aus_vorlage ? null : verwerfenKnopf()));
+        if (a.aus_vorlage) {
+          teile.push(el('div', { class: 'leise klein-text', text: 'Vorgabe der Lehrkraft: lässt sich nicht umbenennen oder verwerfen.' }));
+        }
       }
       const verlauf = el('div', { class: 'log' }, el('span', { class: 'leise', text: 'lädt …' }));
       teile.push(el('div', {}, el('div', { class: 'etikett', text: 'Verlauf' }), verlauf));
@@ -619,7 +629,13 @@ const Raster = (() => {
         const v = ev.target.closest('[data-v]');
         if (v) { const a = aufgabe(Number(v.dataset.v)); S.gew = a.id; zeichnen(); if (!nurLesen()) menueAuf(a); return; }
         const n = ev.target.closest('td.name'), tr = n && n.closest('tr[data-a]');
-        if (tr) { S.gew = Number(tr.dataset.a); S.sel = null; zeichnen(); return; }
+        if (tr) {
+          S.gew = Number(tr.dataset.a); S.sel = null; zeichnen();
+          // Tablet/Handy: die Details stehen unter dem Sheet, dorthin scrollen
+          const p = ort.querySelector('.pc-panel');
+          if (p && matchMedia('(max-width: 1100px)').matches) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
         const ms = ev.target.closest('td[data-mk]');
         if (ms && meilensteineAendern()) {
           const k = Number(ms.dataset.mk), w = wochen()[k] || spalten()[k].pause[0];
