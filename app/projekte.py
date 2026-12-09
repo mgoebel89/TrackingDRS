@@ -326,6 +326,7 @@ def details(con, pid, ereignisse=50):
         "link_token": z["link_token"],
         "lehrkraft_ids": [r[0] for r in con.execute("SELECT lehrkraft_id FROM projekt_lehrkraft WHERE projekt_id = ?", (pid,))],
         "hauptbetreuung": z["hauptbetreuung"],
+        "team_passwort": z["team_passwort"] or "",
         "mitglieder": _mitglieder(con, pid),
         "phasen": _struktur(con, pid),
         "verlauf": [{"zeit": e["zeit"], "wer_art": e["wer_art"], "wer": e["wer"], "art": e["art"],
@@ -471,5 +472,5 @@ def team_sicht(con, token):
         "SELECT l.kuerzel, l.name FROM projekt_lehrkraft pl JOIN lehrkraft l ON l.id = pl.lehrkraft_id "
         "WHERE pl.projekt_id = ? ORDER BY l.name", (z["id"],))]
     return {"titel": z["titel"], "klasse": z["klasse"], "schuljahr": z["schuljahr"], "beschreibung": z["beschreibung"],
-            "start": z["start"], "ende": z["ende"], "lehrkraefte": lk,
+            "start": z["start"], "ende": z["ende"], "lehrkraefte": lk, "mit_passwort": bool(z["team_passwort"]),
             "mitglieder": _mitglieder(con, z["id"], nur_aktive=True), "phasen": _struktur(con, z["id"])}

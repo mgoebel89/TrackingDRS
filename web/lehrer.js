@@ -281,11 +281,13 @@ function projektVerwaltung(p) {
   const linkFeld = el('input', { readonly: true, value: link, 'aria-label': 'Team-Link', onfocus: e => e.target.select() });
   const teamlink = el('section', { class: 'karte' },
     el('h2', { class: 'dreieck', text: 'Team-Link' }),
-    el('p', { class: 'leise', text: 'Diesen Link im Teams-Chat der Gruppe teilen. Wer ihn hat, kann für das Team eintragen. Erneuern macht den alten Link sofort ungültig.' }),
+    el('p', { class: 'leise', text: 'Diesen Link im Teams-Chat der Gruppe teilen. Wer ihn hat' + (p.team_passwort ? ' und das Gruppen-Passwort kennt' : '') +
+      ', kann für das Team eintragen. Erneuern macht den alten Link sofort ungültig.' }),
     el('div', { class: 'link-feld' }, linkFeld,
       el('button', { type: 'button', onclick: () => T.kopieren(link) }, 'Kopieren'),
       el('a', { class: 'knopf', href: link, target: '_blank', rel: 'noopener' }, 'Öffnen'),
-      el('button', { type: 'button', class: 'warnen', onclick: () => linkErneuern(p) }, 'Erneuern')));
+      el('button', { type: 'button', class: 'warnen', onclick: () => linkErneuern(p) }, 'Erneuern')),
+    gruppenPasswort(p));
 
   const mitglieder = el('section', { class: 'karte' },
     el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Teammitglieder' }),
@@ -386,6 +388,58 @@ async function mitgliedDialog(p, m) {
       : T.api('POST', '/api/projekte/' + p.id + '/mitglieder', { vorname: f.vorname.value, nachname: f.nachname.value }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }
+}
+
+// Gruppen-Passwort: ein Passwort je Team, von der Lehrkraft vergeben und hier jederzeit einsehbar
+function gruppenPasswort(p) {
+  const pw = p.team_passwort;
+  const wert = el('span', { class: 'mono', text: pw ? '•'.repeat(Math.min(pw.length, 12)) : '' });
+  return el('div', { class: 'gruppen-pw' },
+    el('div', { class: 'zeile' },
+      el('b', { text: 'Gruppen-Passwort:' }),
+      pw ? wert : el('span', { class: 'leise', text: 'keins (der Link genügt)' }),
+      el('span', { class: 'rechts' },
+        pw ? el('button', { type: 'button', class: 'leicht', onclick: e => {
+          const zu = wert.textContent === pw;
+          wert.textContent = zu ? '•'.repeat(Math.min(pw.length, 12)) : pw;
+          e.target.textContent = zu ? 'Anzeigen' : 'Verbergen';
+        } }, 'Anzeigen') : null,
+        el('button', { type: 'button', onclick: () => gruppenPasswortDialog(p) }, pw ? 'Ändern' : 'Passwort festlegen'),
+        pw ? el('button', { type: 'button', class: 'warnen', onclick: () => gruppenPasswortEntfernen(p) }, 'Entfernen') : null)),
+    el('p', { class: 'leise klein-text', text: pw
+      ? 'Die Gruppe gibt es einmal je Gerät ein (mit „angemeldet bleiben“ 30 Tage). Ändern oder Entfernen meldet alle Geräte der Gruppe ab.'
+      : 'Mit Passwort sieht der Team-Link erst nach dem Passwort etwas. Gut, wenn der Link weitergegeben werden könnte.' }));
+}
+
+function passwortVorschlag() {
+  const zeichen = 'abcdefghjkmnpqrstuvwxyz23456789';   // ohne l, i, o, 0, 1 (leicht zu verwechseln)
+  const z = new Uint32Array(8);
+  crypto.getRandomValues(z);
+  return Array.from(z, x => zeichen[x % zeichen.length]).join('');
+}
+
+async function gruppenPasswortDialog(p) {
+  const feld = el('input', { required: true, minlength: '4', maxlength: '64', autocomplete: 'off', spellcheck: 'false',
+    class: 'mono', value: p.team_passwort || passwortVorschlag() });
+  const ok = await T.dialog({
+    titel: p.team_passwort ? 'Gruppen-Passwort ändern' : 'Gruppen-Passwort festlegen',
+    inhalt: el('div', { class: 'felder' },
+      el('div', { class: 'link-feld' }, feld, el('button', { type: 'button', onclick: () => { feld.value = passwortVorschlag(); feld.focus(); } }, 'Neuer Vorschlag')),
+      el('p', { class: 'leise klein-text', text: '4 bis 64 Zeichen, Groß- und Kleinschreibung zählt. Sag es der Gruppe am besten mündlich, ' +
+        'nicht im selben Chat wie den Link. Du kannst es hier jederzeit wieder ansehen.' + (p.team_passwort ? ' Ändern meldet alle Geräte der Gruppe ab.' : '') })),
+    speichern: () => T.api('POST', '/api/projekte/' + p.id + '/team-passwort', { passwort: feld.value }),
+  });
+  if (ok) { T.meldung('Gruppen-Passwort gespeichert.'); zeigen(); }
+}
+
+async function gruppenPasswortEntfernen(p) {
+  const ok = await T.dialog({
+    titel: 'Gruppen-Passwort entfernen?',
+    inhalt: el('p', { text: 'Danach genügt wieder der Team-Link. Alle Geräte der Gruppe werden abgemeldet.' }),
+    knopf: 'Entfernen', gefaehrlich: true,
+    speichern: () => T.api('POST', '/api/projekte/' + p.id + '/team-passwort', { passwort: '' }),
+  });
+  if (ok) { T.meldung('Gruppen-Passwort entfernt.'); zeigen(); }
 }
 
 async function linkErneuern(p) {

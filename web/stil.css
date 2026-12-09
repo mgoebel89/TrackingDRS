@@ -991,3 +991,5 @@ table.r-tab:focus-visible td.w.sel { box-shadow: inset 0 0 0 3px var(--blau); }
 /* Sicherung einspielen (Einstellungen > Sicherung) */
 .einspielen { border-top: 1px solid var(--linie); padding-top: 12px; margin-top: 6px; }
 .einspielen progress { width: 100%; height: 10px; }
+.gruppen-pw { border-top: 1px solid var(--linie); margin-top: 12px; padding-top: 10px; }
+.gruppen-pw .zeile { gap: 10px; flex-wrap: wrap; }

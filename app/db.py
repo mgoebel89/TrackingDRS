@@ -548,6 +548,12 @@ MIGRATIONEN = [
     """
     ALTER TABLE projekt ADD COLUMN hauptbetreuung INTEGER REFERENCES lehrkraft(id)
     """,
+    # 22: Gruppen-Passwort je Projekt (Stufe R). Leer = der Team-Link genuegt (wie bisher). team_stand zaehlt bei jeder
+    # Aenderung hoch und beendet damit alle Anmeldungen der Gruppe. Nur neue Spalten.
+    """
+    ALTER TABLE projekt ADD COLUMN team_passwort TEXT;
+    ALTER TABLE projekt ADD COLUMN team_stand INTEGER NOT NULL DEFAULT 0
+    """,
 ]
 
 

@@ -206,7 +206,8 @@ function zeigen() {
 
 function teamKopf() {
   return el('div', { class: 'team-kopf' },
-    el('div', { class: 'zeile' }, el('span', { class: 'chip blau', text: projekt.klasse }), el('span', { class: 'leise', text: projekt.schuljahr })),
+    el('div', { class: 'zeile' }, el('span', { class: 'chip blau', text: projekt.klasse }), el('span', { class: 'leise', text: projekt.schuljahr }),
+      projekt.mit_passwort ? el('span', { class: 'rechts' }, el('button', { type: 'button', class: 'leicht', onclick: abmelden }, 'Abmelden')) : null),
     el('h1', { class: 'dreieck', text: projekt.titel }),
     el('div', { class: 'leise', text: T.zeitraum(projekt.start, projekt.ende) + ' · betreut von ' + projekt.lehrkraefte.map(l => l.name).join(', ') }));
 }
@@ -215,10 +216,53 @@ function teamKopf() {
 const springen = document.getElementById('springen');
 if (springen) springen.addEventListener('click', ev => { ev.preventDefault(); inhalt.focus(); });
 
+// Gruppen-Passwort: ohne Anmeldung auf diesem Geraet gibt es nur die Abfrage. Liefert, sobald das Passwort stimmt.
+function passwortAbfrage() {
+  return new Promise(fertig => {
+    const pw = el('input', { type: 'password', required: true, autocomplete: 'current-password', 'aria-label': 'Gruppen-Passwort' });
+    const merken = el('input', { type: 'checkbox' });
+    const fehler = el('div', { class: 'fehlertext', role: 'alert' });
+    const knopf = el('button', { type: 'submit', class: 'haupt', text: 'Weiter' });
+    const form = el('form', { class: 'karte stapel eintragen', onsubmit: async ev => {
+      ev.preventDefault();
+      knopf.disabled = true;
+      try {
+        await T.api('POST', basis + '/anmelden', { passwort: pw.value, merken: merken.checked });
+        fertig();
+      } catch (e) { fehler.textContent = e.message; pw.select(); }
+      knopf.disabled = false;
+    } },
+      el('h1', { class: 'dreieck', text: 'Gruppen-Passwort' }),
+      el('p', { text: 'Euer Projekt ist mit einem Passwort geschützt. Ihr bekommt es von eurer Lehrkraft.' }),
+      T.feld('Passwort', pw),
+      el('label', { class: 'haken' }, merken, 'Auf diesem Gerät angemeldet bleiben (30 Tage)'),
+      el('p', { class: 'leise klein-text', text: 'Nur auf dem eigenen Handy oder Tablet anhaken, nicht an Schul-PCs. Ohne Haken bleibt ihr angemeldet, bis der Browser geschlossen wird.' }),
+      fehler, el('div', { class: 'zeile' }, knopf));
+    T.setzen(inhalt, form);
+    pw.focus();
+  });
+}
+
+async function abmelden() {
+  try { await T.api('POST', basis + '/abmelden', {}); } catch (e) { /* trotzdem neu laden */ }
+  location.reload();
+}
+
+// Endet die Anmeldung der Gruppe unterwegs (Passwort geaendert, abgelaufen), wieder zur Abfrage
+const apiOriginal = T.api;
+let abgemeldet = false;
+T.api = async (...args) => {
+  try { return await apiOriginal(...args); } catch (e) {
+    if (e.status === 401 && projekt && !abgemeldet) { abgemeldet = true; location.reload(); }
+    throw e;
+  }
+};
+
 async function start() {
   try {
     projekt = (await T.api('GET', basis)).projekt;
   } catch (e) {
+    if (e.status === 401) { await passwortAbfrage(); return start(); }
     T.setzen(inhalt, el('div', { class: 'karte' },
       el('h1', { class: 'dreieck', text: 'Link nicht gültig' }),
       el('p', { text: e.message })));
