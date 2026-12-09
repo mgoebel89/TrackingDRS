@@ -19,8 +19,16 @@ const Raster = (() => {
     try { return localStorage.getItem(SPEICHER) === 'tage' ? 'tage' : 'kw'; } catch (e) { return 'kw'; }
   }
 
+  // Verworfene Taetigkeiten ein-/ausblenden, je Rolle gemerkt (Vorgabe: Team aus, Lehrkraft an)
+  const VERWORFENE = 'trackingdrs-sheet-verworfene-';
+  function verworfeneLesen(rolle) {
+    try { const w = localStorage.getItem(VERWORFENE + rolle); if (w) return w === 'an'; } catch (e) { /* Vorgabe */ }
+    return rolle === 'lehrkraft';
+  }
+
   function erzeugen({ ort, basis, rolle, ansicht = 'raster', beiAenderung, beiLaden }) {
-    const S = { sheet: null, gew: null, sel: null, zieh: null, vgl: null, vglId: '', diff: [], verlauf: {}, menue: null, spalten: spaltenLesen() };
+    const S = { sheet: null, gew: null, sel: null, zieh: null, vgl: null, vglId: '', diff: [], verlauf: {}, menue: null, spalten: spaltenLesen(),
+      verworfene: verworfeneLesen(rolle) };
     const lehrkraft = rolle === 'lehrkraft';
     const nurLesen = () => lehrkraft || S.sheet.projekt.archiviert;
     const meilensteineAendern = () => !S.sheet.projekt.archiviert;   // Team und Lehrkraft
@@ -74,6 +82,8 @@ const Raster = (() => {
       return x.pause ? x.grund + ' (' + x.pause.map(T.kwText).join(', ') + ')' : x.tag ? T.kurzTag(x.tag) + ' (' + T.kwText(x.w) + ')' : T.kwText(x.w);
     };
     const alleAufgaben = () => S.sheet.phasen.flatMap(p => p.aufgaben);
+    const sichtbar = a => S.verworfene || !a.verworfen || a.id === S.gew;   // die gewaehlte bleibt (zum Wiederherstellen)
+    const sichtbare = () => alleAufgaben().filter(sichtbar);
     const aufgabe = id => alleAufgaben().find(a => a.id === id);
     const mitglied = id => S.sheet.mitglieder.find(m => m.id === id);
     const kuerzel = id => (mitglied(id) || {}).kuerzel || '?';
@@ -170,10 +180,24 @@ const Raster = (() => {
         el('label', { class: 'r-vergl' }, 'Vergleichen mit', auswahl),
         lehrkraft ? el('button', { type: 'button', onclick: basisplanSetzen }, 'Als Basisplan festlegen') : null,
         meilensteineAendern() ? el('button', { type: 'button', onclick: () => meilensteinDialog() }, '+ Meilenstein') : null,
+        verworfeneKnopf(),
         !lehrkraft && !nurLesen() && S.sheet.projekt.team_oberpunkte && typeof Oberpunkte !== 'undefined'
           ? el('button', { type: 'button', title: 'Oberpunkte umbenennen, ergänzen, verschieben oder entfernen',
             onclick: () => Oberpunkte.teamFenster(basis, () => laden()) }, 'Oberpunkte') : null,
         lehrkraft ? el('span', { class: 'leise', text: 'Das Sheet bearbeitet das Team. Du setzt hier nur Meilensteine.' }) : null);
+    }
+
+    function verworfeneKnopf() {
+      const n = alleAufgaben().filter(a => a.verworfen).length;
+      if (!n) return null;
+      return el('button', { type: 'button', 'aria-pressed': String(S.verworfene),
+        title: S.verworfene ? 'Verworfene Tätigkeiten nicht mehr anzeigen' : 'Verworfene Tätigkeiten durchgestrichen anzeigen (zum Wiederherstellen)',
+        onclick: () => {
+          S.verworfene = !S.verworfene;
+          try { localStorage.setItem(VERWORFENE + rolle, S.verworfene ? 'an' : 'aus'); } catch (e) { /* gilt bis zum Neuladen */ }
+          if (!S.verworfene && S.sel && !sichtbar(aufgabe(S.sel.a))) S.sel = null;
+          zeichnen();
+        } }, S.verworfene ? 'Verworfene ausblenden' : 'Verworfene zeigen (' + n + ')');
     }
 
     function legende() {
@@ -261,7 +285,7 @@ const Raster = (() => {
       for (const ph of S.sheet.phasen) {
         zeilen.push(el('tr', { class: 'phase' }, el('td', { colspan: String(breite) }, ph.name,
           nurLesen() ? null : el('button', { type: 'button', class: 'neu-auf', onclick: () => aufgabeNeu(ph) }, '+ Tätigkeit'))));
-        for (const a of ph.aufgaben) {
+        for (const a of ph.aufgaben.filter(sichtbar)) {
           nr += 1;
           const klassen = [a.verworfen ? 'verworfen' : '', a.erledigt ? 'erledigt' : '', a.id === S.gew ? 'gewaehlt' : ''].join(' ').trim();
           zeilen.push(el('tr', { class: klassen, 'data-a': String(a.id) },
@@ -416,7 +440,11 @@ const Raster = (() => {
       // Verwerfen (nur das Team, auch Vorgaben): durchgestrichen, nichts wird geloescht
       const verwerfenKnopf = () => el('button', { type: 'button', class: a.verworfen ? '' : 'warnen',
         title: a.verworfen ? '' : 'Tätigkeit durchstreichen; sie zählt nicht mehr mit und lässt sich wiederherstellen',
-        onclick: () => senden('verwerfen', { aufgabe_id: a.id, verworfen: !a.verworfen }) }, a.verworfen ? 'Wiederherstellen' : 'Verwerfen');
+        onclick: async () => {
+          const weg = !a.verworfen;
+          const ok = await senden('verwerfen', { aufgabe_id: a.id, verworfen: weg });
+          if (ok && weg && !S.verworfene) T.meldung('Verworfen. Die Zeile verschwindet, sobald ihr etwas anderes wählt; „Verworfene zeigen“ holt sie zurück.');
+        } }, a.verworfen ? 'Wiederherstellen' : 'Verwerfen');
       if (!nurLesen()) {
         teile.push(el('div', { class: 'zeile' },
           a.verworfen ? null : el('button', { type: 'button', title: 'nach oben', 'aria-label': 'nach oben', onclick: () => senden('verschieben', { aufgabe_id: a.id, richtung: -1 }) }, '↑'),
@@ -680,7 +708,7 @@ const Raster = (() => {
       if (ansicht !== 'raster' || !S.sel || offenerDialog() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (!ort.isConnected) return;
-      const liste = alleAufgaben(), i = liste.findIndex(a => a.id === S.sel.a);
+      const liste = sichtbare(), i = liste.findIndex(a => a.id === S.sel.a);
       const pfeil = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[ev.key];
       if (pfeil) {
         ev.preventDefault();
