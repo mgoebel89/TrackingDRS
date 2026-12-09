@@ -2,7 +2,8 @@
 Probleme, Meilensteine, Versionen (Basisplan, Stand zum Buchungsschluss).
 
 Alle Aenderungen laufen ueber aendern(): eine Aktion, eine Transaktion, ein Ereignis. Team und Lehrkraft nutzen
-dieselben Aktionen; Unterschiede: nur Lehrkraefte duerfen Vorgabe-Tätigkeiten umbenennen/verwerfen und den Basisplan setzen.
+dieselben Aktionen; Unterschiede: nur Lehrkraefte duerfen Vorgabe-Tätigkeiten umbenennen und den Basisplan setzen.
+Verwerfen darf das Team alle Tätigkeiten, auch Vorgaben (wird nur durchgestrichen, Wiederherstellen geht).
 """
 import datetime
 import json
@@ -261,8 +262,6 @@ def aendern(con, pid, wer_art, wer, d):
                 con.execute("UPDATE aufgabe SET erledigt = ? WHERE id = ?", (db.jetzt() if erledigt else None, aid))
                 ereignis("erledigt" if erledigt else "nicht_erledigt", aufgabe_id=aid, titel=a["titel"])
         elif aktion == "verwerfen":
-            if a["aus_vorlage"] and not lehrkraft:
-                raise ProjektFehler("Vorgegebene Tätigkeiten kann nur die Lehrkraft verwerfen.")
             verworfen = bool(d.get("verworfen", True))
             con.execute("UPDATE aufgabe SET verworfen = ? WHERE id = ?", (1 if verworfen else 0, aid))
             ereignis("verworfen" if verworfen else "wiederhergestellt", aufgabe_id=aid, titel=a["titel"])

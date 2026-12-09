@@ -413,7 +413,7 @@ const Raster = (() => {
           el('span', { class: 'm-b st-' + p.ampel }), T.kwText(p.woche) + ': ' + p.problem,
           el('div', { class: 'leise', text: '→ ' + p.massnahme + ' (' + kuerzel(p.verantwortlich_id) + ')' })))));
       }
-      // Verwerfen (nur das Team, nicht bei Vorgaben): durchgestrichen, nichts wird geloescht
+      // Verwerfen (nur das Team, auch Vorgaben): durchgestrichen, nichts wird geloescht
       const verwerfenKnopf = () => el('button', { type: 'button', class: a.verworfen ? '' : 'warnen',
         title: a.verworfen ? '' : 'Tätigkeit durchstreichen; sie zählt nicht mehr mit und lässt sich wiederherstellen',
         onclick: () => senden('verwerfen', { aufgabe_id: a.id, verworfen: !a.verworfen }) }, a.verworfen ? 'Wiederherstellen' : 'Verwerfen');
@@ -421,9 +421,9 @@ const Raster = (() => {
         teile.push(el('div', { class: 'zeile' },
           a.verworfen ? null : el('button', { type: 'button', title: 'nach oben', 'aria-label': 'nach oben', onclick: () => senden('verschieben', { aufgabe_id: a.id, richtung: -1 }) }, '↑'),
           a.verworfen ? null : el('button', { type: 'button', title: 'nach unten', 'aria-label': 'nach unten', onclick: () => senden('verschieben', { aufgabe_id: a.id, richtung: 1 }) }, '↓'),
-          a.aus_vorlage ? null : verwerfenKnopf()));
-        if (a.aus_vorlage) {
-          teile.push(el('div', { class: 'leise klein-text', text: 'Vorgabe der Lehrkraft: lässt sich nicht umbenennen oder verwerfen.' }));
+          verwerfenKnopf()));
+        if (a.aus_vorlage && !a.verworfen) {
+          teile.push(el('div', { class: 'leise klein-text', text: 'Vorgabe der Lehrkraft: lässt sich nicht umbenennen, aber verwerfen, wenn ihr sie nicht braucht.' }));
         }
       }
       const verlauf = el('div', { class: 'log' }, el('span', { class: 'leise', text: 'lädt …' }));
