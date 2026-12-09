@@ -98,15 +98,16 @@ class Sheet(unittest.TestCase):
         with self.assertRaises(projekte.ProjektFehler):
             self.team(aktion="verantwortlich", aufgabe_id=aid, mitglied_id=self.lena["id"])
 
-    def test_verwerfen_sperrt_und_vorgaben_nur_lehrkraft(self):
+    def test_verwerfen_sperrt_vorgaben_umbenennen_nur_lehrkraft(self):
         aid = self.aufgabe()
         self.team(aktion="verwerfen", aufgabe_id=aid, verworfen=True)
         with self.assertRaises(projekte.ProjektFehler):
             self.team(aktion="plan", aufgabe_id=aid, wochen=["2026-11-02"], wert=True)
         self.team(aktion="verwerfen", aufgabe_id=aid, verworfen=False)
         vorgabe = sheet.lesen(self.con, self.pid)["phasen"][3]["aufgaben"][0]["id"]
-        with self.assertRaises(projekte.ProjektFehler):
-            self.team(aktion="verwerfen", aufgabe_id=vorgabe, verworfen=True)
+        self.team(aktion="verwerfen", aufgabe_id=vorgabe, verworfen=True)   # auch Vorgaben darf das Team verwerfen
+        self.assertTrue(self.finde(vorgabe)["verworfen"])
+        self.team(aktion="verwerfen", aufgabe_id=vorgabe, verworfen=False)
         with self.assertRaises(projekte.ProjektFehler):
             self.team(aktion="titel", aufgabe_id=vorgabe, titel="weg")
         sheet.aendern(self.con, self.pid, "lehrkraft", "gob", {"aktion": "titel", "aufgabe_id": vorgabe, "titel": "Doku da?"})
