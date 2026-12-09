@@ -17,8 +17,8 @@ Getroffene Entscheidungen:
 | Proxy | Nginx Proxy Manager (mit Weboberfläche) |
 | Verwaltung | nur von der öffentlichen IP des vorhandenen VPN-Servers (Freigabe in IONOS-Firewall und Proxy); der Host selbst ist nicht im VPN |
 | Backup | nachts auf dem Server selbst, dazu regelmäßig die ZIP-Sicherung von TrackingDRS herunterladen; Backup über WireGuard in die Schule vorerst nicht |
-| Bestehende Daten | ziehen vom Schul-Container auf den IONOS-Server um |
-| Datenschutz | Freigabe für das externe Hosting liegt vor |
+| Bestehende Daten | vom Schul-Container auf den IONOS-Server umgezogen (TrackingDRS und Lehrerkalender MT) |
+| Datenschutz | Freigabe für das externe Hosting liegt vor, für TrackingDRS und eigens für Lehrerkalender MT |
 
 ## Überblick
 
@@ -462,10 +462,10 @@ der zweite Faktor Pflicht, und die Sperre nach Fehlversuchen gilt je Adresse und
 Lehrkraft**, damit jede Lehrkraft ihr eigenes Paperless zuhause erreicht. Die Subdomain unten (`kalender.…`) ist ein
 Beispiel, den Namen legst du selbst fest.
 
-> **Erst klären, dann umziehen:** Im Lehrerkalender stehen deutlich heiklere Daten als in TrackingDRS: Noten,
-> Beobachtungen zum Verhalten, Schülerfotos, Abwesenheiten und Protokolle von Unterrichtsbesuchen. Die Freigabe für
-> TrackingDRS gilt dafür nicht. Schulleitung und Datenschutzbeauftragte müssen das Hosting bei IONOS eigens
-> freigeben. Aufsetzen und mit Testdaten ausprobieren geht schon vorher.
+> **Eigene Freigabe:** Im Lehrerkalender stehen deutlich heiklere Daten als in TrackingDRS: Noten, Beobachtungen
+> zum Verhalten, Schülerfotos, Abwesenheiten und Protokolle von Unterrichtsbesuchen. Die Freigabe für TrackingDRS
+> galt dafür nicht. Schulleitung und Datenschutzbeauftragte haben das Hosting bei IONOS für den Lehrerkalender eigens
+> freigegeben, der Umzug ist erfolgt.
 
 ### F1 Container anlegen
 
@@ -554,14 +554,14 @@ Für jedes neue Programm:
 
 ## Checkliste
 
-- [ ] Server bestellt (Standort Deutschland), AVV abgelegt
-- [ ] Domain bestellt, `*`-Eintrag zeigt auf den Server
-- [ ] Proxmox läuft, Remote-Konsole (KVM) getestet
-- [ ] IONOS-Firewall: 80/443 offen, 22 nur von der IP des VPN-Servers
-- [ ] vmbr1 mit NAT, Proxy-Container erreichbar
-- [ ] Zugriffsliste `Nur VPN`, Proxy- und Proxmox-Oberfläche über Subdomains, 8006 außen zu, Test mit VPN an/aus
-- [ ] 2FA für die Proxmox-Oberfläche, SSH nur mit Schlüssel
-- [ ] Nächtliches Backup auf dem Server läuft, ZIP-Sicherung wird regelmäßig heruntergeladen, Einspielen einmal getestet
-- [ ] TrackingDRS im Betrieb *Internet* (E1), Zwei-Faktor für alle Lehrkräfte (E2), Umzug nach E3
-- [ ] Lehrerkalender: Freigabe durch Schulleitung und Datenschutz, Container (F1), Proxy (F2), Umzug (F3), WireGuard
-      für Paperless erlaubt (F4)
+- [x] Server bestellt (Standort Deutschland), AVV abgelegt
+- [x] Domain bestellt, `*`-Eintrag zeigt auf den Server
+- [x] Proxmox läuft, Remote-Konsole (KVM) getestet
+- [x] IONOS-Firewall: 80/443 offen, 22 nur von der IP des VPN-Servers
+- [x] vmbr1 mit NAT, Proxy-Container erreichbar
+- [x] Zugriffsliste `Nur VPN`, Proxy- und Proxmox-Oberfläche über Subdomains, 8006 außen zu, Test mit VPN an/aus
+- [x] 2FA für die Proxmox-Oberfläche, SSH nur mit Schlüssel
+- [x] Nächtliches Backup auf dem Server läuft, ZIP-Sicherung wird regelmäßig heruntergeladen, Einspielen einmal getestet
+- [x] TrackingDRS im Betrieb *Internet* (E1), Zwei-Faktor für alle Lehrkräfte (E2), Umzug nach E3
+- [x] Lehrerkalender: Freigabe durch Schulleitung und Datenschutz, Container (F1), Proxy (F2), Umzug (F3)
+- [ ] Lehrerkalender: WireGuard für Paperless erlaubt (F4), nur falls Lehrkräfte Paperless zuhause anbinden
