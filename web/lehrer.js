@@ -128,12 +128,38 @@ async function schuljahrArchivieren(jahre) {
   if (ok !== null) { T.meldung(ok + ' Projekte archiviert.'); zeigen(); }
 }
 
-function lehrkraftAuswahl(alle, gewaehlt) {
-  return el('fieldset', { class: 'felder', style: 'border:0;padding:0;margin:0' },
+// Betreuende Lehrkraefte mit Hauptbetreuung: die Auswahl erscheint ab zwei Lehrkraeften und bietet nur angehakte an
+function lehrkraftAuswahl(alle, gewaehlt, haupt) {
+  const sichtbar = alle.filter(l => !l.gesperrt || gewaehlt.includes(l.id));
+  const wahl = el('select', { name: 'hauptbetreuung' });
+  const hauptFeld = T.feld('Hauptbetreuung', wahl, 'Pflicht-Besprechung nur bei der Hauptbetreuung. Hat sie in einer Woche keine ' +
+    'Besprechung (z. B. Ausfall), können die Teams freiwillig bei den anderen buchen. „keine“: alle gleich, eine Besprechung je Woche bei irgendwem.');
+  let vorher = haupt == null ? '' : String(haupt);
+  const fs = el('fieldset', { class: 'felder', style: 'border:0;padding:0;margin:0' },
     el('legend', { class: 'etikett', text: 'Betreut von' }),
-    alle.filter(l => !l.gesperrt || gewaehlt.includes(l.id)).map(l => el('label', { class: 'haken' },
+    sichtbar.map(l => el('label', { class: 'haken' },
       el('input', { type: 'checkbox', name: 'lehrkraft', value: String(l.id), checked: gewaehlt.includes(l.id) }),
-      l.name + ' (' + l.kuerzel.toUpperCase() + ')')));
+      l.name + ' (' + l.kuerzel.toUpperCase() + ')')),
+    hauptFeld);
+  const auffrischen = () => {
+    if (wahl.options.length) vorher = wahl.value;
+    const an = sichtbar.filter(l => fs.querySelector('input[name=lehrkraft][value="' + l.id + '"]').checked);
+    T.setzen(wahl, el('option', { value: '', text: 'keine (alle gleich)' }),
+      an.map(l => el('option', { value: String(l.id), text: l.name + ' (' + l.kuerzel.toUpperCase() + ')' })));
+    wahl.value = an.some(l => String(l.id) === vorher) ? vorher : '';
+    hauptFeld.hidden = an.length < 2;
+  };
+  fs.addEventListener('change', e => { if (e.target.name === 'lehrkraft') auffrischen(); });
+  auffrischen();
+  return fs;
+}
+
+// Hauptbetreuung fuer den Server: bei nur einer Lehrkraft ist sie es (kommt eine zweite dazu, bleibt die erste Haupt)
+function gewaehlteHaupt(form) {
+  const ids = gewaehlteLehrkraefte(form);
+  if (ids.length === 1) return ids[0];
+  const w = form.querySelector('select[name=hauptbetreuung]').value;
+  return w ? Number(w) : null;
 }
 
 function gewaehlteLehrkraefte(form) {
@@ -165,12 +191,12 @@ async function neuesProjekt() {
       el('div', { class: 'felder zwei' }, T.feld('Start', f.start, 'zählt ab dem Montag dieser Woche'), T.feld('Ende', f.ende)),
       T.feld('Vorlage', f.vorlage),
       el('p', { class: 'leise klein-text', text: 'Die Namen trägt das Team beim ersten Öffnen des Team-Links selbst ein.' }),
-      lehrkraftAuswahl(alle, [S.konto.id])),
+      lehrkraftAuswahl(alle, [S.konto.id], S.konto.id)),
     speichern: async form => {
       const { projekt } = await T.api('POST', '/api/projekte', {
         titel: f.titel.value, klasse: f.klasse.value, start: f.start.value, ende: f.ende.value,
         schuljahr: f.schuljahr.value, vorlage: f.vorlage.value,
-        lehrkraefte: gewaehlteLehrkraefte(form),
+        lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form),
       });
       return projekt.id;
     },
@@ -227,7 +253,8 @@ async function projektZeigen(id, reiter, unter) {
 }
 
 function projektUebersicht(p, ort, warnungenZeigen, warnungenLaden) {
-  const namen = p.lehrkraft_ids.map(i => ((S.lehrkraefte || []).find(l => l.id === i) || { name: '?' }).name);
+  const namen = p.lehrkraft_ids.map(i => ((S.lehrkraefte || []).find(l => l.id === i) || { name: '?' }).name +
+    (p.lehrkraft_ids.length > 1 && i === p.hauptbetreuung ? ' (Hauptbetreuung)' : ''));
   const aktive = p.mitglieder.filter(m => m.aktiv);
   const ueberblick = el('section', { class: 'karte' },
     el('h2', { class: 'dreieck', text: 'Überblick' }),
@@ -254,11 +281,13 @@ function projektVerwaltung(p) {
   const linkFeld = el('input', { readonly: true, value: link, 'aria-label': 'Team-Link', onfocus: e => e.target.select() });
   const teamlink = el('section', { class: 'karte' },
     el('h2', { class: 'dreieck', text: 'Team-Link' }),
-    el('p', { class: 'leise', text: 'Diesen Link im Teams-Chat der Gruppe teilen. Wer ihn hat, kann für das Team eintragen. Erneuern macht den alten Link sofort ungültig.' }),
+    el('p', { class: 'leise', text: 'Diesen Link im Teams-Chat der Gruppe teilen. Wer ihn hat' + (p.team_passwort ? ' und das Gruppen-Passwort kennt' : '') +
+      ', kann für das Team eintragen. Erneuern macht den alten Link sofort ungültig.' }),
     el('div', { class: 'link-feld' }, linkFeld,
       el('button', { type: 'button', onclick: () => T.kopieren(link) }, 'Kopieren'),
       el('a', { class: 'knopf', href: link, target: '_blank', rel: 'noopener' }, 'Öffnen'),
-      el('button', { type: 'button', class: 'warnen', onclick: () => linkErneuern(p) }, 'Erneuern')));
+      el('button', { type: 'button', class: 'warnen', onclick: () => linkErneuern(p) }, 'Erneuern')),
+    gruppenPasswort(p));
 
   const mitglieder = el('section', { class: 'karte' },
     el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Teammitglieder' }),
@@ -335,10 +364,10 @@ async function projektBearbeiten(p) {
       el('div', { class: 'felder zwei' }, T.feld('Klasse', f.klasse), T.feld('Schuljahr', f.schuljahr)),
       el('div', { class: 'felder zwei' }, T.feld('Start', f.start), T.feld('Ende', f.ende)),
       T.feld('Beschreibung', f.beschreibung),
-      lehrkraftAuswahl(alle, p.lehrkraft_ids)),
+      lehrkraftAuswahl(alle, p.lehrkraft_ids, p.hauptbetreuung)),
     speichern: form => T.api('POST', '/api/projekte/' + p.id, {
       titel: f.titel.value, klasse: f.klasse.value, schuljahr: f.schuljahr.value, start: f.start.value, ende: f.ende.value,
-      beschreibung: f.beschreibung.value, lehrkraefte: gewaehlteLehrkraefte(form) }),
+      beschreibung: f.beschreibung.value, lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form) }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }
 }
@@ -359,6 +388,58 @@ async function mitgliedDialog(p, m) {
       : T.api('POST', '/api/projekte/' + p.id + '/mitglieder', { vorname: f.vorname.value, nachname: f.nachname.value }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }
+}
+
+// Gruppen-Passwort: ein Passwort je Team, von der Lehrkraft vergeben und hier jederzeit einsehbar
+function gruppenPasswort(p) {
+  const pw = p.team_passwort;
+  const wert = el('span', { class: 'mono', text: pw ? '•'.repeat(Math.min(pw.length, 12)) : '' });
+  return el('div', { class: 'gruppen-pw' },
+    el('div', { class: 'zeile' },
+      el('b', { text: 'Gruppen-Passwort:' }),
+      pw ? wert : el('span', { class: 'leise', text: 'keins (der Link genügt)' }),
+      el('span', { class: 'rechts' },
+        pw ? el('button', { type: 'button', class: 'leicht', onclick: e => {
+          const zu = wert.textContent === pw;
+          wert.textContent = zu ? '•'.repeat(Math.min(pw.length, 12)) : pw;
+          e.target.textContent = zu ? 'Anzeigen' : 'Verbergen';
+        } }, 'Anzeigen') : null,
+        el('button', { type: 'button', onclick: () => gruppenPasswortDialog(p) }, pw ? 'Ändern' : 'Passwort festlegen'),
+        pw ? el('button', { type: 'button', class: 'warnen', onclick: () => gruppenPasswortEntfernen(p) }, 'Entfernen') : null)),
+    el('p', { class: 'leise klein-text', text: pw
+      ? 'Die Gruppe gibt es einmal je Gerät ein (mit „angemeldet bleiben“ 30 Tage). Ändern oder Entfernen meldet alle Geräte der Gruppe ab.'
+      : 'Mit Passwort sieht der Team-Link erst nach dem Passwort etwas. Gut, wenn der Link weitergegeben werden könnte.' }));
+}
+
+function passwortVorschlag() {
+  const zeichen = 'abcdefghjkmnpqrstuvwxyz23456789';   // ohne l, i, o, 0, 1 (leicht zu verwechseln)
+  const z = new Uint32Array(8);
+  crypto.getRandomValues(z);
+  return Array.from(z, x => zeichen[x % zeichen.length]).join('');
+}
+
+async function gruppenPasswortDialog(p) {
+  const feld = el('input', { required: true, minlength: '4', maxlength: '64', autocomplete: 'off', spellcheck: 'false',
+    class: 'mono', value: p.team_passwort || passwortVorschlag() });
+  const ok = await T.dialog({
+    titel: p.team_passwort ? 'Gruppen-Passwort ändern' : 'Gruppen-Passwort festlegen',
+    inhalt: el('div', { class: 'felder' },
+      el('div', { class: 'link-feld' }, feld, el('button', { type: 'button', onclick: () => { feld.value = passwortVorschlag(); feld.focus(); } }, 'Neuer Vorschlag')),
+      el('p', { class: 'leise klein-text', text: '4 bis 64 Zeichen, Groß- und Kleinschreibung zählt. Sag es der Gruppe am besten mündlich, ' +
+        'nicht im selben Chat wie den Link. Du kannst es hier jederzeit wieder ansehen.' + (p.team_passwort ? ' Ändern meldet alle Geräte der Gruppe ab.' : '') })),
+    speichern: () => T.api('POST', '/api/projekte/' + p.id + '/team-passwort', { passwort: feld.value }),
+  });
+  if (ok) { T.meldung('Gruppen-Passwort gespeichert.'); zeigen(); }
+}
+
+async function gruppenPasswortEntfernen(p) {
+  const ok = await T.dialog({
+    titel: 'Gruppen-Passwort entfernen?',
+    inhalt: el('p', { text: 'Danach genügt wieder der Team-Link. Alle Geräte der Gruppe werden abgemeldet.' }),
+    knopf: 'Entfernen', gefaehrlich: true,
+    speichern: () => T.api('POST', '/api/projekte/' + p.id + '/team-passwort', { passwort: '' }),
+  });
+  if (ok) { T.meldung('Gruppen-Passwort entfernt.'); zeigen(); }
 }
 
 async function linkErneuern(p) {

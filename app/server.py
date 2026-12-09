@@ -32,7 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, notizen, pdf,
-               projekte, qr, sheet, tafel, termine, updates, vpn, wiederherstellung, zweifaktor)
+               projekte, qr, sheet, tafel, teamzugang, termine, updates, vpn, wiederherstellung, zweifaktor)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(BASIS, "web")
@@ -59,7 +59,8 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
 
 SPERRE = konten.Sperre()
-CODE_SPERRE = konten.Sperre()   # falsche Codes je Konto (nicht nur je Rechner): bremst Raten von vielen Adressen aus
+CODE_SPERRE = konten.Sperre()
+TEAM_SPERRE = konten.Sperre()   # falsche Gruppen-Passwoerter je Rechner und Projekt   # falsche Codes je Konto (nicht nur je Rechner): bremst Raten von vielen Adressen aus
 
 
 def im_internet():
@@ -174,16 +175,18 @@ class Handler(BaseHTTPRequestHandler):
                 rest -= len(teil)
         return schreiben
 
-    def cookie(self):
+    def cookie(self, gesucht=COOKIE):
         for teil in (self.headers.get("Cookie") or "").split(";"):
             name, _, wert = teil.strip().partition("=")
-            if name == COOKIE:
+            if name == gesucht:
                 return wert
         return None
 
-    def cookie_setzen(self, wert, max_age):
+    def cookie_setzen(self, wert, max_age, name=COOKIE):
+        """max_age None: Sitzungs-Cookie (gilt, bis der Browser geschlossen wird)."""
         sicher = "; Secure" if self.ueber_https() else ""
-        return ("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d%s" % (COOKIE, wert, max_age, sicher))
+        alter = "" if max_age is None else "; Max-Age=%d" % max_age
+        return ("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Lax%s%s" % (name, wert, alter, sicher))
 
     def adresse(self):
         """Adresse des Besuchers. Hinter dem Proxy: der letzte Eintrag in X-Forwarded-For (den setzt der Proxy selbst;
@@ -574,7 +577,7 @@ def api_projekt_anlegen(h, con, daten):
     lehrkraefte = daten.get("lehrkraefte") or [k["id"]]
     pid = projekte.anlegen(con, k["kuerzel"], daten.get("titel"), daten.get("klasse"), daten.get("start"),
                            daten.get("ende"), lehrkraefte, daten.get("mitglieder") or [], daten.get("vorlage") or "standard",
-                           daten.get("schuljahr"), daten.get("beschreibung"))
+                           daten.get("schuljahr"), daten.get("beschreibung"), daten.get("hauptbetreuung"))
     h.antwort(200, {"projekt": projekte.details(con, pid)})
 
 
@@ -617,6 +620,13 @@ def api_link_erneuern(h, con, daten, pid):
     h.antwort(200, {"projekt": projekte.details(con, pid)})
 
 
+def api_team_passwort(h, con, daten, pid):
+    """Gruppen-Passwort setzen, aendern oder (leer) entfernen; meldet alle Geraete der Gruppe ab."""
+    k, pid = _projekt(h, con, pid)
+    teamzugang.setzen(con, k["kuerzel"], pid, daten.get("passwort"))
+    h.antwort(200, {"projekt": projekte.details(con, pid)})
+
+
 def api_archivieren(h, con, daten, pid):
     k, pid = _projekt(h, con, pid)
     projekte.archivieren(con, k["kuerzel"], pid, bool(daten.get("archiviert")))
@@ -624,6 +634,7 @@ def api_archivieren(h, con, daten, pid):
 
 
 def api_team(h, con, daten, token):
+    _team_projekt(h, con, token)
     sicht = projekte.team_sicht(con, token)
     if sicht is None:
         raise Fehler(404, "Dieser Link ist nicht (mehr) gültig. Bitte die Lehrkraft um den aktuellen Link.")
@@ -631,22 +642,54 @@ def api_team(h, con, daten, token):
 
 
 def api_team_mitglieder(h, con, daten, token):
-    projekte.mitglieder_anlegen(con, "Team", _team_projekt(con, token), daten.get("mitglieder"), "team")
+    projekte.mitglieder_anlegen(con, "Team", _team_projekt(h, con, token), daten.get("mitglieder"), "team")
     h.antwort(200, {"projekt": projekte.team_sicht(con, token)})
 
 
 def api_team_mitglied(h, con, daten, token, mid):
-    projekte.mitglied_aendern(con, "Team", _team_projekt(con, token), _ganzzahl(mid), daten, "team")
+    projekte.mitglied_aendern(con, "Team", _team_projekt(h, con, token), _ganzzahl(mid), daten, "team")
     h.antwort(200, {"projekt": projekte.team_sicht(con, token)})
 
 
 # --- Tracking-Sheet: gleiche Aktionen fuer Team (ueber den Link) und Lehrkraft (angemeldet) ---
 
-def _team_projekt(con, token):
+def _team_pid(con, token):
     zeile = con.execute("SELECT id FROM projekt WHERE link_token = ? AND archiviert = 0", (token,)).fetchone()
     if zeile is None:
         raise Fehler(404, "Dieser Link ist nicht (mehr) gültig. Bitte die Lehrkraft um den aktuellen Link.")
     return zeile[0]
+
+
+def _team_projekt(h, con, token):
+    """Projekt zum Team-Link. Hat es ein Gruppen-Passwort, braucht es die Anmeldung der Gruppe auf diesem Geraet;
+    eine angemeldete Lehrkraft, die das Projekt betreut, kommt auch so hinein."""
+    pid = _team_pid(con, token)
+    if teamzugang.passwort(con, pid) is None or teamzugang.angemeldet(con, pid, h.cookie(teamzugang.cookie_name(pid))):
+        return pid
+    try:
+        k = h.konto(con, pflicht=False)
+    except Fehler:
+        k = None
+    if k is not None and projekte.darf(con, k, pid):
+        return pid
+    raise Fehler(401, "Bitte das Gruppen-Passwort eingeben.")
+
+
+def api_team_anmelden(h, con, daten, token):
+    pid = _team_pid(con, token)
+    schluessel = (h.adresse(), pid)
+    _warten(TEAM_SPERRE, schluessel)
+    if not teamzugang.pruefen(con, pid, daten.get("passwort")):
+        dauer = TEAM_SPERRE.fehlversuch(schluessel)
+        raise Fehler(403, "Das Passwort stimmt nicht." + (" Bitte %d Sekunden warten." % dauer if dauer else ""))
+    TEAM_SPERRE.erfolg(schluessel)
+    wert, dauer = teamzugang.anmeldung_erzeugen(con, pid, bool(daten.get("merken")))
+    h.antwort(200, {"ok": True}, extra=[h.cookie_setzen(wert, dauer, teamzugang.cookie_name(pid))])
+
+
+def api_team_abmelden(h, con, daten, token):
+    pid = _team_pid(con, token)
+    h.antwort(200, {"ok": True}, extra=[h.cookie_setzen("", 0, teamzugang.cookie_name(pid))])
 
 
 def _sheet_antwort(h, con, pid):
@@ -662,27 +705,27 @@ def _sheet_aendern(h, con, pid, wer_art, wer, daten):
 
 
 def api_team_sheet(h, con, daten, token):
-    _sheet_antwort(h, con, _team_projekt(con, token))
+    _sheet_antwort(h, con, _team_projekt(h, con, token))
 
 
 def api_team_sheet_aendern(h, con, daten, token):
-    _sheet_aendern(h, con, _team_projekt(con, token), "team", "Team", daten)
+    _sheet_aendern(h, con, _team_projekt(h, con, token), "team", "Team", daten)
 
 
 def api_team_phasen(h, con, daten, token):
-    h.antwort(200, projekte.phasen_sicht(con, _team_projekt(con, token)))
+    h.antwort(200, projekte.phasen_sicht(con, _team_projekt(h, con, token)))
 
 
 def api_team_phasen_aendern(h, con, daten, token):
-    h.antwort(200, projekte.phasen_aendern(con, "Team", _team_projekt(con, token), daten, wer_art="team"))
+    h.antwort(200, projekte.phasen_aendern(con, "Team", _team_projekt(h, con, token), daten, wer_art="team"))
 
 
 def api_team_version(h, con, daten, token, vid):
-    h.antwort(200, {"version": sheet.version_lesen(con, _team_projekt(con, token), _ganzzahl(vid))})
+    h.antwort(200, {"version": sheet.version_lesen(con, _team_projekt(h, con, token), _ganzzahl(vid))})
 
 
 def api_team_verlauf(h, con, daten, token, aid):
-    h.antwort(200, {"verlauf": sheet.aufgabe_verlauf(con, _team_projekt(con, token), aid)})
+    h.antwort(200, {"verlauf": sheet.aufgabe_verlauf(con, _team_projekt(h, con, token), aid)})
 
 
 def api_sheet(h, con, daten, pid):
@@ -761,11 +804,11 @@ def api_dienstkalender_entfernen(h, con, daten):
 # --- Besprechung ---
 
 def api_team_besprechung(h, con, daten, token):
-    h.antwort(200, {"besprechung": besprechung.lesen(con, _team_projekt(con, token))})
+    h.antwort(200, {"besprechung": besprechung.lesen(con, _team_projekt(h, con, token))})
 
 
 def api_team_besprechung_aendern(h, con, daten, token):
-    pid = _team_projekt(con, token)
+    pid = _team_projekt(h, con, token)
     ergebnis = besprechung.aendern(con, pid, "team", "Team", daten)
     h.antwort(200, {"ergebnis": ergebnis, "besprechung": besprechung.lesen(con, pid)})
 
@@ -811,11 +854,11 @@ def api_besprechung_tafelbild(h, con, daten, pid, bid):
 
 
 def api_team_besprechung_pdf(h, con, daten, token, bid):
-    _pdf_antwort(h, con, _team_projekt(con, token), _ganzzahl(bid))
+    _pdf_antwort(h, con, _team_projekt(h, con, token), _ganzzahl(bid))
 
 
 def api_team_besprechung_tafelbild(h, con, daten, token, bid):
-    _tafelbild(h, con, _team_projekt(con, token), _ganzzahl(bid), daten)
+    _tafelbild(h, con, _team_projekt(h, con, token), _ganzzahl(bid), daten)
 
 
 # --- Besprechungstafel ---
@@ -869,7 +912,7 @@ def api_bild(h, con, daten, pid, name):
 
 def api_team_tafel(h, con, daten, token):
     """Geraet des Teams meldet sich (Anwesenheit an der Tafel) und erfaehrt, ob die Tafel gerade offen ist."""
-    pid = _team_projekt(con, token)
+    pid = _team_projekt(h, con, token)
     geraet = _abfrage(h, "geraet")
     if geraet:
         tafel.melden(pid, "g-" + geraet)
@@ -877,17 +920,17 @@ def api_team_tafel(h, con, daten, token):
 
 
 def api_team_tafel_senden(h, con, daten, token):
-    pid = _team_projekt(con, token)
+    pid = _team_projekt(h, con, token)
     tafel.team_senden(con, pid, _daten_dir(h), daten)
     h.antwort(200, {"besprechung": besprechung.lesen(con, pid)})
 
 
 def api_team_tafel_alt(h, con, daten, token, bid):
-    h.antwort(200, {"tafel": tafel.eingefroren(con, _team_projekt(con, token), _ganzzahl(bid))})
+    h.antwort(200, {"tafel": tafel.eingefroren(con, _team_projekt(h, con, token), _ganzzahl(bid))})
 
 
 def api_team_bild(h, con, daten, token, name):
-    _bild(h, con, _team_projekt(con, token), name)
+    _bild(h, con, _team_projekt(h, con, token), name)
 
 
 # --- Anfragen und Bestelllisten ---
@@ -897,15 +940,15 @@ def _team_anfragen(con, pid):
 
 
 def api_team_anfragen(h, con, daten, token):
-    h.antwort(200, _team_anfragen(con, _team_projekt(con, token)))
+    h.antwort(200, _team_anfragen(con, _team_projekt(h, con, token)))
 
 
 def api_team_hilfe(h, con, daten, token):
-    h.antwort(200, {"hilfe": hilfe.team_stand(con, _team_projekt(con, token))})
+    h.antwort(200, {"hilfe": hilfe.team_stand(con, _team_projekt(h, con, token))})
 
 
 def api_team_hilfe_aendern(h, con, daten, token):
-    h.antwort(200, {"hilfe": hilfe.team_aendern(con, _team_projekt(con, token), daten)})
+    h.antwort(200, {"hilfe": hilfe.team_aendern(con, _team_projekt(h, con, token), daten)})
 
 
 def api_notizen(h, con, daten):
@@ -937,11 +980,11 @@ def api_hilfe_aendern(h, con, daten, hid):
 
 
 def api_team_zaehler(h, con, daten, token):
-    h.antwort(200, anfragen.team_zaehler(con, _team_projekt(con, token)))
+    h.antwort(200, anfragen.team_zaehler(con, _team_projekt(h, con, token)))
 
 
 def api_team_anfragen_aendern(h, con, daten, token):
-    pid = _team_projekt(con, token)
+    pid = _team_projekt(h, con, token)
     if daten.get("aktion") == "neu":
         bild = tafel.bild_speichern(_daten_dir(h), daten["bild"]) if daten.get("bild") else None
         anfragen.anlegen(con, pid, daten, bild)
@@ -951,14 +994,14 @@ def api_team_anfragen_aendern(h, con, daten, token):
 
 
 def api_team_bestellung_lesen(h, con, daten, token):
-    pid = _team_projekt(con, token)
+    pid = _team_projekt(h, con, token)
     sicht = bestellung.team_sicht(con, pid)   # erst lesen (mit Neu-Marken), dann als gesehen merken
     bestellung.team_gesehen(con, pid)
     h.antwort(200, {"bestellung": sicht})
 
 
 def api_team_bestellung(h, con, daten, token):
-    pid = _team_projekt(con, token)
+    pid = _team_projekt(h, con, token)
     ergebnis = bestellung.team_aendern(con, pid, daten)
     h.antwort(200, dict(_team_anfragen(con, pid), ergebnis=ergebnis))
 
@@ -1023,11 +1066,11 @@ def api_anfrage_bearbeiten(h, con, daten, pid):
 
 
 def api_team_vorgang(h, con, daten, token, aid):
-    h.antwort(200, {"vorgang": anfragen.vorgang(con, _team_projekt(con, token), _ganzzahl(aid))})
+    h.antwort(200, {"vorgang": anfragen.vorgang(con, _team_projekt(h, con, token), _ganzzahl(aid))})
 
 
 def api_team_vorgang_aendern(h, con, daten, token, aid):
-    pid = _team_projekt(con, token)
+    pid = _team_projekt(h, con, token)
     aid = _ganzzahl(aid)
     if daten.get("aktion") == "nachricht":
         bild = tafel.bild_speichern(_daten_dir(h), daten["bild"]) if daten.get("bild") else None
@@ -1144,7 +1187,7 @@ def api_dokument(h, con, daten, pid, did):
 
 
 def api_team_dokument(h, con, daten, token, did):
-    _dokument(h, con, _team_projekt(con, token), did)
+    _dokument(h, con, _team_projekt(h, con, token), did)
 
 
 def api_phasen(h, con, daten, pid):
@@ -1297,7 +1340,7 @@ def api_wiederherstellung_verwerfen(h, con, daten):
 
 
 def api_team_extras(h, con, daten, token):
-    h.antwort(200, _extras(con, _team_projekt(con, token)))
+    h.antwort(200, _extras(con, _team_projekt(h, con, token)))
 
 
 
@@ -1321,11 +1364,11 @@ def _team_termine(con, pid):
 
 
 def api_team_termine(h, con, daten, token):
-    h.antwort(200, _team_termine(con, _team_projekt(con, token)))
+    h.antwort(200, _team_termine(con, _team_projekt(h, con, token)))
 
 
 def api_team_termin(h, con, daten, token):
-    _termin_aendern(h, con, _team_projekt(con, token), "team", "Team", daten)
+    _termin_aendern(h, con, _team_projekt(h, con, token), "team", "Team", daten)
 
 
 def api_projekt_termine(h, con, daten, pid):
@@ -1426,6 +1469,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/projekte/(\d+)/mitglieder", api_mitglied_anlegen),
     ("POST", r"/api/projekte/(\d+)/mitglieder/(\d+)", api_mitglied_aendern),
     ("POST", r"/api/projekte/(\d+)/link-erneuern", api_link_erneuern),
+    ("POST", r"/api/projekte/(\d+)/team-passwort", api_team_passwort),
     ("POST", r"/api/projekte/(\d+)/archivieren", api_archivieren),
     ("GET", r"/api/projekte/(\d+)/sheet", api_sheet),
     ("POST", r"/api/projekte/(\d+)/sheet", api_sheet_aendern),
@@ -1499,6 +1543,8 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/termine/ferien", api_ferien_anlegen),
     ("POST", r"/api/termine/ferien/(\d+)/entfernen", api_ferien_entfernen),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})", api_team),
+    ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/anmelden", api_team_anmelden),
+    ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/abmelden", api_team_abmelden),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/sheet", api_team_sheet),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/sheet", api_team_sheet_aendern),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/phasen", api_team_phasen),

@@ -67,9 +67,23 @@ def _mitglied_pruefen(m):
     return _text(m.get("vorname"), "einen Vornamen", laenge=60), _text(m.get("nachname"), "einen Nachnamen", laenge=60)
 
 
+def _haupt_pruefen(wert, ids):
+    """Hauptbetreuung: leer = keine, sonst eine der betreuenden Lehrkraefte."""
+    if wert in (None, "", 0, "0"):
+        return None
+    try:
+        wert = int(wert)
+    except (TypeError, ValueError):
+        raise ProjektFehler("Ungültige Hauptbetreuung.")
+    if wert not in ids:
+        raise ProjektFehler("Die Hauptbetreuung muss das Projekt auch betreuen.")
+    return wert
+
+
 def anlegen(con, wer, titel, klasse, start, ende, lehrkraefte, mitglieder, vorlage="standard", schuljahr=None,
-            beschreibung=""):
-    """Legt ein Projekt mit Phasen und Vorgabe-Tätigkeiten aus der Vorlage an. wer: Kuerzel der Lehrkraft."""
+            beschreibung="", hauptbetreuung=None):
+    """Legt ein Projekt mit Phasen und Vorgabe-Tätigkeiten aus der Vorlage an. wer: Kuerzel der Lehrkraft.
+    hauptbetreuung: Lehrkraft-ID (eine der betreuenden) oder None."""
     titel = _text(titel, "einen Projekttitel", laenge=80)
     klasse = _text(klasse, "eine Klasse", laenge=30)
     beschreibung = _text(beschreibung, "eine Beschreibung", pflicht=False, laenge=2000)
@@ -89,6 +103,7 @@ def anlegen(con, wer, titel, klasse, start, ende, lehrkraefte, mitglieder, vorla
     if len(ids) != con.execute("SELECT COUNT(*) FROM lehrkraft WHERE id IN (%s)" % ",".join("?" * len(ids)),
                                ids).fetchone()[0]:
         raise ProjektFehler("Unbekannte Lehrkraft.")
+    haupt = _haupt_pruefen(hauptbetreuung, ids)
     leute = [_mitglied_pruefen(m) for m in mitglieder or []]
 
     with db.transaktion(con):
@@ -97,6 +112,8 @@ def anlegen(con, wer, titel, klasse, start, ende, lehrkraefte, mitglieder, vorla
                           (titel, klasse, schuljahr, beschreibung, start.isoformat(), ende.isoformat(), neuer_token(),
                            db.jetzt()))
         pid = cur.lastrowid
+        if haupt is not None:
+            con.execute("UPDATE projekt SET hauptbetreuung = ? WHERE id = ?", (haupt, pid))
         con.executemany("INSERT INTO projekt_lehrkraft (projekt_id, lehrkraft_id) VALUES (?, ?)", [(pid, i) for i in ids])
         for pos, phase in enumerate(phasen):
             ph = con.execute("INSERT INTO phase (projekt_id, pos, name) VALUES (?, ?, ?)", (pid, pos, phase["name"])).lastrowid
@@ -308,6 +325,8 @@ def details(con, pid, ereignisse=50):
         "beschreibung": z["beschreibung"],
         "link_token": z["link_token"],
         "lehrkraft_ids": [r[0] for r in con.execute("SELECT lehrkraft_id FROM projekt_lehrkraft WHERE projekt_id = ?", (pid,))],
+        "hauptbetreuung": z["hauptbetreuung"],
+        "team_passwort": z["team_passwort"] or "",
         "mitglieder": _mitglieder(con, pid),
         "phasen": _struktur(con, pid),
         "verlauf": [{"zeit": e["zeit"], "wer_art": e["wer_art"], "wer": e["wer"], "art": e["art"],
@@ -319,7 +338,8 @@ def details(con, pid, ereignisse=50):
 
 
 def aendern(con, wer, pid, felder):
-    """Titel, Klasse, Schuljahr, Beschreibung, Zeitraum und betreuende Lehrkraefte aendern."""
+    """Titel, Klasse, Schuljahr, Beschreibung, Zeitraum, betreuende Lehrkraefte und Hauptbetreuung aendern.
+    Danach werden kuenftige Buchungen geprueft (z. B. Termine bei einer Nebenbetreuung, wenn die Hauptbetreuung da ist)."""
     alt = con.execute("SELECT * FROM projekt WHERE id = ?", (pid,)).fetchone()
     if alt is None:
         raise ProjektFehler("Dieses Projekt gibt es nicht.")
@@ -334,6 +354,7 @@ def aendern(con, wer, pid, felder):
     if neu["ende"] < neu["start"]:
         raise ProjektFehler("Das Projektende liegt vor dem Start.")
     geaendert = {k: v for k, v in neu.items() if v != alt[k]}
+    neu_betreuung = set()
     with db.transaktion(con):
         if geaendert:
             con.execute("UPDATE projekt SET %s WHERE id = ?" % ", ".join("%s = ?" % k for k in geaendert),
@@ -354,6 +375,18 @@ def aendern(con, wer, pid, felder):
                 kuerzel = [r[0] for r in con.execute("SELECT kuerzel FROM lehrkraft WHERE id IN (%s) ORDER BY kuerzel"
                                                      % ",".join("?" * len(ids)), ids)]
                 db.ereignis(con, pid, "lehrkraft", wer, "lehrkraefte_geaendert", lehrkraefte=kuerzel)
+                neu_betreuung.add("lehrkraefte_geaendert")
+        ids = [r[0] for r in con.execute("SELECT lehrkraft_id FROM projekt_lehrkraft WHERE projekt_id = ?", (pid,))]
+        haupt = _haupt_pruefen(felder["hauptbetreuung"], ids) if "hauptbetreuung" in felder else alt["hauptbetreuung"]
+        if haupt not in ids:   # wer das Projekt nicht mehr betreut, ist auch nicht mehr Hauptbetreuung
+            haupt = None
+        if haupt != alt["hauptbetreuung"]:
+            con.execute("UPDATE projekt SET hauptbetreuung = ? WHERE id = ?", (haupt, pid))
+            k = con.execute("SELECT kuerzel FROM lehrkraft WHERE id = ?", (haupt,)).fetchone() if haupt else None
+            db.ereignis(con, pid, "lehrkraft", wer, "hauptbetreuung_geaendert", kuerzel=k[0] if k else None)
+        if haupt != alt["hauptbetreuung"] or "lehrkraefte_geaendert" in neu_betreuung:
+            from . import termine   # hier, weil termine die Projekte braucht
+            termine._buchungen_pruefen(con, wer)
 
 
 def _schon_da(con, pid, vorname, nachname, ohne=None):
@@ -439,5 +472,5 @@ def team_sicht(con, token):
         "SELECT l.kuerzel, l.name FROM projekt_lehrkraft pl JOIN lehrkraft l ON l.id = pl.lehrkraft_id "
         "WHERE pl.projekt_id = ? ORDER BY l.name", (z["id"],))]
     return {"titel": z["titel"], "klasse": z["klasse"], "schuljahr": z["schuljahr"], "beschreibung": z["beschreibung"],
-            "start": z["start"], "ende": z["ende"], "lehrkraefte": lk,
+            "start": z["start"], "ende": z["ende"], "lehrkraefte": lk, "mit_passwort": bool(z["team_passwort"]),
             "mitglieder": _mitglieder(con, z["id"], nur_aktive=True), "phasen": _struktur(con, z["id"])}
