@@ -233,8 +233,9 @@ table.r-tab th.links { text-align: left; padding-left: 8px; font-family: var(--s
 .c.b.st-g::before, .m-b.st-g { background: var(--gruen); }
 /* Ampel nicht nur ueber die Farbe: Gelb gestreift, Rot kariert (auch bei Farbsehschwaeche unterscheidbar) */
 .c.b.st-y::before, .m-b.st-y { background: var(--gelb) repeating-linear-gradient(135deg, transparent 0 3px, rgba(0,0,0,.28) 3px 5px); }
-.c.b.st-r::before, .m-b.st-r { background: var(--rot) repeating-linear-gradient(45deg, transparent 0 3px, rgba(255,255,255,.55) 3px 4px),
-  repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.55) 3px 4px); }
+/* Bei mehreren Ebenen darf die Farbe nur in der letzten stehen, sonst verwirft der Browser alles (Rot war unsichtbar) */
+.c.b.st-r::before, .m-b.st-r { background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255,255,255,.55) 3px 4px),
+  repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.55) 3px 4px), var(--rot); }
 .c.b.ungeplant::before { opacity: .5; }
 .c .geist { position: absolute; left: 0; right: 0; top: 21px; height: 4px; background: var(--leise); opacity: .55; }
 .c .geist.g-anf { left: 4px; border-radius: 2px 0 0 2px; }

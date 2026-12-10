@@ -192,7 +192,7 @@ class MitProjekten(unittest.TestCase):
 
     def test_cockpit(self):
         ph = sheet.lesen(self.con, self.klima)["phasen"][1]["id"]
-        aid = self.team(self.klima, aktion="aufgabe_neu", phase_id=ph, titel="Lüfter auslegen")["aufgabe_id"]
+        aid = self.team(self.klima, aktion="aufgabe_neu", phase_id=ph, titel="Lüfter auslegen", verantwortlich_id=sheet.lesen(self.con, self.klima)["mitglieder"][0]["id"])["aufgabe_id"]
         lena = sheet.lesen(self.con, self.klima)["mitglieder"][0]["id"]
         self.team(self.klima, aktion="plan", aufgabe_id=aid, wochen=["2026-10-26", "2026-11-02"], wert=True)
         self.team(self.klima, aktion="ampel", aufgabe_id=aid, woche="2026-10-26", ampel="g")
@@ -223,7 +223,7 @@ class MitProjekten(unittest.TestCase):
     def test_aktivitaeten_je_team(self):
         ph = sheet.lesen(self.con, self.klima)["phasen"][1]["id"]
         lena = sheet.lesen(self.con, self.klima)["mitglieder"][0]["id"]
-        aid = self.team(self.klima, aktion="aufgabe_neu", phase_id=ph, titel="Lüfter auslegen")["aufgabe_id"]
+        aid = self.team(self.klima, aktion="aufgabe_neu", phase_id=ph, titel="Lüfter auslegen", verantwortlich_id=sheet.lesen(self.con, self.klima)["mitglieder"][0]["id"])["aufgabe_id"]
         for w in ("2026-10-26", "2026-11-02", "2026-11-09"):   # drei Planaenderungen kurz hintereinander: eine Zeile
             self.team(self.klima, aktion="plan", aufgabe_id=aid, wochen=[w], wert=True)
         self.team(self.klima, aktion="ende", aufgabe_id=aid, woche="2026-11-09")

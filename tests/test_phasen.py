@@ -38,7 +38,7 @@ class Phasen(unittest.TestCase):
     def test_aendern_und_wiederherstellen(self):
         # eine Taetigkeit des Teams unter "Bewerten"
         bewerten = self.ph("Realisieren")
-        sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": bewerten["id"], "titel": "Präsentation"})
+        sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": bewerten["id"], "titel": "Präsentation"})   # ohne Team geht es noch ohne Verantwortlichen
         n_bewerten = self.ph("Realisieren")["alle"]
         self.assertFalse(self.aendern(aktion="umbenennen", phase_id=self.ph("Planen")["id"], name="Konzept wählen")["ist_standard"])
         self.aendern(aktion="neu", name="Dokumentieren")

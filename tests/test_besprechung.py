@@ -90,7 +90,7 @@ class Besprechung(unittest.TestCase):
         self.assertNotIn("auftrag_ueberfaellig", [w["art"] for w in termine.warnungen(self.con, self.pid)])
 
     def test_kurzzusammenfassung(self):
-        aid = self.sh(aktion="aufgabe_neu", phase_id=self.planen, titel="Lüfter auslegen")["aufgabe_id"]
+        aid = self.sh(aktion="aufgabe_neu", phase_id=self.planen, titel="Lüfter auslegen", verantwortlich_id=self.lena)["aufgabe_id"]
         self.sh(aktion="verantwortlich", aufgabe_id=aid, mitglied_id=self.lena)
         self.sh(aktion="plan", aufgabe_id=aid, wochen=["2026-10-26", "2026-11-02"], wert=True)
         self.sh(aktion="ende", aufgabe_id=aid, woche="2026-11-02")
