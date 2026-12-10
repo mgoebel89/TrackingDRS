@@ -1389,7 +1389,8 @@ def _termin_aendern(h, con, pid, wer_art, wer, daten):
         termine.buchen(con, pid, wer_art, wer, daten.get("regel_id"), daten.get("datum"), daten.get("uhrzeit"))
     if wer_art == "team":
         return h.antwort(200, _team_termine(con, pid))
-    h.antwort(200, {"termine": termine.termin_sicht(con, pid, lehrkraft=True, wochen=6), "warnungen": termine.warnungen(con, pid)})
+    h.antwort(200, {"termine": termine.termin_sicht(con, pid, lehrkraft=True, wochen=6, fuer=h.konto(con)["id"]),
+                    "warnungen": termine.warnungen(con, pid)})
 
 
 def _team_termine(con, pid):
@@ -1408,8 +1409,8 @@ def api_team_termin(h, con, daten, token):
 
 
 def api_projekt_termine(h, con, daten, pid):
-    _k, pid = _projekt(h, con, pid)
-    h.antwort(200, {"termine": termine.termin_sicht(con, pid, lehrkraft=True, wochen=6),
+    k, pid = _projekt(h, con, pid)
+    h.antwort(200, {"termine": termine.termin_sicht(con, pid, lehrkraft=True, wochen=6, fuer=k["id"]),
                     "warnungen": termine.warnungen(con, pid)})
 
 
