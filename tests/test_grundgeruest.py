@@ -276,13 +276,15 @@ class Webserver(unittest.TestCase):
         a, d = self.anfrage("GET", "/api/projekte/%d/sheet" % pid)
         self.assertEqual(a.status, 200)
         phase = d["sheet"]["phasen"][0]["id"]
+        mid = d["sheet"]["mitglieder"][0]["id"]
         a, d = self.anfrage("POST", "/api/projekte/%d/sheet" % pid, {"aktion": "aufgabe_neu", "phase_id": phase, "titel": "X"})
         self.assertEqual(a.status, 403)
         a, d = self.anfrage("POST", "/api/projekte/%d/sheet" % pid, {"aktion": "meilenstein_neu", "woche": "2026-11-16",
                                                                    "titel": "Konstruktion fertig"})
         self.assertEqual(a.status, 200, d)
         self.assertEqual(d["sheet"]["meilensteine"][0]["titel"], "Konstruktion fertig")
-        a, d = self.anfrage("POST", "/api/t/%s/sheet" % token, {"aktion": "aufgabe_neu", "phase_id": phase, "titel": "X"}, cookie=False)
+        a, d = self.anfrage("POST", "/api/t/%s/sheet" % token, {"aktion": "aufgabe_neu", "phase_id": phase, "titel": "X", "verantwortlich_id": mid},
+                            cookie=False)
         self.assertEqual(a.status, 200, d)
         # verwerfen darf nur das Team (eigene Taetigkeiten), nicht die Lehrkraft
         eigene = next(x for ph in d["sheet"]["phasen"] for x in ph["aufgaben"] if not x["aus_vorlage"])

@@ -157,7 +157,7 @@ class Anfragen(Basis):
 
     def test_abnahme_im_verlauf_der_aufgabe(self):
         ph = sheet.lesen(self.con, self.klima)["phasen"][2]["id"]
-        auf = sheet.aendern(self.con, self.klima, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": "Verdrahten"})["aufgabe_id"]
+        auf = sheet.aendern(self.con, self.klima, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": "Verdrahten", "verantwortlich_id": sheet.lesen(self.con, self.klima)["mitglieder"][0]["id"]})["aufgabe_id"]
         aid = anfragen.anlegen(self.con, self.klima, {"art": "abnahme", "titel": "Netzteil prüfen", "aufgabe_id": auf})
         with self.assertRaises(projekte.ProjektFehler):   # nachbessern braucht einen Hinweis
             self.lk(aid, aktion="status", status="nachbessern")

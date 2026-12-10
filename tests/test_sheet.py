@@ -34,7 +34,7 @@ class Sheet(unittest.TestCase):
         return sheet.aendern(self.con, self.pid, "team", "Team", d)
 
     def aufgabe(self, titel="Lüfter auslegen"):
-        return self.team(aktion="aufgabe_neu", phase_id=self.planen_id, titel=titel)["aufgabe_id"]
+        return self.team(aktion="aufgabe_neu", phase_id=self.planen_id, titel=titel, verantwortlich_id=self.lena["id"])["aufgabe_id"]
 
     def finde(self, aid):
         for ph in sheet.lesen(self.con, self.pid)["phasen"]:
@@ -97,6 +97,24 @@ class Sheet(unittest.TestCase):
         projekte.mitglied_aendern(self.con, "gob", self.pid, self.lena["id"], {"aktiv": False})
         with self.assertRaises(projekte.ProjektFehler):
             self.team(aktion="verantwortlich", aufgabe_id=aid, mitglied_id=self.lena["id"])
+
+    def test_neue_taetigkeit_braucht_verantwortlichen(self):
+        """Seit 0.21.1: mit Teammitgliedern ist der Verantwortliche beim Anlegen Pflicht (Team und Lehrkraft)."""
+        for wer_art, wer in (("team", "Team"), ("lehrkraft", "gob")):
+            with self.assertRaises(projekte.ProjektFehler):
+                sheet.aendern(self.con, self.pid, wer_art, wer, {"aktion": "aufgabe_neu", "phase_id": self.planen_id, "titel": "Ohne"})
+        projekte.mitglied_aendern(self.con, "gob", self.pid, self.ben["id"], {"aktiv": False})
+        with self.assertRaises(projekte.ProjektFehler):   # nur aktive Mitglieder
+            self.team(aktion="aufgabe_neu", phase_id=self.planen_id, titel="Ben", verantwortlich_id=self.ben["id"])
+        aid = self.aufgabe("Mit Lena")
+        self.assertEqual(self.finde(aid)["verantwortlich_id"], self.lena["id"])
+        e = self.con.execute("SELECT daten FROM ereignis WHERE art = 'aufgabe_neu' ORDER BY id DESC").fetchone()[0]
+        self.assertIn('"kuerzel"', e)
+        # ganz am Anfang, ohne Team, geht es noch ohne
+        leer = projekte.anlegen(self.con, "gob", "Leer", "BSMT 22b", "2026-10-26", "2027-01-04", [self.con.execute("SELECT id FROM lehrkraft").fetchone()[0]], [])
+        ph = sheet.lesen(self.con, leer)["phasen"][0]["id"]
+        a2 = sheet.aendern(self.con, leer, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": "Start"})["aufgabe_id"]
+        self.assertIsNone(self.con.execute("SELECT verantwortlich_id FROM aufgabe WHERE id = ?", (a2,)).fetchone()[0])
 
     def test_verwerfen_sperrt_vorgaben_umbenennen_nur_lehrkraft(self):
         aid = self.aufgabe()

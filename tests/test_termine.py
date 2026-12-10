@@ -138,7 +138,8 @@ class Termine(unittest.TestCase):
 
     def aufgabe(self, pid, titel, plan=(), ende=None):
         ph = sheet.lesen(self.con, pid)["phasen"][1]["id"]
-        aid = sheet.aendern(self.con, pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": titel})["aufgabe_id"]
+        aid = sheet.aendern(self.con, pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": titel,
+                                                            "verantwortlich_id": sheet.lesen(self.con, pid)["mitglieder"][0]["id"]})["aufgabe_id"]
         if plan:
             sheet.aendern(self.con, pid, "team", "Team", {"aktion": "plan", "aufgabe_id": aid, "wochen": list(plan), "wert": True})
         if ende:
@@ -150,6 +151,7 @@ class Termine(unittest.TestCase):
 
     def test_warnungen(self):
         aid = self.aufgabe(self.klima, "Lüfter auslegen", plan=["2026-10-26", "2026-11-02"], ende="2026-10-26")
+        self.con.execute("UPDATE aufgabe SET verantwortlich_id = NULL WHERE id = ?", (aid,))   # angelegt vor 0.21.1
         a = self.arten(self.klima)
         self.assertEqual(a["termin_offen"], "hinweis")
         self.assertEqual(a["ampel_offen"], "hinweis")

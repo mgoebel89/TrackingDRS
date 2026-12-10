@@ -52,7 +52,7 @@ class Tafel(unittest.TestCase):
                              "VALUES (?, 'auftrag', 'Datenblatt suchen', '2026-10-30', '2026-10-27T09:00:00', 'lehrkraft', 'gob')", (self.pid,))
         ph = sheet.lesen(self.con, self.pid)["phasen"][1]["id"]
         lena = sheet.lesen(self.con, self.pid)["mitglieder"][0]["id"]
-        aid = sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": "Lüfter"})["aufgabe_id"]
+        aid = sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": "Lüfter", "verantwortlich_id": lena})["aufgabe_id"]
         sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "ampel", "aufgabe_id": aid, "woche": self.woche, "ampel": "y",
                                                            "problem": "zu laut", "massnahme": "anderen suchen", "verantwortlich_id": lena})
         self.team(aktion="eintrag_neu", art="frage", text="24 V?")

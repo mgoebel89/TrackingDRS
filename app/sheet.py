@@ -208,10 +208,13 @@ def aendern(con, pid, wer_art, wer, d):
             if ph is None:
                 raise ProjektFehler("Diese Phase gibt es nicht.")
             titel = _text(d.get("titel"), "einen Namen für die Tätigkeit", MAX_TITEL)
+            # Verantwortlich ist Pflicht, sobald das Team Mitglieder hat (0.21.1); ganz am Anfang geht es noch ohne
+            hat_team = con.execute("SELECT 1 FROM mitglied WHERE projekt_id = ? AND aktiv = 1", (pid,)).fetchone() is not None
+            m = _mitglied(con, pid, d.get("verantwortlich_id"), pflicht=hat_team)
             pos = con.execute("SELECT COALESCE(MAX(pos), -1) + 1 FROM aufgabe WHERE phase_id = ?", (ph["id"],)).fetchone()[0]
-            aid = con.execute("INSERT INTO aufgabe (projekt_id, phase_id, pos, titel, erstellt) VALUES (?, ?, ?, ?, ?)",
-                              (pid, ph["id"], pos, titel, db.jetzt())).lastrowid
-            ereignis("aufgabe_neu", aufgabe_id=aid, titel=titel, phase=ph["name"])
+            aid = con.execute("INSERT INTO aufgabe (projekt_id, phase_id, pos, titel, verantwortlich_id, erstellt) VALUES (?, ?, ?, ?, ?, ?)",
+                              (pid, ph["id"], pos, titel, m["id"] if m else None, db.jetzt())).lastrowid
+            ereignis("aufgabe_neu", aufgabe_id=aid, titel=titel, phase=ph["name"], **({"kuerzel": m["kuerzel"]} if m else {}))
             return {"aufgabe_id": aid}
 
         if aktion == "meilenstein_neu":

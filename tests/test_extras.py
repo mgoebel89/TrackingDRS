@@ -77,7 +77,7 @@ class Extras(unittest.TestCase):
         self.assertFalse(self.con.execute("SELECT 1 FROM ereignis WHERE daten LIKE '%Lena fehlt%'").fetchone())
 
     def test_vorlagen(self):
-        sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": self.planen, "titel": "Lüfter auslegen"})
+        sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": self.planen, "titel": "Lüfter auslegen", "verantwortlich_id": sheet.lesen(self.con, self.pid)["mitglieder"][0]["id"]})
         nur = extras.vorlage_speichern(self.con, self.pid, "Klima-Vorlage")
         mit = extras.vorlage_speichern(self.con, self.pid, "Klima mit Team", mit_team=True)
         self.assertNotEqual(nur, mit)
@@ -92,7 +92,7 @@ class Extras(unittest.TestCase):
         self.assertNotIn(nur, [v["schluessel"] for v in projekte.vorlagen(self.con)])
 
     def test_excel_export(self):
-        aid = sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": self.planen, "titel": "Lüfter <24 V> & Co"})["aufgabe_id"]
+        aid = sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": self.planen, "titel": "Lüfter <24 V> & Co", "verantwortlich_id": sheet.lesen(self.con, self.pid)["mitglieder"][0]["id"]})["aufgabe_id"]
         lena = sheet.lesen(self.con, self.pid)["mitglieder"][0]["id"]
         sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "plan", "aufgabe_id": aid, "wochen": ["2026-10-26", "2026-11-02"], "wert": True})
         sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "ende", "aufgabe_id": aid, "woche": "2026-11-02"})

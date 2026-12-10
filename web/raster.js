@@ -535,11 +535,18 @@ const Raster = (() => {
 
     async function aufgabeNeu(ph) {
       const titel = el('input', { required: true, maxlength: '120', placeholder: 'z. B. Lüfter auslegen' });
+      const aktive = S.sheet.mitglieder.filter(m => m.aktiv);
+      // Verantwortlich ist Pflicht, sobald das Team Mitglieder hat
+      const wer = aktive.length ? el('select', { required: true },
+        el('option', { value: '', text: 'bitte wählen …' }), aktive.map(m => el('option', { value: String(m.id), text: m.vorname + ' ' + m.nachname + ' (' + m.kuerzel + ')' }))) : null;
       const aid = await T.dialog({
         titel: 'Neue Tätigkeit · ' + ph.name, knopf: 'Anlegen',
-        inhalt: el('div', { class: 'felder' }, T.feld('Name der Tätigkeit', titel)),
+        inhalt: el('div', { class: 'felder' }, T.feld('Name der Tätigkeit', titel),
+          wer ? T.feld('Verantwortlich', wer) : el('p', { class: 'leise klein-text', text: 'Noch keine Teammitglieder eingetragen. Den Verantwortlichen wählst du später.' })),
         speichern: async () => {
-          const antwort = await T.api('POST', basis + '/sheet', { aktion: 'aufgabe_neu', phase_id: ph.id, titel: titel.value });
+          if (wer && !wer.value) throw new Error('Bitte einen Verantwortlichen aus dem Team wählen.');
+          const antwort = await T.api('POST', basis + '/sheet', { aktion: 'aufgabe_neu', phase_id: ph.id, titel: titel.value,
+            verantwortlich_id: wer ? Number(wer.value) : null });
           S.sheet = antwort.sheet; S.verlauf = {};
           return antwort.ergebnis.aufgabe_id;
         },
