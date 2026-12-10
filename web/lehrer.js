@@ -156,18 +156,27 @@ async function schuljahrArchivieren(jahre) {
 }
 
 // Betreuende Lehrkraefte mit Hauptbetreuung: die Auswahl erscheint ab zwei Lehrkraeften und bietet nur angehakte an
-function lehrkraftAuswahl(alle, gewaehlt, haupt) {
+// mitZeit: IDs der Lehrkraefte mit Projektzeit fuer die Klasse (nur beim Bearbeiten bekannt), sonst null
+function lehrkraftAuswahl(alle, gewaehlt, haupt, mitZeit, klasse) {
   const sichtbar = alle.filter(l => !l.gesperrt || gewaehlt.includes(l.id));
   const wahl = el('select', { name: 'hauptbetreuung' });
   const hauptFeld = T.feld('Hauptbetreuung', wahl, 'Pflicht-Besprechung nur bei der Hauptbetreuung. Hat sie in einer Woche keine ' +
     'Besprechung (z. B. Ausfall), können die Teams freiwillig bei den anderen buchen. „keine“: alle gleich, eine Besprechung je Woche bei irgendwem.');
   let vorher = haupt == null ? '' : String(haupt);
+  const ohneZeit = el('p', { class: 'fehlertext klein-text', hidden: true });
   const fs = el('fieldset', { class: 'felder', style: 'border:0;padding:0;margin:0' },
     el('legend', { class: 'etikett', text: 'Betreut von' }),
     sichtbar.map(l => el('label', { class: 'haken' },
       el('input', { type: 'checkbox', name: 'lehrkraft', value: String(l.id), checked: gewaehlt.includes(l.id) }),
       l.name + ' (' + l.kuerzel.toUpperCase() + ')')),
-    hauptFeld);
+    hauptFeld, ohneZeit);
+  const zeitPruefen = () => {
+    const l = alle.find(x => String(x.id) === wahl.value);
+    ohneZeit.hidden = !mitZeit || hauptFeld.hidden || !l || mitZeit.includes(l.id);
+    if (l) ohneZeit.textContent = '⚠ ' + l.name + ' hat keine Projektzeit für die Klasse ' + klasse +
+      '. Solange keine angelegt ist, wirkt die Hauptbetreuung nicht und die Teams buchen bei allen betreuenden Lehrkräften.';
+  };
+  wahl.addEventListener('change', zeitPruefen);
   const auffrischen = () => {
     if (wahl.options.length) vorher = wahl.value;
     const an = sichtbar.filter(l => fs.querySelector('input[name=lehrkraft][value="' + l.id + '"]').checked);
@@ -175,6 +184,7 @@ function lehrkraftAuswahl(alle, gewaehlt, haupt) {
       an.map(l => el('option', { value: String(l.id), text: l.name + ' (' + l.kuerzel.toUpperCase() + ')' })));
     wahl.value = an.some(l => String(l.id) === vorher) ? vorher : '';
     hauptFeld.hidden = an.length < 2;
+    zeitPruefen();
   };
   fs.addEventListener('change', e => { if (e.target.name === 'lehrkraft') auffrischen(); });
   auffrischen();
@@ -401,7 +411,7 @@ async function projektBearbeiten(p) {
       el('div', { class: 'felder zwei' }, T.feld('Klasse', f.klasse), T.feld('Schuljahr', f.schuljahr)),
       el('div', { class: 'felder zwei' }, T.feld('Start', f.start), T.feld('Ende', f.ende)),
       T.feld('Beschreibung', f.beschreibung),
-      lehrkraftAuswahl(alle, p.lehrkraft_ids, p.hauptbetreuung), tags.feld, test.feld),
+      lehrkraftAuswahl(alle, p.lehrkraft_ids, p.hauptbetreuung, p.mit_projektzeit, p.klasse), tags.feld, test.feld),
     speichern: form => T.api('POST', '/api/projekte/' + p.id, {
       titel: f.titel.value, klasse: f.klasse.value, schuljahr: f.schuljahr.value, start: f.start.value, ende: f.ende.value,
       beschreibung: f.beschreibung.value, lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form),

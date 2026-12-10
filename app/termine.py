@@ -315,8 +315,9 @@ def _kuerzel(con):
 
 # --- Sicht fuer Team und Lehrkraft auf die Termine eines Projekts ---
 
-def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False):
+def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False, fuer=None):
     """Die naechsten Projektwochen mit ihren Tagen und Terminen. Das Team sieht fremde Buchungen nur als 'belegt'.
+    fuer: Lehrkraft-ID; sie sieht den Teamnamen einer Buchung nur bei Projekten, die sie selbst betreut (0.21.2).
     aktuell: nur eine Woche, die laufende, solange sie noch einen Projekttag hat, sonst die naechste Projektwoche."""
     p = _projekt(con, pid)
     jetzt = db.jetzt()
@@ -324,6 +325,8 @@ def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False):
     von = montag(heute)
     alle = projekt_tage(con, p, von, von + (7 * wochen - 1) * TAG)
     ids = sorted({t["regel_id"] for t in alle})
+    eigene_projekte = {z[0] for z in con.execute("SELECT projekt_id FROM projekt_lehrkraft WHERE lehrkraft_id = ?", (fuer,))} \
+        if fuer is not None else set()
     belegt = {}
     if alle:
         for z in con.execute("SELECT b.projektzeit_id, b.datum, b.uhrzeit, b.projekt_id, p.titel FROM buchung b "
@@ -349,7 +352,7 @@ def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False):
                 vergangen = t["datum"] + "T" + u < jetzt[:16]
                 platz = {"uhrzeit": u, "status": status,
                          "buchbar": status == "frei" and not vergangen and (lehrkraft or (offen and not fest))}
-                if lehrkraft and z:
+                if lehrkraft and z and (fuer is None or z["projekt_id"] in eigene_projekte):
                     platz["team"] = z["titel"]
                 liste.append(platz)
             tage_aus.append({"regel_id": t["regel_id"], "datum": t["datum"], "lehrkraft": lk.get(t["lehrkraft_id"], "?"),
@@ -851,7 +854,27 @@ def warnungen(con, pid):
     if ohne:
         liste.append({"art": "verantwortlich_fehlt", "stufe": "hinweis",
                       "text": "%d geplante Tätigkeit%s ohne Verantwortlichen." % (len(ohne), "" if len(ohne) == 1 else "en")})
+    h = haupt_ohne_zeit(con, p)
+    if h:
+        liste.append({"art": "haupt_ohne_zeit", "stufe": "intern",
+                      "text": "Die Hauptbetreuung %s hat keine Projektzeit für die Klasse %s und wirkt deshalb nicht: die Teams "
+                              "buchen bei allen betreuenden Lehrkräften. Unter „Termine“ eine Projektzeit für genau diese "
+                              "Klasse anlegen." % (h, p["klasse"].strip())})
     return liste
+
+
+def haupt_ohne_zeit(con, p):
+    """Kuerzel der Hauptbetreuung, wenn sie gesetzt ist und noch betreut, aber fuer die Klasse keine aktive Projektzeit
+    hat (dann wird sie still uebergangen, siehe hauptbetreuung); sonst None."""
+    hid = p["hauptbetreuung"]
+    if not hid or not con.execute("SELECT 1 FROM projekt_lehrkraft WHERE projekt_id = ? AND lehrkraft_id = ?",
+                                  (p["id"], hid)).fetchone():
+        return None
+    regeln = projekt_regeln(con, p)
+    if not regeln or hauptbetreuung(con, p, regeln) is not None:   # ganz ohne Projektzeit sagt das schon die Projektseite
+        return None
+    z = con.execute("SELECT kuerzel FROM lehrkraft WHERE id = ?", (hid,)).fetchone()
+    return z[0].upper() if z else "?"
 
 
 # --- Version zum Buchungsschluss (laeuft jede Minute im Server) ---

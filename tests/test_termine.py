@@ -450,6 +450,33 @@ class Hauptbetreuung(unittest.TestCase):
         self.assertIsNone(projekte.details(self.con, self.pid)["hauptbetreuung"])
         self.assertTrue(self.tag("2026-11-09", self.b_mi)["plaetze"][0]["buchbar"])
 
+    def test_hauptbetreuung_ohne_projektzeit_warnt(self):
+        """0.21.2: Hat die Hauptbetreuung keine Projektzeit fuer die Klasse, wird sie still uebergangen. Das sagt jetzt
+        eine Warnung (nur Lehrkraefte) und der Dialog (mit_projektzeit)."""
+        self.assertNotIn("haupt_ohne_zeit", self.arten())
+        projekte.aendern(self.con, "gob", self.pid, {"hauptbetreuung": self.b["id"]})
+        self.assertNotIn("haupt_ohne_zeit", self.arten())
+        self.con.execute("UPDATE projektzeit SET aktiv = 0 WHERE id = ?", (self.b_mi,))
+        w = {x["art"]: x for x in termine.warnungen(self.con, self.pid)}
+        self.assertEqual(w["haupt_ohne_zeit"]["stufe"], "intern")
+        self.assertIn("SCU", w["haupt_ohne_zeit"]["text"])
+        self.assertEqual(projekte.details(self.con, self.pid)["mit_projektzeit"], [self.a["id"]])
+        # ohne Hauptbetreuung: keine Warnung
+        projekte.aendern(self.con, "gob", self.pid, {"hauptbetreuung": None})
+        self.assertNotIn("haupt_ohne_zeit", self.arten())
+
+    def test_fremde_teamnamen_nur_bei_eigenen_projekten(self):
+        """0.21.2: Bucht ein Team, das nur A betreut, einen Termin bei A, sieht B im gemeinsamen Projekt nur 'belegt'."""
+        fremd = projekte.anlegen(self.con, "gob", "Förderband", "BSMT 22b", "2026-10-26", "2027-01-04", [self.a["id"]], [])
+        termine.buchen(self.con, fremd, "team", "Team", self.a_mi, "2026-11-11", "08:30")
+
+        def platz(fuer):
+            w = next(w for w in termine.termin_sicht(self.con, self.pid, lehrkraft=True, wochen=4, fuer=fuer)["wochen"]
+                     if w["woche"] == "2026-11-09")
+            return next(t for t in w["tage"] if t["regel_id"] == self.a_mi)["plaetze"][0]
+        self.assertEqual((platz(self.b["id"])["status"], platz(self.b["id"]).get("team")), ("belegt", None))
+        self.assertEqual(platz(self.a["id"])["team"], "Förderband")
+
     def test_uebersicht_von_b_ohne_dieses_projekt(self):
         tage = termine.uebersicht(self.con, self.b, "2026-11-09", wochen=1)["tage"]
         self.assertEqual(tage[0]["ohne_termin"], [])

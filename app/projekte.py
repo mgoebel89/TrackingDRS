@@ -395,6 +395,9 @@ def details(con, pid, ereignisse=50):
         "link_token": z["link_token"],
         "lehrkraft_ids": [r[0] for r in con.execute("SELECT lehrkraft_id FROM projekt_lehrkraft WHERE projekt_id = ?", (pid,))],
         "hauptbetreuung": z["hauptbetreuung"],
+        # Lehrkraefte mit aktiver Projektzeit fuer die Klasse (Hinweis im Dialog, wenn die Hauptbetreuung keine hat)
+        "mit_projektzeit": sorted({r["lehrkraft_id"] for r in con.execute("SELECT lehrkraft_id, klasse FROM projektzeit WHERE aktiv = 1")
+                                   if r["klasse"].strip().lower() == z["klasse"].strip().lower()}),
         "team_passwort": z["team_passwort"] or "",
         "mitglieder": _mitglieder(con, pid),
         "phasen": _struktur(con, pid),
