@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 
 from . import db, termine
-from .projekte import ProjektFehler, montag
+from .projekte import ProjektFehler, montag, passt
 
 try:
     import icalendar
@@ -209,14 +209,27 @@ def faellige_abrufen(con, laden=herunterladen):
 
 # --- Eintraege fuer Cockpit und Kalender ---
 
-def meine_projekte(con, konto, klasse=None):
-    """Laufende Projekte, die die Lehrkraft betreut (Admins: nur die eigenen, das Cockpit ist persoenlich)."""
+def meine_projekte(con, konto, klasse=None, tag=None, haupt=False, mit_test=False):
+    """Laufende Projekte, die die Lehrkraft betreut (Admins: nur die eigenen, das Cockpit ist persoenlich). Filter: Klasse,
+    Tag, nur eigene Hauptbetreuung; Testprojekte nur mit mit_test."""
     return [p for p in con.execute("SELECT p.* FROM projekt p JOIN projekt_lehrkraft pl ON pl.projekt_id = p.id "
                                    "WHERE pl.lehrkraft_id = ? AND p.archiviert = 0 ORDER BY p.klasse, p.titel", (konto["id"],))
-            if not klasse or p["klasse"].strip().lower() == klasse.strip().lower()]
+            if (mit_test or not p["test"]) and passt(con, p, konto, klasse, tag, haupt)]
 
 
-def eintraege(con, konto, von, bis, klasse=None):
+def filter_angebot(con, konto, mit_test=False):
+    """Was die Filterleiste anbietet: Klassen und Tags der sichtbaren eigenen Projekte, Zahl der Testprojekte und
+    wie viele die Lehrkraft hauptbetreut."""
+    from .projekte import haupt_id, tags
+    alle = meine_projekte(con, konto, mit_test=True)
+    auswahl = [p for p in alle if mit_test or not p["test"]]
+    return {"klassen": sorted({p["klasse"] for p in auswahl}),
+            "tags": sorted({t for p in auswahl for t in tags(con, p["id"])}, key=str.lower),
+            "tests": sum(1 for p in alle if p["test"]), "eigene": len(auswahl),
+            "haupt": sum(1 for p in auswahl if haupt_id(con, p) == konto["id"])}
+
+
+def eintraege(con, konto, von, bis, klasse=None, tag=None, haupt=False, mit_test=False):
     """Alles fuer den Kalender zwischen von und bis (date): Dienst (nur eigener), Ferien, eigene Ausfaelle,
     Projekttage eigener Regeln (mit fehlenden Buchungen), Besprechungen und Meilensteine eigener Projekte."""
     v, b = von.isoformat(), bis.isoformat()
@@ -235,16 +248,17 @@ def eintraege(con, konto, von, bis, klasse=None):
         if not klasse or not f["klasse"] or f["klasse"].strip().lower() == klasse.strip().lower():
             liste.append({"art": "ausfall", "datum": f["von"], "bis": f["bis"], "titel": f["grund"], "klasse": f["klasse"]})
 
+    projekte = meine_projekte(con, konto, klasse, tag, haupt, mit_test)
+    sichtbar = {p["id"] for p in projekte}   # Testprojekte (ohne mit_test) und weggefilterte fehlen nicht
     jetzt = db.jetzt()
     wochen = ((montag(bis) - montag(von)).days // 7) + 1
     for t in termine.uebersicht(con, konto, montag(von).isoformat(), wochen)["tage"]:
         if not v <= t["datum"] <= b or t["entfaellt"] or (klasse and t["klasse"].strip().lower() != klasse.strip().lower()):
             continue
-        fehlen = [p["titel"] for p in t["ohne_termin"]] if jetzt >= t["schluss"] and not t["freiwillig"] else []
+        fehlen = [p["titel"] for p in t["ohne_termin"] if p["id"] in sichtbar] if jetzt >= t["schluss"] and not t["freiwillig"] else []
         liste.append({"art": "projekttag", "datum": t["datum"], "titel": t["klasse"], "zeit": t["fenster_von"],
                       "zeit_bis": t["fenster_bis"], "fehlen": fehlen})
 
-    projekte = meine_projekte(con, konto, klasse)
     ids = [p["id"] for p in projekte]
     if ids:
         frage = ",".join("?" * len(ids))

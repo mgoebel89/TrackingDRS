@@ -582,6 +582,11 @@ def api_vorlagen(h, con, daten):
     h.antwort(200, {"vorlagen": [{"schluessel": v["schluessel"], "name": v["name"]} for v in projekte.vorlagen(con)]})
 
 
+def api_tags(h, con, daten):
+    h.konto(con)
+    h.antwort(200, {"tags": projekte.alle_tags(con)})
+
+
 def _abfrage(h, name, vorgabe=None):
     return (urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query).get(name) or [vorgabe])[0]
 
@@ -589,9 +594,9 @@ def _abfrage(h, name, vorgabe=None):
 def api_projekte(h, con, daten):
     k = h.konto(con)
     liste = projekte.liste(con, k, archiviert=_abfrage(h, "archiv") == "1")
-    for p in liste:
-        p["warnungen"] = [w for w in termine.warnungen(con, p["id"]) if w["stufe"] != "hinweis"]
-    h.antwort(200, {"projekte": liste})
+    for p in liste:   # Testprojekte bleiben still
+        p["warnungen"] = [] if p["test"] else [w for w in termine.warnungen(con, p["id"]) if w["stufe"] != "hinweis"]
+    h.antwort(200, {"projekte": liste, "alle_tags": projekte.alle_tags(con)})
 
 
 def api_projekt_anlegen(h, con, daten):
@@ -599,7 +604,8 @@ def api_projekt_anlegen(h, con, daten):
     lehrkraefte = daten.get("lehrkraefte") or [k["id"]]
     pid = projekte.anlegen(con, k["kuerzel"], daten.get("titel"), daten.get("klasse"), daten.get("start"),
                            daten.get("ende"), lehrkraefte, daten.get("mitglieder") or [], daten.get("vorlage") or "standard",
-                           daten.get("schuljahr"), daten.get("beschreibung"), daten.get("hauptbetreuung"))
+                           daten.get("schuljahr"), daten.get("beschreibung"), daten.get("hauptbetreuung"),
+                           daten.get("tags"), bool(daten.get("test")))
     h.antwort(200, {"projekt": projekte.details(con, pid)})
 
 
@@ -615,6 +621,7 @@ def api_projekt(h, con, daten, pid):
     _k, pid = _projekt(h, con, pid)
     p = projekte.details(con, pid)
     p["warnungen"] = [w for w in termine.warnungen(con, pid) if w["stufe"] != "hinweis"]
+    p["alle_tags"] = projekte.alle_tags(con)
     h.antwort(200, {"projekt": p})
 
 
@@ -784,8 +791,14 @@ def api_basisplan(h, con, daten, pid):
 
 # --- Cockpit, Kalender, Aktivitaeten ---
 
+def _filter(h):
+    """Filter von Cockpit, Kalender und Aktivitaeten: Klasse, Tag, nur eigene Hauptbetreuung, Testprojekte zeigen."""
+    return {"klasse": _abfrage(h, "klasse"), "tag": _abfrage(h, "tag"), "haupt": _abfrage(h, "haupt") == "1",
+            "mit_test": _abfrage(h, "test") == "1"}
+
+
 def api_cockpit(h, con, daten):
-    h.antwort(200, cockpit.cockpit(con, h.konto(con), _abfrage(h, "klasse")))
+    h.antwort(200, cockpit.cockpit(con, h.konto(con), **_filter(h)))
 
 
 def api_kalender(h, con, daten):
@@ -793,14 +806,15 @@ def api_kalender(h, con, daten):
     von, bis = termine._datum(_abfrage(h, "von"), "den Beginn"), termine._datum(_abfrage(h, "bis"), "das Ende")
     if bis < von or (bis - von).days > 200:
         raise Fehler(400, "Ungültiger Zeitraum.")
-    h.antwort(200, {"eintraege": kalender.eintraege(con, k, von, bis, _abfrage(h, "klasse")),
-                    "dienst": kalender.abo_status(con, "dienst", k["id"])})
+    f = _filter(h)
+    h.antwort(200, {"eintraege": kalender.eintraege(con, k, von, bis, **f),
+                    "dienst": kalender.abo_status(con, "dienst", k["id"]), **kalender.filter_angebot(con, k, f["mit_test"])})
 
 
 def api_aktivitaeten(h, con, daten):
     k = h.konto(con)
     bereiche = [b for b in (_abfrage(h, "bereiche") or "").split(",") if b]
-    h.antwort(200, cockpit.aktivitaeten(con, k, _abfrage(h, "zeitraum", "besuch"), bereiche or None, _abfrage(h, "klasse")))
+    h.antwort(200, cockpit.aktivitaeten(con, k, _abfrage(h, "zeitraum", "besuch"), bereiche or None, **_filter(h)))
 
 
 def api_dienstkalender(h, con, daten):
@@ -1472,6 +1486,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/lehrkraefte", api_lehrkraft_anlegen),
     ("POST", r"/api/lehrkraefte/(\d+)", api_lehrkraft_aendern),
     ("GET", r"/api/vorlagen", api_vorlagen),
+    ("GET", r"/api/tags", api_tags),
     ("GET", r"/api/einstellungen", api_einstellungen),
     ("POST", r"/api/einstellungen/logo", api_logo),
     ("POST", r"/api/einstellungen/logo-entfernen", api_logo_entfernen),

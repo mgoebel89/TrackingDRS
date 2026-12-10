@@ -323,7 +323,8 @@ const Anfragen = (() => {
             el('button', { type: 'button', class: 'leicht', onclick: () => stichtagDialog(f) }, 'Stichtag'),
             el('button', { type: 'button', class: 'leicht', onclick: () => fensterBeenden(f) }, 'Beenden'))),
         el('div', { class: 'rollbar' }, el('table', { class: 'liste' }, el('tbody', {}, f.teams.map(t => el('tr', {},
-          el('td', {}, el('a', { href: '#projekt/' + t.projekt_id, text: t.titel })),
+          el('td', {}, el('a', { href: '#projekt/' + t.projekt_id, text: t.titel }),
+            t.test ? el('span', { class: 'chip test', style: 'margin-left:6px', title: 'Testprojekt: kommt nicht in die Sammelbestellung', text: 'Test' }) : null),
           el('td', {}, el('span', { class: 'chip' + (t.stand === 'eingereicht' ? ' blau' : ''), text: { eingereicht: 'eingereicht', geprueft: 'geprüft',
             sammelt: 'sammelt, noch nicht eingereicht', leer: 'nichts gesammelt' }[t.stand] })),
           el('td', { class: 'leise', text: (t.positionen === 1 ? '1 Position' : t.positionen + ' Positionen') + (t.offen ? ' · ' + t.offen + ' offen' : '') +
@@ -502,7 +503,8 @@ const Anfragen = (() => {
           el('thead', {}, el('tr', {}, ['Artikel', 'Bestellnr.', 'Menge', 'Preis', 'Teams'].map(t => el('th', { text: t })))),
           el('tbody', {}, g.zeilen.map(z => el('tr', {}, el('td', { text: z.artikel }), el('td', { class: 'mono', text: z.bestellnr }),
             el('td', { text: String(z.menge) }), el('td', { text: z.preis }), el('td', { text: z.teams.join(', ') }))))))))
-        : el('div', { class: 'leer', text: 'Noch keine Position zum Bestellen entschieden.' }));
+        : el('div', { class: 'leer', text: 'Noch keine Position zum Bestellen entschieden.' }),
+      (s.ausgelassen || []).length ? el('p', { class: 'leise klein-text', text: 'Nicht enthalten (Testprojekt): ' + s.ausgelassen.join(', ') }) : null);
   }
 
   // Reiter "Bestellung" auf der Projektseite: Sammelliste und eingereichte Listen dieses Teams

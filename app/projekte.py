@@ -67,6 +67,66 @@ def _mitglied_pruefen(m):
     return _text(m.get("vorname"), "einen Vornamen", laenge=60), _text(m.get("nachname"), "einen Nachnamen", laenge=60)
 
 
+MAX_TAGS = 8
+MAX_TAG = 24
+
+
+def tags_pruefen(con, wert):
+    """Tags aus einer Liste oder einem Text mit Kommas: gekuerzt, ohne Doppelte (Gross-/Kleinschreibung egal), hoechstens
+    MAX_TAGS. Gibt es ein Tag schon in einem anderen Projekt, gilt dessen Schreibweise (sonst zerfaellt der Filter)."""
+    if isinstance(wert, str):
+        wert = wert.split(",")
+    if not isinstance(wert, (list, tuple)):
+        raise ProjektFehler("Ungültige Tags.")
+    vorhanden = {z[0].lower(): z[0] for z in con.execute("SELECT DISTINCT tag FROM projekt_tag")}
+    tags, gesehen = [], set()
+    for t in wert:
+        t = " ".join(str(t or "").split()).lstrip("#")
+        if not t:
+            continue
+        if len(t) > MAX_TAG:
+            raise ProjektFehler("Ein Tag ist zu lang (höchstens %d Zeichen): %s" % (MAX_TAG, t[:30]))
+        if t.lower() in gesehen:
+            continue
+        gesehen.add(t.lower())
+        tags.append(vorhanden.get(t.lower(), t))
+    if len(tags) > MAX_TAGS:
+        raise ProjektFehler("Höchstens %d Tags je Projekt." % MAX_TAGS)
+    return sorted(tags, key=str.lower)
+
+
+def tags(con, pid):
+    return [z[0] for z in con.execute("SELECT tag FROM projekt_tag WHERE projekt_id = ? ORDER BY tag COLLATE NOCASE", (pid,))]
+
+
+def alle_tags(con):
+    """Alle vergebenen Tags (fuer die Vorschlaege beim Bearbeiten)."""
+    return [z[0] for z in con.execute("SELECT DISTINCT tag FROM projekt_tag ORDER BY tag COLLATE NOCASE")]
+
+
+def _tags_setzen(con, pid, liste):
+    con.execute("DELETE FROM projekt_tag WHERE projekt_id = ?", (pid,))
+    con.executemany("INSERT INTO projekt_tag (projekt_id, tag) VALUES (?, ?)", [(pid, t) for t in liste])
+
+
+def haupt_id(con, z):
+    """Wer auf den Karten als Hauptbetreuung erscheint: die gesetzte (wenn sie noch betreut), sonst die einzige
+    betreuende Lehrkraft; bei mehreren ohne Hauptbetreuung niemand (alle gleich)."""
+    ids = [r[0] for r in con.execute("SELECT lehrkraft_id FROM projekt_lehrkraft WHERE projekt_id = ?", (z["id"],))]
+    if z["hauptbetreuung"] in ids:
+        return z["hauptbetreuung"]
+    return ids[0] if len(ids) == 1 else None
+
+
+def passt(con, z, konto, klasse=None, tag=None, haupt=False):
+    """Filter im Cockpit und in der Projektuebersicht: Klasse, Tag, nur eigene Hauptbetreuung."""
+    if klasse and z["klasse"].strip().lower() != klasse.strip().lower():
+        return False
+    if tag and tag.lower() not in {t.lower() for t in tags(con, z["id"])}:
+        return False
+    return not haupt or haupt_id(con, z) == konto["id"]
+
+
 def _haupt_pruefen(wert, ids):
     """Hauptbetreuung: leer = keine, sonst eine der betreuenden Lehrkraefte."""
     if wert in (None, "", 0, "0"):
@@ -81,9 +141,9 @@ def _haupt_pruefen(wert, ids):
 
 
 def anlegen(con, wer, titel, klasse, start, ende, lehrkraefte, mitglieder, vorlage="standard", schuljahr=None,
-            beschreibung="", hauptbetreuung=None):
+            beschreibung="", hauptbetreuung=None, tag_liste=None, test=False):
     """Legt ein Projekt mit Phasen und Vorgabe-Tätigkeiten aus der Vorlage an. wer: Kuerzel der Lehrkraft.
-    hauptbetreuung: Lehrkraft-ID (eine der betreuenden) oder None."""
+    hauptbetreuung: Lehrkraft-ID (eine der betreuenden) oder None; tag_liste: Tags; test: Testprojekt."""
     titel = _text(titel, "einen Projekttitel", laenge=80)
     klasse = _text(klasse, "eine Klasse", laenge=30)
     beschreibung = _text(beschreibung, "eine Beschreibung", pflicht=False, laenge=2000)
@@ -105,6 +165,7 @@ def anlegen(con, wer, titel, klasse, start, ende, lehrkraefte, mitglieder, vorla
         raise ProjektFehler("Unbekannte Lehrkraft.")
     haupt = _haupt_pruefen(hauptbetreuung, ids)
     leute = [_mitglied_pruefen(m) for m in mitglieder or []]
+    neue_tags = tags_pruefen(con, tag_liste) if tag_liste else []
 
     with db.transaktion(con):
         cur = con.execute("INSERT INTO projekt (titel, klasse, schuljahr, beschreibung, start, ende, link_token, erstellt) "
@@ -114,6 +175,10 @@ def anlegen(con, wer, titel, klasse, start, ende, lehrkraefte, mitglieder, vorla
         pid = cur.lastrowid
         if haupt is not None:
             con.execute("UPDATE projekt SET hauptbetreuung = ? WHERE id = ?", (haupt, pid))
+        if test:
+            con.execute("UPDATE projekt SET test = 1 WHERE id = ?", (pid,))
+        if neue_tags:
+            _tags_setzen(con, pid, neue_tags)
         con.executemany("INSERT INTO projekt_lehrkraft (projekt_id, lehrkraft_id) VALUES (?, ?)", [(pid, i) for i in ids])
         for pos, phase in enumerate(phasen):
             ph = con.execute("INSERT INTO phase (projekt_id, pos, name) VALUES (?, ?, ?)", (pid, pos, phase["name"])).lastrowid
@@ -123,7 +188,8 @@ def anlegen(con, wer, titel, klasse, start, ende, lehrkraefte, mitglieder, vorla
         for vorname, nachname in leute:
             con.execute("INSERT INTO mitglied (projekt_id, vorname, nachname, kuerzel) VALUES (?, ?, ?, ?)",
                         (pid, vorname, nachname, _kuerzel(con, pid, vorname, nachname)))
-        db.ereignis(con, pid, "lehrkraft", wer, "projekt_angelegt", titel=titel, vorlage=vorlage)
+        db.ereignis(con, pid, "lehrkraft", wer, "projekt_angelegt", titel=titel, vorlage=vorlage,
+                    **({"tags": neue_tags} if neue_tags else {}), **({"test": True} if test else {}))
     return pid
 
 
@@ -140,9 +206,12 @@ def _kurz(con, z):
                                     "WHERE pl.projekt_id = ? ORDER BY l.kuerzel", (z["id"],))]
     anzahl = con.execute("SELECT COUNT(*) FROM mitglied WHERE projekt_id = ? AND aktiv = 1", (z["id"],)).fetchone()[0]
     letzte = con.execute("SELECT zeit FROM ereignis WHERE projekt_id = ? ORDER BY id DESC LIMIT 1", (z["id"],)).fetchone()
+    haupt = haupt_id(con, z)
+    h = con.execute("SELECT kuerzel FROM lehrkraft WHERE id = ?", (haupt,)).fetchone() if haupt else None
     return {"id": z["id"], "titel": z["titel"], "klasse": z["klasse"], "schuljahr": z["schuljahr"], "start": z["start"],
             "ende": z["ende"], "archiviert": bool(z["archiviert"]), "lehrkraefte": lk, "mitglieder": anzahl,
-            "zuletzt": letzte[0] if letzte else None}
+            "zuletzt": letzte[0] if letzte else None, "haupt": h[0] if h else None, "haupt_id": haupt,
+            "tags": tags(con, z["id"]), "test": bool(z["test"])}
 
 
 def liste(con, konto, archiviert=False):
@@ -338,7 +407,7 @@ def details(con, pid, ereignisse=50):
 
 
 def aendern(con, wer, pid, felder):
-    """Titel, Klasse, Schuljahr, Beschreibung, Zeitraum, betreuende Lehrkraefte und Hauptbetreuung aendern.
+    """Titel, Klasse, Schuljahr, Beschreibung, Zeitraum, betreuende Lehrkraefte, Hauptbetreuung, Tags und Testprojekt aendern.
     Danach werden kuenftige Buchungen geprueft (z. B. Termine bei einer Nebenbetreuung, wenn die Hauptbetreuung da ist)."""
     alt = con.execute("SELECT * FROM projekt WHERE id = ?", (pid,)).fetchone()
     if alt is None:
@@ -354,8 +423,15 @@ def aendern(con, wer, pid, felder):
     if neu["ende"] < neu["start"]:
         raise ProjektFehler("Das Projektende liegt vor dem Start.")
     geaendert = {k: v for k, v in neu.items() if v != alt[k]}
+    neue_tags = tags_pruefen(con, felder["tags"]) if "tags" in felder else None
     neu_betreuung = set()
     with db.transaktion(con):
+        if neue_tags is not None and neue_tags != tags(con, pid):
+            _tags_setzen(con, pid, neue_tags)
+            db.ereignis(con, pid, "lehrkraft", wer, "tags_geaendert", tags=neue_tags)
+        if "test" in felder and bool(felder["test"]) != bool(alt["test"]):
+            con.execute("UPDATE projekt SET test = ? WHERE id = ?", (1 if felder["test"] else 0, pid))
+            db.ereignis(con, pid, "lehrkraft", wer, "test_geaendert", test=bool(felder["test"]))
         if geaendert:
             con.execute("UPDATE projekt SET %s WHERE id = ?" % ", ".join("%s = ?" % k for k in geaendert),
                         list(geaendert.values()) + [pid])

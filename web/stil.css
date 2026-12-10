@@ -993,3 +993,17 @@ table.r-tab:focus-visible td.w.sel { box-shadow: inset 0 0 0 3px var(--blau); }
 .einspielen progress { width: 100%; height: 10px; }
 .gruppen-pw { border-top: 1px solid var(--linie); margin-top: 12px; padding-top: 10px; }
 .gruppen-pw .zeile { gap: 10px; flex-wrap: wrap; }
+
+/* Tags, Hauptbetreuung, Testprojekte (0.21.0) */
+.chip.tag { background: var(--karte); border-color: var(--linie-stark); color: var(--leise); font-weight: 600; }
+.chip.haupt { background: var(--karte); border-color: var(--blau-mittel); color: var(--blau); }
+.chip.haupt.ich { background: var(--blau-hell); }
+.chip.test { background: #fff3dc; border: 1px dashed var(--gelb); color: #8a5a00; }
+.projektkarte.ist-test { border-style: dashed; }
+.pk-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-vorschlaege { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-vorschlaege .chip { cursor: pointer; min-height: 0; }
+.filterleiste { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.matrix .chip { font-size: .7em; padding: 0 6px; margin-left: 4px; }
+.filterleiste select, .filterleiste button { min-height: 32px; padding: 4px 10px; font-size: .88em; width: auto; }
+.filterleiste button.an { background: var(--blau-hell); border-color: var(--blau-mittel); color: var(--blau); font-weight: 600; }

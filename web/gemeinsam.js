@@ -274,6 +274,35 @@ const T = {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   },
 
+  // Chips eines Projekts: Test, Hauptbetreuung (★, nur wenn mehrere betreuen oder es jemand anderes ist), Tags.
+  // p braucht test, haupt, haupt_id, tags; betreuende = Zahl der Lehrkraefte, ich = eigene Lehrkraft-ID.
+  projektChips(p, betreuende, ich) {
+    const chips = [];
+    if (p.test) chips.push(T.el('span', { class: 'chip test', title: 'Testprojekt: im Cockpit ausgeblendet, ohne Warnungen, nicht in Sammelbestellungen', text: 'Test' }));
+    if (p.haupt && (betreuende > 1 || p.haupt_id !== ich)) {
+      chips.push(T.el('span', { class: 'chip haupt' + (p.haupt_id === ich ? ' ich' : ''),
+        title: p.haupt_id === ich ? 'Du hast die Hauptbetreuung' : 'Hauptbetreuung: ' + p.haupt.toUpperCase(), text: '★ ' + p.haupt.toUpperCase() }));
+    }
+    (p.tags || []).forEach(t => chips.push(T.el('span', { class: 'chip tag', text: '#' + t })));
+    return chips;
+  },
+
+  // Eingabe fuer Tags: Komma-getrennt, darunter vorhandene Tags zum Antippen
+  tagEingabe(liste, alle) {
+    const eingabe = T.el('input', { maxlength: '220', value: (liste || []).join(', '), placeholder: 'z. B. Robotik, 2. Lehrjahr' });
+    const jetzt = () => eingabe.value.split(',').map(t => t.trim().replace(/^#+/, '')).filter(Boolean);
+    const vorschlaege = T.el('div', { class: 'tag-vorschlaege' });
+    const zeigen = () => {
+      const da = new Set(jetzt().map(t => t.toLowerCase()));
+      T.setzen(vorschlaege, (alle || []).filter(t => !da.has(t.toLowerCase())).map(t => T.el('button', { type: 'button', class: 'chip tag',
+        onclick: () => { eingabe.value = jetzt().concat(t).join(', '); zeigen(); } }, '+ #' + t)));
+    };
+    eingabe.addEventListener('input', zeigen);
+    zeigen();
+    return { feld: T.el('div', { class: 'stapel-eng' }, T.feld('Tags', eingabe, 'Komma-getrennt, höchstens 8. Zum Filtern in Cockpit und Projektübersicht.'),
+      vorschlaege), wert: jetzt };
+  },
+
   // Ereignis aus dem Verlauf als Satz
   verlaufText(e) {
     const d = e.daten || {};
@@ -286,6 +315,8 @@ const T = {
       lehrkraefte_geaendert: () => 'Betreuung jetzt: ' + d.lehrkraefte.map(k => k.toUpperCase()).join(', '),
       team_passwort: () => 'Gruppen-Passwort ' + d.aktion,
       hauptbetreuung_geaendert: () => d.kuerzel ? 'Hauptbetreuung jetzt: ' + d.kuerzel.toUpperCase() : 'Keine Hauptbetreuung mehr',
+      tags_geaendert: () => (d.tags || []).length ? 'Tags jetzt: ' + d.tags.map(t => '#' + t).join(' ') : 'Alle Tags entfernt',
+      test_geaendert: () => d.test ? 'Als Testprojekt markiert' : 'Kein Testprojekt mehr',
       mitglied_angelegt: () => 'Teammitglied ' + d.name + ' hinzugefügt',
       mitglied_geaendert: () => 'Teammitglied ' + d.name + (d.aktiv ? ' geändert' : ' deaktiviert'),
       link_erneuert: () => 'Team-Link erneuert, der alte gilt nicht mehr',

@@ -12,12 +12,39 @@ const Cockpit = (() => {
   const zahl = (n, eins, mehr) => n + ' ' + (n === 1 ? eins : mehr);
   const zuProjekt = id => () => { location.hash = 'projekt/' + id; };
 
-  function klassenWahl(klassen) {
-    if (klassen.length < 2) return null;
-    const wahl = el('select', { class: 'klein', 'aria-label': 'Klasse', onchange: ev => { S.klasse = ev.target.value; zeigen(); } },
-      el('option', { value: '', text: 'Alle Klassen' }), klassen.map(k => el('option', { value: k, text: k })));
-    wahl.value = S.klasse || '';
-    return wahl;
+  // Filter fuer Cockpit, Kalender und Aktivitaeten (alle drei teilen sich S.klasse, S.tag, S.haupt, S.test)
+  function filterQuery() {
+    return (S.klasse ? '&klasse=' + encodeURIComponent(S.klasse) : '') + (S.tag ? '&tag=' + encodeURIComponent(S.tag) : '')
+      + (S.haupt ? '&haupt=1' : '') + (S.test ? '&test=1' : '');
+  }
+
+  // a: Angebot vom Server (klassen, tags, tests, eigene, haupt)
+  function filterLeiste(a) {
+    const teile = [];
+    if (a.klassen.length > 1 || S.klasse) {
+      const wahl = el('select', { class: 'klein', 'aria-label': 'Klasse', onchange: ev => { S.klasse = ev.target.value; zeigen(); } },
+        el('option', { value: '', text: 'Alle Klassen' }), a.klassen.concat(S.klasse && !a.klassen.includes(S.klasse) ? [S.klasse] : [])
+          .map(k => el('option', { value: k, text: k })));
+      wahl.value = S.klasse || '';
+      teile.push(wahl);
+    }
+    if (a.tags.length || S.tag) {
+      const wahl = el('select', { class: 'klein', 'aria-label': 'Tag', onchange: ev => { S.tag = ev.target.value; zeigen(); } },
+        el('option', { value: '', text: 'Alle Tags' }), a.tags.concat(S.tag && !a.tags.includes(S.tag) ? [S.tag] : [])
+          .map(t => el('option', { value: t, text: '#' + t })));
+      wahl.value = S.tag || '';
+      teile.push(wahl);
+    }
+    const knopf = (an, text, titel, umschalten) => el('button', { type: 'button', class: 'klein' + (an ? ' an' : ''), 'aria-pressed': String(!!an),
+      title: titel, onclick: () => { umschalten(); zeigen(); } }, text);
+    if ((a.haupt && a.haupt < a.eigene) || S.haupt) {
+      teile.push(knopf(S.haupt, '★ Meine Hauptbetreuung', 'Nur Projekte, in denen du die Hauptbetreuung hast', () => { S.haupt = !S.haupt; }));
+    }
+    if (a.tests) {
+      teile.push(knopf(S.test, 'Testprojekte (' + a.tests + ')', S.test ? 'Testprojekte wieder ausblenden' : 'Testprojekte einblenden',
+        () => { S.test = !S.test; }));
+    }
+    return teile.length ? el('span', { class: 'filterleiste' }, teile) : null;
   }
 
   // Ein Eintrag im Kalender als kurzer Text
@@ -116,10 +143,12 @@ const Cockpit = (() => {
     const termin = !k.termin ? el('span', { class: 'fehlertext', text: 'nicht gebucht' })
       : k.termin.datum === heuteIso() ? el('b', { text: 'heute ' + k.termin.uhrzeit }) : T.kurzTag(k.termin.datum) + ' ' + k.termin.uhrzeit;
     const prozent = k.aufgaben ? Math.round(100 * k.erledigt / k.aufgaben) : 0;
-    return el('a', { class: 'karte projektkarte pk' + (k.warnungen.length ? ' achtung' : ''), href: '#projekt/' + k.id },
+    const chips = T.projektChips(k, k.betreuende, S.konto.id);
+    return el('a', { class: 'karte projektkarte pk' + (k.warnungen.length ? ' achtung' : '') + (k.test ? ' ist-test' : ''), href: '#projekt/' + k.id },
       el('div', { class: 'zeile' }, el('span', { class: 'punkt gross ' + (k.ampel ? k.ampel.ampel : 'ohne'),
         title: k.ampel ? 'Gesamtstatus ' + T.kwText(k.ampel.woche) + ': ' + AMPEL[k.ampel.ampel] : 'noch keine Ampel' }),
         el('h3', { text: k.titel }), el('span', { class: 'chip blau', text: k.klasse })),
+      chips.length ? el('div', { class: 'pk-chips' }, chips) : null,
       k.warnungen.length ? el('div', { class: 'pk-warn', text: '⚠ ' + k.warnungen[0].text + (k.warnungen.length > 1 ? ' (+' + (k.warnungen.length - 1) + ')' : '') }) : null,
       el('dl', { class: 'daten' },
         el('dt', { text: 'Verlauf' }), el('dd', {}, verlaufPunkte(k.verlauf.slice(-5))),
@@ -137,7 +166,8 @@ const Cockpit = (() => {
       el('tbody', {}, karten.map(k => {
         const je = Object.fromEntries(k.verlauf.map(v => [v.woche, v.ampel]));
         return el('tr', { class: k.warnungen.length ? 'achtung' : '' },
-          el('td', {}, el('a', { href: '#projekt/' + k.id, text: k.titel }), el('span', { class: 'leise', text: ' ' + k.klasse })),
+          el('td', {}, el('a', { href: '#projekt/' + k.id, text: k.titel }), el('span', { class: 'leise', text: ' ' + k.klasse }),
+            T.projektChips(k, k.betreuende, S.konto.id)),
           wochen.map(w => el('td', { class: 'mz', title: T.kwText(w) + ': ' + (AMPEL[je[w]] || (w in je ? 'keine Ampel' : 'kein Projekt')) },
             el('span', { class: 'punkt ' + (je[w] || (w in je ? 'ohne' : 'aus')) }))));
       }))));
@@ -145,7 +175,7 @@ const Cockpit = (() => {
 
   async function cockpitZeigen() {
     titelSetzen('Cockpit');
-    const c = await T.api('GET', '/api/cockpit' + (S.klasse ? '?klasse=' + encodeURIComponent(S.klasse) : ''));
+    const c = await T.api('GET', '/api/cockpit' + filterQuery().replace('&', '?'));
     const heute = new Date();
     const projekte = el('section', { class: 'karte stapel-eng' },
       el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Projekte' }),
@@ -153,12 +183,12 @@ const Cockpit = (() => {
         el('span', { class: 'rechts umschalter' },
           ['karten', 'matrix'].map(a => el('button', { type: 'button', class: S.cockpitAnsicht === a ? 'an' : '',
             onclick: () => { S.cockpitAnsicht = a; zeigen(); } }, a === 'karten' ? 'Karten' : 'Ampel-Matrix')))),
-      !c.karten.length ? el('div', { class: 'leer', text: 'Keine laufenden Projekte.' })
+      !c.karten.length ? el('div', { class: 'leer', text: S.klasse || S.tag || S.haupt ? 'Kein laufendes Projekt passt zum Filter.' : 'Keine laufenden Projekte.' })
         : S.cockpitAnsicht === 'matrix' ? matrix(c.karten) : el('div', { class: 'raster' }, c.karten.map(projektkarte)));
     T.setzen(inhalt,
       el('div', { class: 'werkzeug' }, el('h1', { class: 'dreieck', text: 'Cockpit' }),
         el('span', { class: 'leise', text: heute.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) +
-          ' · KW ' + T.kw(heute) }), klassenWahl(c.klassen)),
+          ' · KW ' + T.kw(heute) }), filterLeiste(c)),
       S.update ? el('a', { class: 'update-hinweis', href: '#einstellungen' }, '⬆ Neue Version ' + (S.update.version || '') +
         ' verfügbar – in den Einstellungen ansehen und installieren') : null,
       S.vpn && (S.vpn.ergebnis === 'offen' || S.vpn.alt) ? el('a', { class: 'update-hinweis vpn-warnung', href: '#einstellungen' },
@@ -179,8 +209,7 @@ const Cockpit = (() => {
     const monate = ansicht === 'halbjahr' ? 6 : 1;
     const ende = new Date(erster.getFullYear(), erster.getMonth() + monate, 0);
     const von = T.isoDatum(erster), bis = T.isoDatum(ende);
-    const k = (S.klasse ? '&klasse=' + encodeURIComponent(S.klasse) : '');
-    const d = await T.api('GET', '/api/kalender?von=' + von + '&bis=' + bis + k);
+    const d = await T.api('GET', '/api/kalender?von=' + von + '&bis=' + bis + filterQuery());
     const tage = jeTag(d.eintraege, von, bis);
     const blaettern = n => { S.kalMonat = T.isoDatum(new Date(erster.getFullYear(), erster.getMonth() + n, 1)); zeigen(); };
     const titel = ansicht === 'monat' ? MONATE[erster.getMonth()] + ' ' + erster.getFullYear()
@@ -191,7 +220,7 @@ const Cockpit = (() => {
           el('a', { class: 'knopf' + (a === ansicht ? ' an' : ''), href: '#kalender/' + a }, t))),
         el('button', { type: 'button', 'aria-label': 'zurück', onclick: () => blaettern(-monate) }, '‹'),
         el('button', { type: 'button', onclick: () => { S.kalMonat = null; zeigen(); } }, 'Heute'),
-        el('button', { type: 'button', 'aria-label': 'weiter', onclick: () => blaettern(monate) }, '›')),
+        el('button', { type: 'button', 'aria-label': 'weiter', onclick: () => blaettern(monate) }, '›'), filterLeiste(d)),
       el('section', { class: 'karte stapel-eng' },
         el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: titel }), el('span', { class: 'rechts' }, dienstStand(d.dienst))),
         ansicht === 'monat' ? monatsRaster(erster, tage) : halbjahr(erster, tage), legende()));
@@ -286,7 +315,8 @@ const Cockpit = (() => {
     if (k.erledigt) zahlen.push('✓ ' + k.erledigt + ' erledigt');
     return el('section', { class: 'karte akt-karte' + (k.hinweise.some(h => h.art === 'ampel_r' || h.art === 'nachricht') ? ' achtung' : '') },
       el('div', { class: 'zeile' }, el('span', { class: 'punkt gross ' + (k.ampel || 'ohne'), title: k.ampel ? 'Gesamtstatus: ' + AMPEL[k.ampel] : 'noch keine Ampel' }),
-        el('a', { class: 'akt-titel', href: '#projekt/' + k.id, text: k.titel }), el('span', { class: 'chip blau', text: k.klasse })),
+        el('a', { class: 'akt-titel', href: '#projekt/' + k.id, text: k.titel }), el('span', { class: 'chip blau', text: k.klasse }),
+        k.test ? el('span', { class: 'chip test', text: 'Test' }) : null),
       k.hinweise.length ? el('div', { class: 'akt-hinweise' }, k.hinweise.slice(0, 6).map(h => hinweisZeile(h, k)),
         k.hinweise.length > 6 ? el('div', { class: 'leise klein-text', text: '+ ' + (k.hinweise.length - 6) + ' weitere Hinweise' }) : null) : null,
       el('div', { class: 'akt-zahlen leise', text: zahlen.join(' · ') + (k.ausgeblendet ? ' · ' + k.ausgeblendet + ' ausgeblendet' : '') }),
@@ -297,12 +327,12 @@ const Cockpit = (() => {
   async function aktivitaetenZeigen() {
     titelSetzen('Aktivitäten');
     const E = aktivitaetenEinstellungen();
-    const url = '/api/aktivitaeten?zeitraum=' + E.zeitraum + '&bereiche=' + E.bereiche.join(',') + (S.klasse ? '&klasse=' + encodeURIComponent(S.klasse) : '');
+    const url = '/api/aktivitaeten?zeitraum=' + E.zeitraum + '&bereiche=' + E.bereiche.join(',') + filterQuery();
     const d = await T.api('GET', url);
     const neu = (aendern) => { aendern(); aktivitaetenMerken(); zeigen(); };
     const seitText = E.zeitraum === 'besuch' ? 'Neu seit deinem letzten Besuch: ' + T.zeitText(d.seit) : 'seit ' + T.zeitText(d.seit);
     T.setzen(inhalt,
-      el('div', { class: 'werkzeug' }, el('h1', { class: 'dreieck', text: 'Aktivitäten' }), klassenWahl(d.klassen)),
+      el('div', { class: 'werkzeug' }, el('h1', { class: 'dreieck', text: 'Aktivitäten' }), filterLeiste(d)),
       el('div', { class: 'akt-filter' },
         el('span', { class: 'umschalter' }, ZEITRAEUME.map(([k, t]) => el('button', { type: 'button', class: E.zeitraum === k ? 'an' : '',
           onclick: () => neu(() => { E.zeitraum = k; }) }, t))),

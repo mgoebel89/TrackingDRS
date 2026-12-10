@@ -53,8 +53,15 @@ def karte(con, p, heute):
                             (pid, (heute - TAG).isoformat())).fetchall())
     warnungen = sorted((w for w in termine.warnungen(con, pid) if w["stufe"] != "hinweis"),
                        key=lambda w: WICHTIG.get(w["art"], 9))
+    if p["test"]:   # Testprojekte bleiben still
+        warnungen = []
+    from . import projekte   # hier: projekte braucht spaeter termine, termine das Cockpit nicht
+    haupt = projekte.haupt_id(con, p)
+    hk = con.execute("SELECT kuerzel FROM lehrkraft WHERE id = ?", (haupt,)).fetchone() if haupt else None
     return {
         "id": pid, "titel": p["titel"], "klasse": p["klasse"], "ampel": ampel, "verlauf": verlauf,
+        "tags": projekte.tags(con, pid), "test": bool(p["test"]), "haupt": hk[0] if hk else None, "haupt_id": haupt,
+        "betreuende": con.execute("SELECT COUNT(*) FROM projekt_lehrkraft WHERE projekt_id = ?", (pid,)).fetchone()[0],
         "aufgaben": anzahl, "erledigt": erledigt,
         "meilenstein": {"titel": ms["titel"], "woche": ms["woche"]} if ms else None,
         "termin": {"datum": termin["datum"], "uhrzeit": termin["uhrzeit"]} if termin else None,
@@ -73,16 +80,18 @@ def _seit_letzter_besprechung(con, pid, heute):
     return ("Raster %s nicht geändert" % wann) if n == 0 else "%s %s" % (_zahl(n, "Änderung", "Änderungen"), wann)
 
 
-def cockpit(con, konto, klasse=None):
+def cockpit(con, konto, klasse=None, tag=None, haupt=False, mit_test=False):
+    """Filter: Klasse, Tag, nur eigene Hauptbetreuung. Testprojekte nur mit mit_test, und auch dann ohne Handlungsbedarf."""
     jetzt = db.jetzt()
     heute = datetime.date.fromisoformat(jetzt[:10])
-    alle = kalender.meine_projekte(con, konto)
-    projekte = [p for p in alle if not klasse or p["klasse"].strip().lower() == klasse.strip().lower()]
+    projekte = kalender.meine_projekte(con, konto, klasse, tag, haupt, mit_test)
     karten, heute_liste, erledigen, blick = [], [], [], []
     ohne_regel = set()
     for p in projekte:
         k = karte(con, p, heute)
         karten.append(k)
+        if p["test"]:   # sichtbar, aber still: kein Handlungsbedarf
+            continue
         if k["termin"] and k["termin"]["datum"] == heute.isoformat():
             heute_liste.append({"uhrzeit": k["termin"]["uhrzeit"], "projekt_id": p["id"], "titel": p["titel"],
                                 "text": _seit_letzter_besprechung(con, p["id"], heute),
@@ -120,8 +129,8 @@ def cockpit(con, konto, klasse=None):
     von = montag(heute)
     return {
         "jetzt": jetzt, "heute": heute_liste, "erledigen": erledigen, "blick": blick, "karten": karten,
-        "kalender": kalender.eintraege(con, konto, von, von + 13 * TAG, klasse), "von": von.isoformat(),
-        "klassen": sorted({p["klasse"] for p in alle}), "dienst": kalender.abo_status(con, "dienst", konto["id"]),
+        "kalender": kalender.eintraege(con, konto, von, von + 13 * TAG, klasse, tag, haupt, mit_test), "von": von.isoformat(),
+        "dienst": kalender.abo_status(con, "dienst", konto["id"]), **kalender.filter_angebot(con, konto, mit_test),
     }
 
 
@@ -227,29 +236,30 @@ def _hinweise(ereignisse):
     return hinweise
 
 
-def aktivitaeten(con, konto, zeitraum="besuch", bereiche=None, klasse=None):
+def aktivitaeten(con, konto, zeitraum="besuch", bereiche=None, klasse=None, tag=None, haupt=False, mit_test=False):
     """Je betreutem Projekt: Hinweise (Wichtiges), Zahlen je Bereich und die verdichteten Einzelheiten (neueste zuerst)
     seit dem Beginn des Zeitraums. Projekte ohne sichtbare Aenderung kommen gesammelt in 'ruhig'."""
     seit = aktivitaeten_seit(con, konto, zeitraum)
     bereiche = [b for b in (bereiche or STANDARD_BEREICHE) if b in BEREICHE or b == "sonstiges"]
     diese = montag(datetime.date.fromisoformat(db.jetzt()[:10])).isoformat()
     karten, ruhig = [], []
-    for p in kalender.meine_projekte(con, konto, klasse):
+    for p in kalender.meine_projekte(con, konto, klasse, tag, haupt, mit_test):
         alle = [{"id": e["id"], "zeit": e["zeit"], "wer_art": e["wer_art"], "wer": e["wer"], "art": e["art"], "daten": json.loads(e["daten"])}
                 for e in con.execute("SELECT * FROM ereignis WHERE projekt_id = ? AND zeit > ? ORDER BY id", (p["id"], seit))]
         sichtbar = [e for e in alle if bereich(e["art"]) in bereiche]
         if not sichtbar:
-            ruhig.append({"id": p["id"], "titel": p["titel"], "klasse": p["klasse"], "ausgeblendet": len(alle)})
+            ruhig.append({"id": p["id"], "titel": p["titel"], "klasse": p["klasse"], "test": bool(p["test"]), "ausgeblendet": len(alle)})
             continue
         zahlen = {}
         for e in sichtbar:
             zahlen[bereich(e["art"])] = zahlen.get(bereich(e["art"]), 0) + 1
         gesamt = gesamt_je_woche(con, p["id"])
         bisher = sorted(w for w in gesamt if w <= diese)
-        karten.append({"id": p["id"], "titel": p["titel"], "klasse": p["klasse"], "ampel": gesamt[bisher[-1]] if bisher else None,
+        karten.append({"id": p["id"], "titel": p["titel"], "klasse": p["klasse"], "test": bool(p["test"]),
+                       "ampel": gesamt[bisher[-1]] if bisher else None,
                        "hinweise": _hinweise(sichtbar), "zahlen": zahlen,
                        "erledigt": sum(1 for e in sichtbar if e["art"] == "erledigt"),
                        "ereignisse": list(reversed(_verdichten(sichtbar))), "ausgeblendet": len(alle) - len(sichtbar)})
     karten.sort(key=lambda k: (min([RANG_HINWEIS.get(h["art"], 9) for h in k["hinweise"]] or [10]), -len(k["ereignisse"]), k["titel"]))
     return {"seit": seit, "zeitraum": zeitraum, "bereiche": bereiche, "karten": karten, "ruhig": ruhig,
-            "klassen": sorted({p["klasse"] for p in kalender.meine_projekte(con, konto)})}
+            **kalender.filter_angebot(con, konto, mit_test)}
