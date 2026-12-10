@@ -3,7 +3,7 @@
 'use strict';
 const { el } = T;
 const S = { konto: null, lehrkraefte: null, vorlagen: null, teamPort: null, terminVon: null,
-  klasse: '', cockpitAnsicht: 'karten', kalMonat: null, aktFilter: null };
+  klasse: '', tag: '', haupt: false, test: false, cockpitAnsicht: 'karten', kalMonat: null, aktFilter: null };
 const inhalt = document.getElementById('inhalt');
 
 
@@ -88,32 +88,59 @@ async function zeigen() {
 // --- Projekte ---
 
 function projektkarte(p) {
-  return el('a', { class: 'karte projektkarte', href: '#projekt/' + p.id },
+  const chips = T.projektChips(p, p.lehrkraefte.length, S.konto.id);
+  return el('a', { class: 'karte projektkarte' + (p.test ? ' ist-test' : ''), href: '#projekt/' + p.id },
     el('div', { class: 'zeile' }, el('span', { class: 'chip blau', text: p.klasse }), el('span', { class: 'leise', text: p.schuljahr }),
       p.warnungen && p.warnungen.length ? el('span', { class: 'chip rot', title: p.warnungen.map(w => w.text).join('\n'),
         text: '⚠ ' + p.warnungen.length }) : null),
     el('h3', { text: p.titel }),
+    chips.length ? el('div', { class: 'pk-chips' }, chips) : null,
     el('dl', { class: 'daten' },
       el('dt', { text: 'Zeitraum' }), el('dd', { text: T.zeitraum(p.start, p.ende) }),
       el('dt', { text: 'Team' }), el('dd', { text: !p.mitglieder ? 'noch nicht eingetragen' : p.mitglieder === 1 ? '1 Mitglied' : p.mitglieder + ' Mitglieder' }),
-      el('dt', { text: 'Betreut von' }), el('dd', { text: p.lehrkraefte.map(k => k.toUpperCase()).join(', ') }),
+      el('dt', { text: 'Betreut von' }), el('dd', { text: p.lehrkraefte.map(k => k.toUpperCase() +
+        (p.lehrkraefte.length > 1 && k === p.haupt ? ' ★' : '')).join(', ') }),
       el('dt', { text: 'Zuletzt' }), el('dd', { text: T.zeitText(p.zuletzt) || '–' })));
+}
+
+// Filter der Projektuebersicht (Tag, eigene Hauptbetreuung) laufen im Browser, sie teilen sich S.tag und S.haupt mit dem Cockpit
+function projektFilter(alle) {
+  const tags = [...new Set(alle.flatMap(p => p.tags))].sort((a, b) => a.localeCompare(b, 'de'));
+  const haupt = alle.filter(p => p.haupt_id === S.konto.id).length;
+  const teile = [];
+  if (tags.length || S.tag) {
+    const wahl = el('select', { 'aria-label': 'Tag', onchange: ev => { S.tag = ev.target.value; zeigen(); } },
+      el('option', { value: '', text: 'Alle Tags' }), tags.concat(S.tag && !tags.includes(S.tag) ? [S.tag] : []).map(t => el('option', { value: t, text: '#' + t })));
+    wahl.value = S.tag;
+    teile.push(wahl);
+  }
+  if ((haupt && haupt < alle.length) || S.haupt) {
+    teile.push(el('button', { type: 'button', class: S.haupt ? 'an' : '', 'aria-pressed': String(S.haupt),
+      title: 'Nur Projekte, in denen du die Hauptbetreuung hast', onclick: () => { S.haupt = !S.haupt; zeigen(); } }, '★ Meine Hauptbetreuung'));
+  }
+  const tag = (S.tag || '').toLowerCase();
+  const liste = alle.filter(p => (!tag || p.tags.some(t => t.toLowerCase() === tag)) && (!S.haupt || p.haupt_id === S.konto.id));
+  return { leiste: teile.length ? el('span', { class: 'filterleiste' }, teile) : null, liste };
 }
 
 async function projekteZeigen(archiv) {
   titelSetzen(archiv ? 'Archiv' : 'Projekte');
-  const { projekte } = await T.api('GET', '/api/projekte' + (archiv ? '?archiv=1' : ''));
+  const { projekte: alle } = await T.api('GET', '/api/projekte' + (archiv ? '?archiv=1' : ''));
+  const filter = projektFilter(alle);
+  const projekte = filter.liste;
   const jahre = [...new Set(projekte.map(p => p.schuljahr))].sort().reverse();
   T.setzen(inhalt,
     el('div', { class: 'werkzeug' },
       el('h1', { class: 'dreieck', text: archiv ? 'Archiv' : 'Projekte' }),
-      archiv || !projekte.length ? null : el('button', { type: 'button', onclick: () => schuljahrArchivieren(jahre) }, 'Schuljahr archivieren …'),
+      filter.leiste,
+      archiv || !alle.length ? null : el('button', { type: 'button', onclick: () => schuljahrArchivieren([...new Set(alle.map(p => p.schuljahr))].sort().reverse()) },
+        'Schuljahr archivieren …'),
       archiv ? null : el('button', { class: 'haupt', type: 'button', onclick: neuesProjekt }, '+ Neues Projekt')),
     archiv ? el('p', { class: 'leise', text: 'Archivierte Projekte sind nur noch lesbar, der Team-Link ist aus. Endgültig löschen geht auf der Projektseite.' }) : null,
     projekte.length ? jahre.map(j => el('section', { class: 'stapel-eng' },
       jahre.length > 1 || archiv ? el('h2', { class: 'etikett schuljahr', text: 'Schuljahr ' + j }) : null,
       el('div', { class: 'raster' }, projekte.filter(p => p.schuljahr === j).map(projektkarte))))
-      : el('div', { class: 'leer', text: archiv ? 'Keine archivierten Projekte.'
+      : el('div', { class: 'leer', text: alle.length ? 'Kein Projekt passt zum Filter.' : archiv ? 'Keine archivierten Projekte.'
         : 'Noch keine Projekte. Lege mit „Neues Projekt“ das erste an.' }));
 }
 
@@ -168,9 +195,17 @@ function gewaehlteLehrkraefte(form) {
   return ids;
 }
 
+// Testprojekt: eigener Haken mit Erklaerung
+function testHaken(an) {
+  const haken = el('input', { type: 'checkbox', checked: !!an });
+  return { haken, feld: el('label', { class: 'haken' }, haken, el('span', {}, 'Testprojekt ',
+    el('span', { class: 'leise klein-text', text: '(im Cockpit ausgeblendet, keine Warnungen, nicht in Sammelbestellungen)' }))) };
+}
+
 async function neuesProjekt() {
-  const alle = await lehrkraefte();
+  const [alle, { tags: alleTags }] = await Promise.all([lehrkraefte(), T.api('GET', '/api/tags')]);
   if (!S.vorlagen) S.vorlagen = (await T.api('GET', '/api/vorlagen')).vorlagen;
+  const tags = T.tagEingabe([], alleTags), test = testHaken(false);
   const heute = new Date();
   const montag = new Date(heute); montag.setDate(heute.getDate() - ((heute.getDay() + 6) % 7));
   const ende = new Date(montag); ende.setDate(montag.getDate() + 7 * 20);
@@ -191,12 +226,12 @@ async function neuesProjekt() {
       el('div', { class: 'felder zwei' }, T.feld('Start', f.start, 'zählt ab dem Montag dieser Woche'), T.feld('Ende', f.ende)),
       T.feld('Vorlage', f.vorlage),
       el('p', { class: 'leise klein-text', text: 'Die Namen trägt das Team beim ersten Öffnen des Team-Links selbst ein.' }),
-      lehrkraftAuswahl(alle, [S.konto.id], S.konto.id)),
+      lehrkraftAuswahl(alle, [S.konto.id], S.konto.id), tags.feld, test.feld),
     speichern: async form => {
       const { projekt } = await T.api('POST', '/api/projekte', {
         titel: f.titel.value, klasse: f.klasse.value, start: f.start.value, ende: f.ende.value,
         schuljahr: f.schuljahr.value, vorlage: f.vorlage.value,
-        lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form),
+        lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form), tags: tags.wert(), test: test.haken.checked,
       });
       return projekt.id;
     },
@@ -230,6 +265,7 @@ async function projektZeigen(id, reiter, unter) {
       el('h1', { class: 'dreieck', text: p.titel }),
       el('span', { class: 'chip blau', text: p.klasse }),
       p.archiviert ? el('span', { class: 'chip rot', text: 'archiviert' }) : null,
+      T.projektChips(p, p.lehrkraft_ids.length, S.konto.id),
       el('a', { class: 'knopf', href: '/api/projekte/' + p.id + '/export.xlsx', download: '' }, 'Excel'),
       el('a', { class: 'knopf', href: '/bericht?projekt=' + p.id, target: '_blank', rel: 'noopener' }, 'Bericht (PDF)')),
     leiste, warnOrt, ort);
@@ -349,6 +385,7 @@ async function endgueltigLoeschen(p) {
 
 async function projektBearbeiten(p) {
   const alle = await lehrkraefte();
+  const tags = T.tagEingabe(p.tags, p.alle_tags), test = testHaken(p.test);
   const f = {
     titel: el('input', { required: true, maxlength: '80', value: p.titel }),
     klasse: el('input', { required: true, maxlength: '30', value: p.klasse }),
@@ -364,10 +401,11 @@ async function projektBearbeiten(p) {
       el('div', { class: 'felder zwei' }, T.feld('Klasse', f.klasse), T.feld('Schuljahr', f.schuljahr)),
       el('div', { class: 'felder zwei' }, T.feld('Start', f.start), T.feld('Ende', f.ende)),
       T.feld('Beschreibung', f.beschreibung),
-      lehrkraftAuswahl(alle, p.lehrkraft_ids, p.hauptbetreuung)),
+      lehrkraftAuswahl(alle, p.lehrkraft_ids, p.hauptbetreuung), tags.feld, test.feld),
     speichern: form => T.api('POST', '/api/projekte/' + p.id, {
       titel: f.titel.value, klasse: f.klasse.value, schuljahr: f.schuljahr.value, start: f.start.value, ende: f.ende.value,
-      beschreibung: f.beschreibung.value, lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form) }),
+      beschreibung: f.beschreibung.value, lehrkraefte: gewaehlteLehrkraefte(form), hauptbetreuung: gewaehlteHaupt(form),
+      tags: tags.wert(), test: test.haken.checked }),
   });
   if (ok) { T.meldung('Gespeichert.'); zeigen(); }
 }

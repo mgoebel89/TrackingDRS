@@ -554,6 +554,16 @@ MIGRATIONEN = [
     ALTER TABLE projekt ADD COLUMN team_passwort TEXT;
     ALTER TABLE projekt ADD COLUMN team_stand INTEGER NOT NULL DEFAULT 0
     """,
+    # 23: Tags je Projekt und Testprojekte (Stufe S). Tags sind freie Woerter zum Unterscheiden und Filtern; ein Testprojekt
+    # ist im Cockpit ausgeblendet (umschaltbar), loest keinen Handlungsbedarf aus und fehlt in Sammelbestellungen. Nur
+    # Neues: bisherige Projekte bleiben ohne Tags und sind keine Testprojekte.
+    """
+    ALTER TABLE projekt ADD COLUMN test INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE projekt_tag (
+        projekt_id INTEGER NOT NULL REFERENCES projekt(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL,
+        PRIMARY KEY (projekt_id, tag))
+    """,
 ]
 
 

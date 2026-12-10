@@ -263,6 +263,15 @@ class Bestellung(Basis):
         csv = bestellung.sammelbestellung_csv(s).decode("utf-8")
         self.assertTrue(csv.startswith("﻿Lieferant;Artikel"))
         self.assertIn("Klimaanlage, Hubtisch", csv)
+        # Testprojekte zaehlen in der Sammelbestellung nicht mit, sie stehen unter "ausgelassen"
+        projekte.aendern(self.con, "gob", self.hub, {"test": True})
+        t = bestellung.sammelbestellung(self.con, self.gob, fid)
+        zeilen = {z["bestellnr"]: z for z in t["lieferanten"][0]["zeilen"]}
+        self.assertEqual(zeilen["FAN 8025-24"]["teams"], ["Klimaanlage"])
+        self.assertLess(zeilen["FAN 8025-24"]["menge"], 4)
+        self.assertEqual(t["ausgelassen"], ["Hubtisch"])
+        projekte.aendern(self.con, "gob", self.hub, {"test": False})
+        self.assertEqual(bestellung.sammelbestellung(self.con, self.gob, fid)["ausgelassen"], [])
         # nach dem Stichtag: Hubtisch noch nicht geprueft
         self.zeit = "2026-11-12T13:00:00"
         self.assertIn("listen_warten", [w["art"] for w in termine.warnungen(self.con, self.hub)])

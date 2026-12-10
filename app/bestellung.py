@@ -435,11 +435,13 @@ def uebersicht(con, konto):
                                     (l["id"],)).fetchone()[0]
                 n = con.execute("SELECT COUNT(*) FROM position WHERE liste_id = ? AND gestrichen = 0", (l["id"],)).fetchone()[0]
                 teams.append({"projekt_id": p["id"], "titel": p["titel"], "stand": "geprueft" if l["geprueft"] else "eingereicht",
-                              "liste_id": l["id"], "eingereicht": l["eingereicht"], "positionen": n, "offen": offen})
+                              "liste_id": l["id"], "eingereicht": l["eingereicht"], "positionen": n, "offen": offen,
+                              "test": bool(p["test"])})
             else:
                 s = _sammelliste(con, p["id"])
                 n = con.execute("SELECT COUNT(*) FROM position WHERE liste_id = ? AND gestrichen = 0", (s["id"],)).fetchone()[0] if s else 0
-                teams.append({"projekt_id": p["id"], "titel": p["titel"], "stand": "sammelt" if n else "leer", "positionen": n})
+                teams.append({"projekt_id": p["id"], "titel": p["titel"], "stand": "sammelt" if n else "leer", "positionen": n,
+                              "test": bool(p["test"])})
         f["teams"] = teams
         f["laeuft"] = f["von"] <= jetzt[:10] and jetzt < f["bis"]
         f["vorbei"] = jetzt >= f["bis"]
@@ -474,13 +476,14 @@ def projekt_listen(con, pid):
 
 def sammelbestellung(con, konto, fid):
     """Alle Positionen eines Fensters, die bestellt werden (auch Ersatzartikel), je Lieferant; gleiche Artikel
-    (Bestellnummer, sonst Name) zusammengefasst."""
+    (Bestellnummer, sonst Name) zusammengefasst. Testprojekte zaehlen nicht mit (sie stehen in "ausgelassen")."""
     f = con.execute("SELECT * FROM bestellfenster WHERE id = ?", (fid,)).fetchone()
     if f is None or (f["lehrkraft_id"] != konto["id"] and konto["rolle"] != "admin"):
         raise ProjektFehler("Dieses Fenster gibt es nicht.")
     gruppen = {}
     for z in con.execute("SELECT po.*, p.titel AS team FROM position po JOIN bestellliste l ON l.id = po.liste_id "
-                         "JOIN projekt p ON p.id = l.projekt_id WHERE l.fenster_id = ? AND po.gestrichen = 0 ORDER BY po.id", (fid,)):
+                         "JOIN projekt p ON p.id = l.projekt_id WHERE l.fenster_id = ? AND po.gestrichen = 0 AND p.test = 0 "
+                         "ORDER BY po.id", (fid,)):
         pos = _position(z)
         if pos["weg"] != "bestellen":
             continue
@@ -500,7 +503,9 @@ def sammelbestellung(con, konto, fid):
     ergebnis = []
     for g in sorted(gruppen.values(), key=lambda g: (not g["lieferant"], g["lieferant"].lower())):
         ergebnis.append({"lieferant": g["lieferant"], "zeilen": sorted(g["zeilen"].values(), key=lambda z: z["artikel"].lower())})
-    return {"fenster": _fenster(f), "lieferanten": ergebnis}
+    ausgelassen = [z[0] for z in con.execute("SELECT DISTINCT p.titel FROM bestellliste l JOIN projekt p ON p.id = l.projekt_id "
+                                             "WHERE l.fenster_id = ? AND p.test = 1 ORDER BY p.titel", (fid,))]
+    return {"fenster": _fenster(f), "lieferanten": ergebnis, "ausgelassen": ausgelassen}
 
 
 def sammelbestellung_csv(daten):

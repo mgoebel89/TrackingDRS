@@ -259,3 +259,111 @@ class MitProjekten(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TagsUndTestprojekte(MitProjekten):
+    """Tags je Projekt, Filter (Tag, eigene Hauptbetreuung) und still geschaltete Testprojekte (0.21.0)."""
+
+    def test_tags_pruefen(self):
+        self.assertEqual(projekte.tags_pruefen(self.con, " #Robotik, robotik ,2. Lehrjahr,, "), ["2. Lehrjahr", "Robotik"])
+        projekte.aendern(self.con, "gob", self.klima, {"tags": ["Robotik"]})
+        # vorhandene Schreibweise wird uebernommen
+        self.assertEqual(projekte.tags_pruefen(self.con, ["ROBOTIK"]), ["Robotik"])
+        with self.assertRaises(projekte.ProjektFehler):
+            projekte.tags_pruefen(self.con, ["x" * 25])
+        with self.assertRaises(projekte.ProjektFehler):
+            projekte.tags_pruefen(self.con, ["t%d" % i for i in range(9)])
+        self.assertEqual(projekte.alle_tags(self.con), ["Robotik"])
+
+    def test_tags_und_verlauf(self):
+        pid = projekte.anlegen(self.con, "gob", "Greifer", "BSMT 22b", "2026-09-28", "2027-01-04", [self.gob["id"]], [],
+                               tag_liste=["Pneumatik"], test=True)
+        d = projekte.details(self.con, pid)
+        self.assertEqual((d["tags"], d["test"]), (["Pneumatik"], True))
+        projekte.aendern(self.con, "gob", pid, {"tags": "Pneumatik, Robotik", "test": False})
+        d = projekte.details(self.con, pid)
+        self.assertEqual((d["tags"], d["test"]), (["Pneumatik", "Robotik"], False))
+        arten = [e["art"] for e in d["verlauf"]]
+        self.assertIn("tags_geaendert", arten)
+        self.assertIn("test_geaendert", arten)
+        # gleiche Tags noch einmal: kein neues Ereignis
+        projekte.aendern(self.con, "gob", pid, {"tags": ["robotik", "pneumatik"]})
+        self.assertEqual([e["art"] for e in projekte.details(self.con, pid)["verlauf"]].count("tags_geaendert"), 1)
+        # je Tag eine Zeile
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM projekt_tag WHERE projekt_id = ?", (pid,)).fetchone()[0], 2)
+
+    def test_hauptbetreuung_anzeige(self):
+        projekte.aendern(self.con, "gob", self.klima, {"lehrkraefte": [self.gob["id"], self.scu["id"]], "hauptbetreuung": self.scu["id"]})
+        k = {x["titel"]: x for x in cockpit.cockpit(self.con, self.gob)["karten"]}
+        self.assertEqual((k["Klimaanlage"]["haupt"], k["Klimaanlage"]["haupt_id"], k["Klimaanlage"]["betreuende"]), ("scu", self.scu["id"], 2))
+        self.assertEqual((k["Hubtisch"]["haupt"], k["Hubtisch"]["betreuende"]), ("gob", 1))   # allein: ist es von selbst
+        liste = {p["titel"]: p for p in projekte.liste(self.con, self.gob)}
+        self.assertEqual(liste["Klimaanlage"]["haupt"], "scu")
+        # Filter: nur eigene Hauptbetreuung
+        c = cockpit.cockpit(self.con, self.gob, haupt=True)
+        self.assertEqual([x["titel"] for x in c["karten"]], ["Hubtisch"])
+        self.assertEqual((c["haupt"], c["eigene"]), (1, 2))
+        self.assertEqual({x["titel"] for x in cockpit.cockpit(self.con, self.scu, haupt=True)["karten"]}, {"Förderband", "Klimaanlage"})
+
+    def test_filter_nach_tag(self):
+        projekte.aendern(self.con, "gob", self.klima, {"tags": ["Robotik", "Abschluss"]})
+        c = cockpit.cockpit(self.con, self.gob, tag="robotik")
+        self.assertEqual([x["titel"] for x in c["karten"]], ["Klimaanlage"])
+        self.assertEqual(c["tags"], ["Abschluss", "Robotik"])   # das Angebot bleibt vollstaendig
+        self.assertEqual(cockpit.cockpit(self.con, self.gob, tag="gibtsnicht")["karten"], [])
+        a = cockpit.aktivitaeten(self.con, self.gob, "30tage", tag="Robotik")
+        self.assertEqual({x["titel"] for x in a["karten"] + a["ruhig"]}, {"Klimaanlage"})
+        # Kalender: Projekttag ohne Hubtisch, wenn nach Tag gefiltert wird
+        von = datetime.date(2026, 11, 2)
+        tage = [e for e in kalender.eintraege(self.con, self.gob, von, von + datetime.timedelta(days=13), tag="Robotik")
+                if e["art"] == "projekttag"]
+        self.assertTrue(tage)
+        self.assertTrue(all("Hubtisch" not in e["fehlen"] for e in tage))
+
+    def test_testprojekt_still(self):
+        projekte.aendern(self.con, "gob", self.hub, {"test": True})
+        c = cockpit.cockpit(self.con, self.gob)
+        self.assertEqual([x["titel"] for x in c["karten"]], ["Klimaanlage"])
+        self.assertEqual(c["tests"], 1)
+        self.assertNotIn("Hubtisch", [b["titel"] for b in c["blick"]] + [e["titel"] for e in c["erledigen"]])
+        # eingeblendet: Karte ohne Warnungen, weiterhin kein Handlungsbedarf
+        c = cockpit.cockpit(self.con, self.gob, mit_test=True)
+        k = {x["titel"]: x for x in c["karten"]}["Hubtisch"]
+        self.assertEqual((k["test"], k["warnungen"]), (True, []))
+        self.assertNotIn("Hubtisch", [b["titel"] for b in c["blick"]] + [e["titel"] for e in c["erledigen"]])
+        # Kalender und Aktivitaeten blenden es ebenfalls aus
+        von = datetime.date(2026, 11, 2)
+        fehlen = [n for e in kalender.eintraege(self.con, self.gob, von, von + datetime.timedelta(days=13))
+                  if e["art"] == "projekttag" for n in e["fehlen"]]
+        self.assertNotIn("Hubtisch", fehlen)
+        a = cockpit.aktivitaeten(self.con, self.gob, "30tage")
+        self.assertNotIn("Hubtisch", [x["titel"] for x in a["karten"] + a["ruhig"]])
+        a = cockpit.aktivitaeten(self.con, self.gob, "30tage", mit_test=True)
+        self.assertIn("Hubtisch", [x["titel"] for x in a["karten"] + a["ruhig"]])
+        # die Projektuebersicht zeigt es weiter (mit Kennzeichen)
+        self.assertTrue({p["titel"]: p for p in projekte.liste(self.con, self.gob)}["Hubtisch"]["test"])
+
+    def test_api(self):
+        projekte.aendern(self.con, "gob", self.klima, {"tags": ["Robotik"]})
+        projekte.aendern(self.con, "gob", self.hub, {"test": True})
+
+        class H:
+            def __init__(h, pfad, konto):
+                h.path, h._konto, h.daten = pfad, konto, None
+
+            def konto(h, con):
+                return h._konto
+
+            def antwort(h, code, daten):
+                h.daten = daten
+        h = H("/api/cockpit?tag=Robotik&test=1", self.gob)
+        server.api_cockpit(h, self.con, {})
+        self.assertEqual([x["titel"] for x in h.daten["karten"]], ["Klimaanlage"])
+        h = H("/api/cockpit?test=1", self.gob)
+        server.api_cockpit(h, self.con, {})
+        self.assertEqual({x["titel"] for x in h.daten["karten"]}, {"Klimaanlage", "Hubtisch"})
+        h = H("/api/projekte", self.gob)
+        server.api_projekte(h, self.con, {})
+        p = {x["titel"]: x for x in h.daten["projekte"]}
+        self.assertEqual((p["Hubtisch"]["warnungen"], p["Klimaanlage"]["tags"]), ([], ["Robotik"]))
+        self.assertEqual(h.daten["alle_tags"], ["Robotik"])
