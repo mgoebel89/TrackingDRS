@@ -361,7 +361,7 @@ class Termine(unittest.TestCase):
 
 class Hauptbetreuung(unittest.TestCase):
     """Stufe Q: Lehrer A (gob) Mo und Mi, Lehrer B (scu) nur Mi. Pflicht-Besprechung nur bei der Hauptbetreuung A; ist A
-    in einer Woche nicht da, duerfen die Teams freiwillig bei B buchen."""
+    in einer Woche nicht da, gibt es keine Besprechung (seit 0.21.3, vorher freiwillig bei B)."""
     MO, MI = 0, 2
 
     def setUp(self):
@@ -410,15 +410,33 @@ class Hauptbetreuung(unittest.TestCase):
         termine.buchen(self.con, self.pid, "team", "Team", self.a_mi, "2026-11-11", "08:30")
 
     def test_hauptbetreuung_ganze_woche_nicht_da(self):
+        """Seit 0.21.3: kein Ausweichen zu B, die Woche ist ohne Besprechung."""
         termine.ausfall_anlegen(self.con, self.a, {"von": "2026-11-16", "bis": "2026-11-20", "grund": "Fortbildung"})
         w = self.woche("2026-11-16")
         self.assertEqual([t["regel_id"] for t in w["tage"]], [self.b_mi])
-        self.assertTrue(w["freiwillig"])
-        self.assertEqual(w["tage"][0]["vertretung"], "GOB")
-        self.zeit = "2026-11-13T10:00:00"   # Freitag vor der Woche: nur ein Hinweis, keine Pflicht
-        self.assertIn("termin_freiwillig", self.arten())
-        self.assertNotIn("termin_offen", self.arten())
-        termine.buchen(self.con, self.pid, "team", "Team", self.b_mi, "2026-11-18", "10:30")
+        self.assertFalse(w["freiwillig"])
+        self.assertEqual(w["ohne_besprechung"], "Besprechung nur bei GOB, diese Woche keine")
+        self.assertEqual((w["tage"][0]["nur_haupt"], w["tage"][0]["plaetze"]), ("GOB", []))
+        self.zeit = "2026-11-13T10:00:00"   # Freitag vor der Woche: Hinweis "keine Besprechung", keine Pflicht
+        kw47 = {w["art"] for w in termine.warnungen(self.con, self.pid) if w.get("woche") == "2026-11-16"}
+        self.assertEqual(kw47, {"keine_besprechung"})   # weder Pflicht noch freiwillig; KW 48 bei A ist die naechste
+        with self.assertRaises(projekte.ProjektFehler):
+            termine.buchen(self.con, self.pid, "team", "Team", self.b_mi, "2026-11-18", "10:30")
+        with self.assertRaises(projekte.ProjektFehler):   # auch die Lehrkraft bucht dort nicht
+            termine.buchen(self.con, self.pid, "lehrkraft", "scu", self.b_mi, "2026-11-18", "10:30")
+
+    def test_frueheres_ausweichen_bleibt_bestehen(self):
+        """Vor 0.21.3 gebuchte Termine bei B in einer Woche ohne A bleiben gueltig, auch nach weiteren Aenderungen."""
+        termine.ausfall_anlegen(self.con, self.a, {"von": "2026-11-16", "bis": "2026-11-20", "grund": "Fortbildung"})
+        with db.transaktion(self.con):   # so, wie es frueher gebucht werden konnte
+            self.con.execute("INSERT INTO buchung (projekt_id, projektzeit_id, datum, uhrzeit, woche, wer_art, wer, aktiv, zeit) "
+                             "VALUES (?, ?, '2026-11-18', '10:30', '2026-11-16', 'team', 'Team', 1, '2026-11-02T09:00:00')",
+                             (self.pid, self.b_mi))
+        termine.ausfall_anlegen(self.con, self.b, {"von": "2026-11-25", "bis": "2026-11-25", "grund": "krank"})   # loest die Pruefung aus
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM buchung WHERE aktiv = 1").fetchone()[0], 1)
+        w = self.woche("2026-11-16")
+        self.assertEqual(w["buchung"]["uhrzeit"], "10:30")
+        self.assertNotIn("keine_besprechung", self.arten())
 
     def test_hauptbetreuung_nur_einen_tag_nicht_da(self):
         termine.ausfall_anlegen(self.con, self.a, {"von": "2026-11-23", "bis": "2026-11-23", "grund": "krank"})
