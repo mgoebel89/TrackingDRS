@@ -160,8 +160,8 @@ async function schuljahrArchivieren(jahre) {
 function lehrkraftAuswahl(alle, gewaehlt, haupt, mitZeit, klasse) {
   const sichtbar = alle.filter(l => !l.gesperrt || gewaehlt.includes(l.id));
   const wahl = el('select', { name: 'hauptbetreuung' });
-  const hauptFeld = T.feld('Hauptbetreuung', wahl, 'Pflicht-Besprechung nur bei der Hauptbetreuung. Hat sie in einer Woche keine ' +
-    'Besprechung (z. B. Ausfall), können die Teams freiwillig bei den anderen buchen. „keine“: alle gleich, eine Besprechung je Woche bei irgendwem.');
+  const hauptFeld = T.feld('Hauptbetreuung', wahl, 'Die Teams buchen ihre Besprechung nur bei der Hauptbetreuung. Hat sie in einer Woche ' +
+    'keine (z. B. Ausfall), gibt es in der Woche keine Besprechung. „keine“: alle gleich, eine Besprechung je Woche bei irgendwem.');
   let vorher = haupt == null ? '' : String(haupt);
   const ohneZeit = el('p', { class: 'fehlertext klein-text', hidden: true });
   const fs = el('fieldset', { class: 'felder', style: 'border:0;padding:0;margin:0' },

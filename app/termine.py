@@ -9,7 +9,8 @@ Besprechung je Projektzeit (einzelne Tage koennen umstellen): Pflicht (je Woche 
 freiwillig (das Team darf buchen, ohne Buchung gibt es keine Warnung) oder keine (das Projekt laeuft ohne Termine).
 Hauptbetreuung je Projekt (optional): Hat sie in einer Woche Besprechungstermine, bucht das Team nur bei ihr; die Tage der
 anderen betreuenden Lehrkraefte laufen dann ohne Besprechung ("Besprechung bei XY"). Hat sie in der Woche keine (Ausfall,
-Rhythmus, ohne Besprechung ...), sind die Termine der anderen freiwillig.
+Rhythmus, ohne Besprechung ...), gibt es fuer das Team keine Besprechung; ausweichen zu den anderen geht nicht (seit 0.21.3,
+vorher freiwillig). Schon gebuchte Termine bei den anderen bleiben bestehen.
 Nichts wird geloescht: Regeln, Ausfaelle, Ferien und Buchungen werden nur deaktiviert.
 """
 import datetime
@@ -215,8 +216,8 @@ def hauptbetreuung(con, p, regeln=None):
 
 def projekt_tage(con, p, von=None, bis=None):
     """Stattfindende Projekttage eines Projekts (ohne entfallene), begrenzt auf den Projektzeitraum. Mit Hauptbetreuung
-    entscheidet die ganze Woche: Tage der anderen Lehrkraefte sind ohne Besprechung (bei = Kuerzel der Hauptbetreuung),
-    wenn die Hauptbetreuung in der Woche Termine hat, sonst freiwillig (vertretung = True)."""
+    entscheidet die ganze Woche: Tage der anderen Lehrkraefte sind ohne Besprechung, mit bei = Kuerzel der Hauptbetreuung,
+    wenn sie in der Woche Termine hat, sonst mit nur_haupt = Kuerzel (das Team bucht nur bei der Hauptbetreuung)."""
     start, ende = datetime.date.fromisoformat(p["start"]), _projekt_ende(p)
     von, bis = max(von or start, start), min(bis or ende, ende)
     regeln = projekt_regeln(con, p)
@@ -232,7 +233,7 @@ def projekt_tage(con, p, von=None, bis=None):
         if t["woche"] in da:
             t.update(ohne_besprechung="Besprechung bei %s" % kuerzel, freiwillig=False, bei=kuerzel)
         else:
-            t.update(freiwillig=True, vertretung=kuerzel)
+            t.update(ohne_besprechung="Besprechung nur bei %s, diese Woche keine" % kuerzel, freiwillig=False, nur_haupt=kuerzel)
     v, b = von.isoformat(), bis.isoformat()
     return [t for t in alle if v <= t["datum"] <= b]
 
@@ -358,7 +359,7 @@ def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False, fuer=None):
             tage_aus.append({"regel_id": t["regel_id"], "datum": t["datum"], "lehrkraft": lk.get(t["lehrkraft_id"], "?"),
                              "von": t["von"], "bis": t["bis"], "schluss": t["schluss"], "offen": offen, "plaetze": liste,
                              "ohne_besprechung": t["ohne_besprechung"], "freiwillig": t["freiwillig"],
-                             "bei": t.get("bei"), "vertretung": t.get("vertretung")})
+                             "bei": t.get("bei"), "nur_haupt": t.get("nur_haupt")})
         ergebnis.append({
             "woche": w, "schluss": schluss, "fest": fest, "tage": tage_aus,
             "ohne_besprechung": _gruende(tage_w) if all(t["ohne_besprechung"] for t in tage_w) else None,
@@ -447,6 +448,9 @@ def _buchungen_pruefen(con, wer, wer_art="lehrkraft"):
         tag = datetime.date.fromisoformat(b["datum"])
         t = next((x for x in projekt_tage(con, p, tag, tag) if x["regel_id"] == b["projektzeit_id"]), None)
         if t is not None and b["uhrzeit"] in plaetze(t):
+            continue
+        # vor 0.21.3 gebuchtes Ausweichen zu einer anderen Lehrkraft: bleibt bestehen, solange es den Termin gibt
+        if t is not None and t.get("nur_haupt") and b["uhrzeit"] in plaetze(dict(t, ohne_besprechung=None)):
             continue
         grund = "Termin gibt es nicht mehr"
         r = con.execute("SELECT * FROM projektzeit WHERE id = ?", (b["projektzeit_id"],)).fetchone()
@@ -796,7 +800,8 @@ def warnungen(con, pid):
         mit_besprechung = [t for t in tage_w if not t["ohne_besprechung"]]
         pflicht = [t for t in mit_besprechung if not t["freiwillig"]]
         if not mit_besprechung:
-            liste.append(_keine_besprechung(con, pid, w, tage_w))
+            if b is None:   # ein vor 0.21.3 gebuchter Ausweich-Termin bleibt, dann kein "keine Besprechung"
+                liste.append(_keine_besprechung(con, pid, w, tage_w))
         elif b is None and not pflicht:   # nur freiwillige Termine: ein Hinweis, solange man buchen kann, nie eine Warnung
             frist = _wochen_schluss(mit_besprechung, None)
             if jetzt < frist:
