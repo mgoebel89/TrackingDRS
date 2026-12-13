@@ -594,6 +594,10 @@ input.menge { width: 80px; min-height: 32px; }
 .dok-projekte { border: 1px solid var(--linie); border-radius: 6px; padding: 8px 10px; display: grid; gap: 6px; }
 .dok-projekt-liste { display: grid; gap: 4px; max-height: 220px; overflow: auto; }
 .mindmap img { max-width: 100%; max-height: 520px; border: 1px solid var(--linie); border-radius: 6px; cursor: zoom-in; }
+.lh-aktuell { padding-top: 0; }
+.lh-aktuell .mindmap { margin-top: 8px; }
+.lh-aeltere > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.lh-aeltere > .dok-liste { margin-top: 4px; }
 .notizkarte { background: #fffdf3; }
 .notizen { display: grid; gap: 8px; }
 .notiz { border-top: 1px solid var(--linie); padding-top: 8px; }

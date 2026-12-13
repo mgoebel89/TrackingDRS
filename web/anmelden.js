@@ -1,6 +1,6 @@
 'use strict';
 // Anmeldung in zwei Schritten: Kuerzel und Passwort, dann (falls eingerichtet) der Code aus der Authenticator-App
-// oder ein Wiederherstellungscode.
+// oder ein Wiederherstellungscode. "Diesem Geraet 30 Tage vertrauen": dort reicht danach 30 Tage lang das Passwort.
 (function () {
   const $ = id => document.getElementById(id);
   const form = $('anmelden'), fehler = $('fehler'), knopf = $('knopf');
@@ -14,7 +14,7 @@
     $('kuerzel').required = $('passwort').required = !zwei;
     $('code').required = zwei;
     knopf.textContent = zwei ? 'Bestätigen' : 'Anmelden';
-    if (zwei) { $('code').value = ''; $('code').focus(); } else { $('passwort').value = ''; $('passwort').focus(); }
+    if (zwei) { $('code').value = ''; $('merken').checked = false; $('code').focus(); } else { $('passwort').value = ''; $('passwort').focus(); }
   }
 
   $('zurueck').addEventListener('click', () => { fehler.textContent = ''; schritt(false); });
@@ -30,7 +30,7 @@
         const r = await T.api('POST', '/api/anmelden', { kuerzel: $('kuerzel').value, passwort: $('passwort').value });
         if (r.code_noetig) { vorgang = r.vorgang; schritt(true); return; }
       } else {
-        const r = await T.api('POST', '/api/anmelden/code', { vorgang, code: $('code').value });
+        const r = await T.api('POST', '/api/anmelden/code', { vorgang, code: $('code').value, merken: $('merken').checked });
         if (r.codes_uebrig !== null && r.codes_uebrig !== undefined) {
           try { sessionStorage.setItem('trackingdrs-codes-uebrig', String(r.codes_uebrig)); } catch (e) { /* egal */ }
         }

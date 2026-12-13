@@ -1038,7 +1038,7 @@ async function einstellungenZeigen() {
     S.betrieb === 'internet' ? null : vpnKarte(),
     el('section', { class: 'karte stapel-eng' },
       el('h2', { class: 'dreieck', text: 'Sicherung' }),
-      el('p', { class: 'leise', text: 'ZIP mit Datenbank, Fotos, Mindmaps und Logo (ohne Zertifikate). Zusätzlich sichert Proxmox den ganzen Container. ' +
+      el('p', { class: 'leise', text: 'ZIP mit Datenbank, Fotos, Lastenheften, Dokumenten und Logo (ohne Zertifikate). Zusätzlich sichert Proxmox den ganzen Container. ' +
         'Die ZIP enthält personenbezogene Daten: sicher aufbewahren.' }),
       el('div', {}, el('a', { class: 'knopf haupt', href: '/api/sicherung.zip', download: '' }, 'Sicherung herunterladen')),
       einspielenTeil()));
@@ -1657,7 +1657,36 @@ function zweiFaktorKarte() {
       ? [el('button', { type: 'button', onclick: neuesHandy }, 'Neues Handy einrichten'),
         el('button', { type: 'button', onclick: neueCodes }, 'Neue Wiederherstellungscodes'),
         S.zfPflicht ? null : el('button', { type: 'button', class: 'warnen', onclick: aus }, 'Ausschalten')]
-      : el('button', { type: 'button', class: 'haupt', onclick: async () => { if (await zweiFaktorEinrichten()) zeigen(); } }, 'Einrichten')));
+      : el('button', { type: 'button', class: 'haupt', onclick: async () => { if (await zweiFaktorEinrichten()) zeigen(); } }, 'Einrichten')),
+    an ? geraeteListe() : null);
+}
+
+// Vertraute Geraete (0.22.0): dort fragt die Anmeldung 30 Tage lang nur nach dem Passwort
+function geraeteListe() {
+  const ort = el('div', { class: 'stapel-eng geraete' }, el('p', { class: 'leise klein-text', text: 'Vertraute Geräte werden geladen …' }));
+  const fuellen = r => {
+    const liste = r.geraete;
+    T.setzen(ort,
+      el('h3', { text: 'Vertraute Geräte' }),
+      liste.length
+        ? el('div', { class: 'dok-liste' }, liste.map(g => el('div', { class: 'dok' },
+            el('div', { class: 'dok-text' },
+              el('div', {}, el('b', { text: g.name }), g.dieses ? [' ', el('span', { class: 'chip gruen', text: 'dieses Gerät' })] : null),
+              el('div', { class: 'leise klein-text', text: 'gemerkt ' + T.zeitText(g.angelegt) + ' · zuletzt ' + T.zeitText(g.zuletzt) +
+                ' · bis ' + T.tagText(g.bis) })),
+            el('span', { class: 'dok-knoepfe' },
+              el('button', { type: 'button', class: 'leicht', onclick: () => vergessen('/api/konto/geraete/' + g.id + '/vergessen', g.dieses) }, 'Vergessen')))))
+        : el('p', { class: 'leise klein-text', text: 'Keine. Beim Code „Diesem Gerät ' + r.tage + ' Tage vertrauen“ anhaken, dann reicht dort das Passwort.' }),
+      liste.length > 1 ? el('div', {}, el('button', { type: 'button', class: 'warnen', onclick: () => vergessen('/api/konto/geraete/vergessen', true) }, 'Alle vergessen')) : null);
+  };
+  const vergessen = async (url, dieses) => {
+    try {
+      fuellen(await T.api('POST', url, {}));
+      T.meldung(dieses ? 'Vergessen. Bei der nächsten Anmeldung fragt dieses Gerät wieder nach dem Code.' : 'Gerät vergessen.');
+    } catch (e) { T.meldung(e.message, true); }
+  };
+  T.api('GET', '/api/konto/geraete').then(fuellen, e => T.setzen(ort, el('p', { class: 'fehlertext', text: e.message })));
+  return ort;
 }
 
 // nach der Anmeldung mit einem Wiederherstellungscode bzw. wenn sie zur Neige gehen

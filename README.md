@@ -19,7 +19,7 @@ Besprechung werden daraus berechnet.
 | D2 | Besprechungstafel (Smartboard): Zonen, Stift mit Druckstufen, Radierer, Post-its ziehen (in Ergebnis-Zonen werden sie zu Absprache, Auftrag, Meilenstein), live von Schülergeräten (Post-its, Fotos), Fenster auf dem zweiten Bildschirm, beim Abschließen eingefroren | fertig |
 | E | Anfragen (Rückfrage, auch über die Tafel; Material ausleihen; Abnahme mit Foto) mit Status und Verlauf; Bestellliste: sammeln, im Einreichfenster einreichen (auch Sonderfenster), Prüfung je Position (bestellen, SchulLager, Firma, ersetzen, ablehnen), Status bis ausgegeben, Sammelbestellung je Lieferant als CSV und Druckansicht | fertig |
 | E+ | Anfragen als Vorgänge mit Gesprächsverlauf: Nachrichten von Team und Lehrkraft, interne Notizen, Ereignisse; Status offen / in Bearbeitung / erledigt, Übernehmen, Ungelesen-Zähler; Eingang für Lehrkräfte; Bestelllisten als Vorgang | fertig |
-| F | Fotos vom Aufbau (Team und Lehrkraft), Mindmap als Bild oder PDF, private Lehrernotizen, eigene Projektvorlagen, Excel-Export (.xlsx) im Sheet-Layout, Projektbericht als Druckansicht (PDF) mit Tafeln, Archiv nach Schuljahr, endgültig löschen, ZIP-Sicherung | fertig |
+| F | Fotos vom Aufbau (Team und Lehrkraft), Mindmap als Bild oder PDF (seit 0.22.0 Lastenheft, Stufe T), private Lehrernotizen, eigene Projektvorlagen, Excel-Export (.xlsx) im Sheet-Layout, Projektbericht als Druckansicht (PDF) mit Tafeln, Archiv nach Schuljahr, endgültig löschen, ZIP-Sicherung | fertig |
 | G | WireGuard-Anbindung (Zugriff von zuhause): Einrichtung im Lehrerbereich (Werte oder Client-Datei), Sperre auf dem VPS, täglicher Sperrtest; Probelauf | gebaut, Probelauf offen |
 | I | Überarbeitung nach dem ersten Test (Konzept Fassung 13): „Tätigkeit“ statt „Aufgabe“; Lehrerbereich für alle Teilnehmer des VPN (auch Heimnetz mit 192.168er-Adressen); Anfragen mit großen Reitern, Statuskarte zum Einreichfenster, drei Ständen, zuständiger Lehrkraft und Bestellprüfung per Auswahlliste mit Firma-Frage ans Team; Projekttage als Wochenansicht, Termin buchen im Fenster; Tafel mit neuer Werkzeugleiste, Textmarker, haftenden Pfeilen, Stickern, Rahmen (als Ergebnis mit Bild, wandern mit) und Wiederholen; PDF und PNG nach der Besprechung | fertig (0.10.6) |
 | J | Zweite Überarbeitung (Konzept Fassung 14): Bestellung als eigener Reiter (Team, Projektseite, Menüpunkt), Einreichen ohne Anfrage; Reiter „Fotos“ entfällt (Foto an die Tafel bleibt); Besprechung beim Team mit vier Kacheln und geführten Fenstern; Hilfe-Knopf je Team mit Hilfe-Reihe im Cockpit; gemeinsame Lehrernotizen als Zeitstrahl (Überschrift, Normal/Dringend, Projekt freiwillig); Oberpunkte des Sheets je Projekt änderbar; Team öffnet erledigte Anfragen mit Grund wieder | fertig (0.12.0) |
@@ -38,6 +38,7 @@ Besprechung werden daraus berechnet.
 | S1 | Tracking-Sheet: rote Ampel wieder sichtbar (seit 0.14.0 zeigte der Browser bei Rot keine Farbe, weil die Farbe in der falschen Ebene der CSS-Regel stand); neue Tätigkeit nur mit Verantwortlichem, sobald das Team Mitglieder hat (Auswahl im Dialog, Pflicht auch auf dem Server; vorhandene Tätigkeiten bleiben, wie sie sind) | fertig (0.21.1) |
 | S2 | Mehrere betreuende Lehrkräfte: Hat die gewählte Hauptbetreuung keine Projektzeit für die Klasse des Projekts, wurde sie bisher still übergangen (die Teams buchten bei allen). Jetzt gibt es dazu eine Warnung im Projekt und im Cockpit (nur Lehrkräfte) und einen Hinweis im Dialog „Bearbeiten“. Bei den Besprechungsterminen sieht eine Lehrkraft den Teamnamen nur bei Projekten, die sie selbst betreut, sonst „belegt“ | fertig (0.21.2) |
 | S3 | Hauptbetreuung streng: Die Teams buchen Besprechungen nur noch bei ihrer Hauptbetreuung. Hat sie in einer Woche keinen Termin (Rhythmus, Ausfall, ohne Besprechung), ist die Woche für das Team ohne Besprechung („Besprechung nur bei TS, diese Woche keine“), statt wie bisher freiwillig bei den anderen betreuenden Lehrkräften. Schon gebuchte Ausweich-Termine bleiben bestehen | fertig (0.21.3) |
+| T | Lastenheft statt Mindmap (Reiter „Projekt“): die Lehrkraft lädt es als PDF oder Office-Datei (docx, doc, odt, rtf, bis 20 MB) hoch, jedes Hochladen ist eine neue Version (1, 2, 3 …); das Team sieht die neueste mit Nummer und Datum, „neu“ (auch als Hinweis in der Übersicht), bis es sie geöffnet hat, darunter die älteren Versionen zum Herunterladen; jede Version umbenennen (der Name ist der Dateiname beim Herunterladen) und löschen (nur ausgeblendet, Datei bleibt, „Gelöschte Versionen“ › Zurückholen); beim Update wurde die bisherige Mindmap jedes Projekts unter ihrem Namen Version 1 (Bilder bleiben ansehbar, neu nur PDF/Office; Migration 24, rein ergänzend). Vertraute Geräte wie im Lehrerkalender: beim Code „Diesem Gerät 30 Tage vertrauen“, dann reicht dort 30 Tage lang das Passwort (ab der Code-Eingabe, ohne Verlängerung; eigenes Cookie je Konto, in der Datenbank nur die Prüfsumme, Migration 25); erlischt bei Passwortwechsel, Sperre, neuem Handy, Aus- oder Zurücksetzen der Zwei-Faktor-Anmeldung; Liste unter „Mein Konto“ mit „dieses Gerät“, einzeln oder alle vergessen. Als App am PC und Handy: Web-App-Beschreibung (Manifest) für den Lehrerbereich mit Symbol (auch 512 px und maskierbar), eigenes Fenster, Schnellzugriffe Cockpit, Termine, Anfragen, Bestellung, siehe „Als App installieren“ | gebaut (0.22.0) |
 | H | optional: Anbindung an SchulLager | geplant |
 
 ## Installation (Proxmox VE)
@@ -144,6 +145,28 @@ er nur einen Auftrag ab; `trackingdrs-wiederherstellen.path` startet als root `t
 Das stoppt den Dienst, lässt den Dienstbenutzer den jetzigen Stand sichern (`vor-wiederherstellung-*.zip`) und die
 Daten austauschen und startet den Dienst wieder. Alle Anmeldungen enden. Protokoll in
 `/var/lib/trackingdrs-wiederherstellung`.
+
+### Als App installieren (PC und Handy)
+
+TrackingDRS lässt sich wie der Lehrerkalender als App installieren: eigenes Fenster ohne Adressleiste, Symbol im
+Startmenü bzw. Mint-Menü, in der Taskleiste oder auf dem Startbildschirm; Updates kommen wie immer über den Server.
+
+1. Nur im Schulbetrieb mit eigenem Zertifikat (nicht im Internet, dort gilt das Zertifikat des Proxys): einmal das
+   Stammzertifikat einrichten (`http://<container>/ca.crt`), sonst bietet der Browser keine Installation an.
+   Chrome/Chromium unter Linux nutzen eine eigene Liste: Einstellungen › Datenschutz und Sicherheit › Sicherheit ›
+   Zertifikate verwalten › Eigene Zertifikate › Importieren (als vertrauenswürdige Zertifizierungsstelle für Websites).
+   Unter Windows: Doppelklick auf `ca.crt` › Zertifikat installieren › Aktueller Benutzer › „Vertrauenswürdige
+   Stammzertifizierungsstellen“.
+2. Am PC (Chrome, Chromium, Edge): TrackingDRS öffnen und anmelden, dann das Installieren-Symbol rechts in der
+   Adressleiste (Chrome: Menü › Streamen, speichern und teilen › Seite als App installieren; Edge: Menü › Apps › Diese
+   Website als App installieren). Rechtsklick auf das Symbol in der Taskleiste zeigt die Schnellzugriffe Cockpit,
+   Termine, Anfragen und Bestellung.
+3. Am Handy: Android (Chrome) Menü ⋮ › „App installieren“ bzw. „Zum Startbildschirm hinzufügen“; iPhone/iPad
+   (Safari) Teilen › „Zum Home-Bildschirm“.
+4. Teams legen ihren Team-Link genauso auf den Startbildschirm (Android: ⋮ › „Zum Startbildschirm hinzufügen“,
+   iPhone: Teilen › „Zum Home-Bildschirm“); die Verknüpfung öffnet direkt ihr Projekt.
+
+Mit „Diesem Gerät 30 Tage vertrauen“ beim Code fragt die App dann 30 Tage lang nur nach dem Passwort.
 
 ## Entwicklung
 

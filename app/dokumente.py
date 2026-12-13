@@ -1,5 +1,5 @@
 """Dokumente fuer die Teams: Datenblaetter, Anleitungen, Vorlagen ... (Stufe M). Die Lehrkraft laedt hoch, das Team
-sieht sie im Reiter "Projekt" unter der Mindmap und laedt sie herunter.
+sieht sie im Reiter "Projekt" unter dem Lastenheft und laedt sie herunter.
 
 Eine Datei liegt einmal im Ordner bilder/ des Datenordners (Name: 24 Hexzeichen + ".dok", der Typ steht in der
 Datenbank) und kann mehreren Projekten zugeordnet sein (projekt_dokument). Entfernen nimmt das Dokument nur aus einem

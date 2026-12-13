@@ -6,6 +6,10 @@
 <title>Anmelden · Projektarbeit MT</title>
 <link rel="stylesheet" href="/static/stil.css">
 <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/static/logo-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/static/logo-180.png">
+<link rel="manifest" href="/static/trackingdrs.webmanifest">
+<meta name="theme-color" content="#00639C">
 </head>
 <body>
 <header class="kopf">
@@ -22,6 +26,8 @@
       <p>Öffne deine Authenticator-App und gib den 6-stelligen Code für <b>TrackingDRS</b> ein.</p>
       <label class="feld">Code<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" spellcheck="false" maxlength="14"></label>
       <p class="leise">Handy nicht dabei? Dann einen deiner Wiederherstellungscodes eingeben (z.&nbsp;B. abcde-fghij). Jeder gilt nur einmal.</p>
+      <label class="haken"><input type="checkbox" id="merken">Diesem Gerät 30 Tage vertrauen</label>
+      <p class="leise klein-text">Dann reicht hier 30 Tage lang das Passwort. Nicht an Rechnern, die andere mitbenutzen.</p>
     </div>
     <div class="fehlertext" id="fehler" role="alert"></div>
     <div class="zeile"><button class="haupt" type="submit" id="knopf">Anmelden</button>

@@ -564,6 +564,50 @@ MIGRATIONEN = [
         tag TEXT NOT NULL,
         PRIMARY KEY (projekt_id, tag))
     """,
+    # 24: Lastenheft mit Versionen (0.22.0, frueher Mindmap). Neue Tabelle; die aktuelle Mindmap jedes Projekts wird unter
+    # ihrem Namen Version 1 (verweist auf dieselbe Datei in bilder/, gilt als vom Team schon gesehen). Die Zeilen in
+    # `datei` und alle Dateien bleiben unveraendert. Geloescht wird nie: `geloescht` blendet eine Version nur aus.
+    """
+    CREATE TABLE lastenheft (
+        id INTEGER PRIMARY KEY,
+        projekt_id INTEGER NOT NULL REFERENCES projekt(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        titel TEXT NOT NULL,
+        endung TEXT NOT NULL,
+        typ TEXT NOT NULL,
+        datei TEXT NOT NULL,
+        groesse INTEGER NOT NULL DEFAULT 0,
+        datei_id INTEGER REFERENCES datei(id) ON DELETE SET NULL,
+        erstellt TEXT NOT NULL,
+        wer TEXT NOT NULL,
+        team_gesehen TEXT,
+        geloescht TEXT,
+        geloescht_von TEXT,
+        UNIQUE (projekt_id, version));
+    INSERT INTO lastenheft (projekt_id, version, titel, endung, typ, datei, datei_id, erstellt, wer, team_gesehen)
+        SELECT d.projekt_id, 1, CASE WHEN trim(d.titel) = '' THEN 'Mindmap' ELSE d.titel END,
+            CASE d.typ WHEN 'application/pdf' THEN 'pdf' WHEN 'image/png' THEN 'png' ELSE 'jpg' END, d.typ,
+            d.name || CASE d.typ WHEN 'application/pdf' THEN '.pdf' WHEN 'image/png' THEN '.png' ELSE '.jpg' END,
+            d.id, d.erstellt, d.wer, d.erstellt
+        FROM datei d
+        WHERE d.art = 'mindmap' AND d.verworfen = 0
+            AND d.id = (SELECT MAX(x.id) FROM datei x WHERE x.projekt_id = d.projekt_id AND x.art = 'mindmap' AND x.verworfen = 0)
+    """,
+    # 25: Vertraute Geraete (0.22.0, wie Lehrerkalender 0.42.0): nach dem Code aus der App kann eine Lehrkraft das Geraet
+    # 30 Tage lang merken lassen, dann reicht dort das Passwort. Gespeichert ist nur die Pruefsumme des Geraete-Cookies;
+    # `stand` wie beim Sitzungs-Cookie (Passwortwechsel, Sperre, Zwei-Faktor neu machen den Eintrag ungueltig).
+    """
+    CREATE TABLE vertrautes_geraet (
+        id INTEGER PRIMARY KEY,
+        lehrkraft_id INTEGER NOT NULL REFERENCES lehrkraft(id) ON DELETE CASCADE,
+        kennung TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL DEFAULT '',
+        angelegt TEXT NOT NULL,
+        zuletzt TEXT NOT NULL,
+        ablauf INTEGER NOT NULL,
+        stand INTEGER NOT NULL);
+    CREATE INDEX vertrautes_geraet_lehrkraft ON vertrautes_geraet (lehrkraft_id)
+    """,
 ]
 
 

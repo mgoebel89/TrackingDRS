@@ -434,7 +434,7 @@ Kein Schülereintrag darf verloren gehen. Deshalb in dieser Reihenfolge:
    /root/umzug.zip`), dann im Container `trackingdrs-wiederherstellen /root/umzug.zip`. Der Befehl zeigt dieselbe
    Übersicht und fragt vor dem Einspielen nach.
 
-6. **Prüfen:** Anzahl Projekte und Teams, je ein Tracking-Sheet mit Einträgen, Fotos, Dokumente, Mindmaps und
+6. **Prüfen:** Anzahl Projekte und Teams, je ein Tracking-Sheet mit Einträgen, Fotos, Dokumente, Lastenhefte und
    Tafeln stichprobenartig mit dem Schul-Container vergleichen (der läuft dafür kurz wieder, aber nur für dich).
 7. **Neue Team-Links verteilen:** Die alten Links zeigen auf die Schuladresse. Der geheime Teil bleibt gleich, nur die
    Adresse ändert sich. Am einfachsten die QR-Codes neu ausdrucken bzw. im Lehrerbereich neu anzeigen.

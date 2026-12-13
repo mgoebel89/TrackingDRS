@@ -31,7 +31,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, notizen, pdf,
+from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, lastenheft, notizen, pdf,
                projekte, qr, sheet, tafel, teamzugang, termine, updates, vpn, wiederherstellung, zweifaktor)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,10 +47,11 @@ DOMAIN = os.environ.get("TRACKINGDRS_DOMAIN", "").strip().lower()
 ZWEI_FAKTOR_PFLICHT = os.environ.get("TRACKINGDRS_2FA") == "pflicht"
 
 COOKIE = "tdrs"
+GERAET_COOKIE = "tdrs_geraet_"   # + Konto-Nr.: vertrautes Geraet (0.22.0)
 MAX_BODY = 28 * 1024 * 1024   # Dokument (bis 20 MB) als Base64
 SEITEN = {"/anmelden": "anmelden.html", "/lehrer": "lehrer.html", "/einrichtung": "einrichtung.html", "/tafel": "tafel.html",
           "/bericht": "bericht.html", "/anleitung": "anleitung.html", "/anleitung/lehrkraft": "anleitung-lehrkraft.html"}
-STATISCH = re.compile(r"/static/([a-z0-9_-]+\.(css|js|svg|png|ico))")
+STATISCH = re.compile(r"/static/([a-z0-9_-]+\.(css|js|svg|png|ico|webmanifest))")
 TEAM_SEITE = re.compile(r"/t/[A-Za-z0-9_-]{20,64}")
 # was ueber HTTP erreichbar ist, wenn HTTPS laeuft
 TEAM_PFADE = re.compile(r"/t/[A-Za-z0-9_-]{20,64}|/api/t/[A-Za-z0-9_-]{20,64}(/[a-z0-9/_-]*)?|/anleitung(/lehrkraft|/qr\.svg)?"
@@ -193,6 +194,16 @@ class Handler(BaseHTTPRequestHandler):
         alter = "" if max_age is None else "; Max-Age=%d" % max_age
         return ("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Lax%s%s" % (name, wert, alter, sicher))
 
+    def geraete_cookies(self):
+        """{Konto-Nr.: Wert} aller Geraete-Cookies (vertraute Geraete, 0.22.0)."""
+        werte = {}
+        for teil in (self.headers.get("Cookie") or "").split(";"):
+            name, _, wert = teil.strip().partition("=")
+            nummer = name[len(GERAET_COOKIE):]
+            if name.startswith(GERAET_COOKIE) and nummer.isdigit() and len(nummer) < 10:
+                werte[int(nummer)] = wert
+        return werte
+
     def adresse(self):
         """Adresse des Besuchers. Hinter dem Proxy: der letzte Eintrag in X-Forwarded-For (den setzt der Proxy selbst;
         weiter links stehende kann der Besucher faelschen). Anderen Absendern wird der Kopf nicht geglaubt."""
@@ -300,7 +311,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.datei(os.path.join(WEB_DIR, "team.html"), "text/html")
         treffer = STATISCH.fullmatch(pfad)
         if treffer:
-            return self.datei(os.path.join(WEB_DIR, treffer.group(1)), cache=False)
+            typ = "application/manifest+json; charset=utf-8" if treffer.group(2) == "webmanifest" else None   # Web-App (0.22.0)
+            return self.datei(os.path.join(WEB_DIR, treffer.group(1)), typ, cache=False)
         if pfad == "/ca.crt" and not im_internet():   # im Internet gilt das Zertifikat des Proxys
             return self.ca_zertifikat()
         if pfad == "/logo":
@@ -393,9 +405,16 @@ def api_anmelden(h, con, daten):
         raise
     for sperre, schluessel in paare:
         sperre.erfolg(schluessel)
+    geraete = h.geraete_cookies()
     if zeile["totp_geheim"]:
-        h.antwort(200, {"code_noetig": True, "vorgang": konten.vorgang_erzeugen(con, zeile["id"])})
-        return
+        with db.transaktion(con):
+            vertraut = konten.geraet_pruefen(con, zeile["id"], geraete.get(zeile["id"]))
+        if not vertraut:
+            # ein abgelaufenes oder vergessenes Geraete-Cookie dieses Kontos gleich wegraeumen
+            weg = [h.cookie_setzen("", 0, GERAET_COOKIE + str(zeile["id"]))] if zeile["id"] in geraete else []
+            h.antwort(200, {"code_noetig": True, "vorgang": konten.vorgang_erzeugen(con, zeile["id"])}, extra=weg)
+            return
+        print("Anmeldung ohne Code (vertrautes Geraet): %s von %s" % (zeile["kuerzel"], h.adresse()), flush=True)
     h.antwort(200, {"konto": konten.oeffentlich(zeile)},
               extra=[h.cookie_setzen(konten.sitzung_erzeugen(con, zeile["id"]), konten.SITZUNG_S)])
 
@@ -420,8 +439,33 @@ def api_anmelden_code(h, con, daten):
     rest = konten.codes_uebrig(con, zeile["id"]) if art == "wiederherstellung" else None
     if art == "wiederherstellung":
         print("Anmeldung mit Wiederherstellungscode: %s (noch %d)" % (zeile["kuerzel"], rest), flush=True)
-    h.antwort(200, {"konto": konten.holen(con, zeile["id"]), "codes_uebrig": rest},
-              extra=[h.cookie_setzen(konten.sitzung_erzeugen(con, zeile["id"]), konten.SITZUNG_S)])
+    extra = [h.cookie_setzen(konten.sitzung_erzeugen(con, zeile["id"]), konten.SITZUNG_S)]
+    if daten.get("merken") is True:   # "Diesem Geraet 30 Tage vertrauen"
+        with db.transaktion(con):
+            geraet = konten.geraet_merken(con, zeile["id"], konten.geraet_name(h.headers.get("User-Agent")))
+        extra.append(h.cookie_setzen(geraet, konten.GERAET_S, GERAET_COOKIE + str(zeile["id"])))
+        print("Geraet gemerkt: %s von %s" % (zeile["kuerzel"], h.adresse()), flush=True)
+    h.antwort(200, {"konto": konten.holen(con, zeile["id"]), "codes_uebrig": rest}, extra=extra)
+
+
+def api_geraete(h, con, daten):
+    k = h.konto(con)
+    h.antwort(200, {"geraete": konten.geraete(con, k["id"], h.geraete_cookies().get(k["id"])), "tage": konten.GERAET_TAGE})
+
+
+def api_geraet_vergessen(h, con, daten, gid):
+    k = h.konto(con)
+    with db.transaktion(con):
+        konten.geraet_vergessen(con, k["id"], _ganzzahl(gid))
+    h.antwort(200, {"geraete": konten.geraete(con, k["id"], h.geraete_cookies().get(k["id"])), "tage": konten.GERAET_TAGE})
+
+
+def api_geraete_vergessen(h, con, daten):
+    k = h.konto(con)
+    with db.transaktion(con):
+        anzahl = konten.geraete_vergessen(con, k["id"])
+    h.antwort(200, {"geraete": [], "tage": konten.GERAET_TAGE, "anzahl": anzahl},
+              extra=[h.cookie_setzen("", 0, GERAET_COOKIE + str(k["id"]))])
 
 
 def api_abmelden(h, con, daten):
@@ -937,7 +981,9 @@ def _bild(h, con, pid, name):
     if typ == "application/pdf":   # PDF nie im Kontext der Seite oeffnen: herunterladen
         with open(pfad, "rb") as f:
             inhalt = f.read()
-        return h.antwort(200, inhalt, typ, extra=[("Content-Disposition", 'attachment; filename="mindmap.pdf"')], cache=True)
+        z = con.execute("SELECT * FROM lastenheft WHERE projekt_id = ? AND datei = ?", (pid, name + ".pdf")).fetchone()
+        einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in lastenheft.dateiname(z)) if z else "datei.pdf"
+        return h.antwort(200, inhalt, typ, extra=[("Content-Disposition", 'attachment; filename="%s"' % einfach)], cache=True)
     h.datei(pfad, typ, cache=True)
 
 
@@ -1155,13 +1201,15 @@ def api_sammelbestellung_csv(h, con, daten, fid):
               extra=[("Content-Disposition", 'attachment; filename="%s"' % name)])
 
 
-# --- Extras: Mindmap, Lehrernotizen, (Fotos nur noch lesen: Reiter "Fotos" ist mit J2 entfallen), Vorlagen, Export, Archiv, Sicherung ---
+# --- Extras: Lastenheft, Lehrernotizen, (Fotos nur noch lesen: Reiter "Fotos" ist mit J2 entfallen), Vorlagen, Export, Archiv, Sicherung ---
 
 def _extras(con, pid, konto=None):
-    """Mindmap, Dokumente (und Fotos) eines Projekts; mit konto (Lehrkraft) dazu Lehrernotizen und die Projekte, denen
-    sich ein Dokument zusaetzlich zuordnen laesst."""
-    d = {"fotos": extras.fotos(con, pid), "mindmap": extras.mindmap(con, pid), "dokumente": dokumente.liste(con, pid, konto)}
+    """Lastenheft (alle Versionen), Dokumente (und Fotos) eines Projekts; mit konto (Lehrkraft) dazu geloeschte
+    Lastenheft-Versionen, Lehrernotizen und die Projekte, denen sich ein Dokument zusaetzlich zuordnen laesst."""
+    d = {"fotos": extras.fotos(con, pid), "lastenheft": lastenheft.versionen(con, pid, lehrkraft=konto is not None),
+         "dokumente": dokumente.liste(con, pid, konto)}
     if konto is not None:
+        d["lastenheft_endungen"] = lastenheft.endungen()
         d["notizen"] = extras.notizen(con, pid)
         d["dokument_projekte"] = dokumente.auswahl(con, konto, pid)
         d["dokument_endungen"] = dokumente.endungen()
@@ -1173,10 +1221,37 @@ def api_extras(h, con, daten, pid):
     h.antwort(200, _extras(con, pid, k))
 
 
-def api_mindmap(h, con, daten, pid):
+def api_lastenheft_neu(h, con, daten, pid):
     k, pid = _projekt(h, con, pid)
-    extras.mindmap_setzen(con, pid, _daten_dir(h), k["kuerzel"], daten)
+    lid = lastenheft.hochladen(con, pid, _daten_dir(h), k["kuerzel"], daten)
+    h.antwort(200, dict(_extras(con, pid, k), lastenheft_id=lid))
+
+
+def api_lastenheft_aendern(h, con, daten, pid, lid):
+    k, pid = _projekt(h, con, pid)
+    lastenheft.aendern(con, pid, k["kuerzel"], lid, daten)
     h.antwort(200, _extras(con, pid, k))
+
+
+def _lastenheft(h, con, pid, lid, team):
+    """Download unter dem Namen der Version; Bilder (aus der Mindmap-Zeit) mit ?ansehen=1 auch in der Seite."""
+    pfad, typ, name = lastenheft.datei(con, _daten_dir(h), pid, lid, team=team)
+    if _abfrage(h, "ansehen") and typ in ("image/png", "image/jpeg"):
+        return h.datei(pfad, typ)
+    with open(pfad, "rb") as f:
+        inhalt = f.read()
+    einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in name)
+    h.antwort(200, inhalt, typ, extra=[("Content-Disposition", "attachment; filename=\"%s\"; filename*=UTF-8''%s"
+                                        % (einfach, urllib.parse.quote(name)))])
+
+
+def api_lastenheft(h, con, daten, pid, lid):
+    _k, pid = _projekt(h, con, pid)
+    _lastenheft(h, con, pid, lid, team=False)
+
+
+def api_team_lastenheft(h, con, daten, token, lid):
+    _lastenheft(h, con, _team_projekt(h, con, token), lid, team=True)
 
 
 def api_notiz(h, con, daten, pid):
@@ -1396,8 +1471,17 @@ def _termin_aendern(h, con, pid, wer_art, wer, daten):
 def _team_termine(con, pid):
     """Was die Team-Uebersicht braucht: Termine nur der aktuellen Woche, Warnungen, entfallende Projekttage."""
     return {"termine": termine.termin_sicht(con, pid, wochen=6, aktuell=True),
-            "warnungen": [w for w in termine.warnungen(con, pid) if w["stufe"] != "intern"],
+            "warnungen": [w for w in termine.warnungen(con, pid) if w["stufe"] != "intern"] + _lastenheft_hinweis(con, pid),
             "entfallen": termine.entfallende_tage(con, pid)}
+
+
+def _lastenheft_hinweis(con, pid):
+    """Hinweis fuer das Team, solange es die neueste Version des Lastenhefts noch nicht geoeffnet hat."""
+    v = lastenheft.aktuell(con, pid)
+    if v is None or not v["neu"]:
+        return []
+    return [{"art": "lastenheft_neu", "stufe": "hinweis",
+             "text": "Neues Lastenheft (Version %d): „%s“ im Reiter „Projekt“." % (v["version"], v["titel"])}]
 
 
 def api_team_termine(h, con, daten, token):
@@ -1480,6 +1564,9 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/anmelden", api_anmelden),
     ("POST", r"/api/anmelden/code", api_anmelden_code),
     ("POST", r"/api/zwei-faktor", api_zwei_faktor),
+    ("GET", r"/api/konto/geraete", api_geraete),
+    ("POST", r"/api/konto/geraete/(\d+)/vergessen", api_geraet_vergessen),
+    ("POST", r"/api/konto/geraete/vergessen", api_geraete_vergessen),
     ("POST", r"/api/abmelden", api_abmelden),
     ("GET", r"/api/ich", api_ich),
     ("POST", r"/api/passwort", api_passwort),
@@ -1517,7 +1604,9 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/projekte/(\d+)/termine", api_projekt_termine),
     ("POST", r"/api/projekte/(\d+)/anfragen", api_anfrage_bearbeiten),
     ("GET", r"/api/projekte/(\d+)/extras", api_extras),
-    ("POST", r"/api/projekte/(\d+)/mindmap", api_mindmap),
+    ("POST", r"/api/projekte/(\d+)/lastenheft", api_lastenheft_neu),
+    ("POST", r"/api/projekte/(\d+)/lastenheft/(\d+)", api_lastenheft_aendern),
+    ("GET", r"/api/projekte/(\d+)/lastenheft/(\d+)", api_lastenheft),
     ("POST", r"/api/projekte/(\d+)/dokumente", api_dokument_neu),
     ("POST", r"/api/projekte/(\d+)/dokumente/(\d+)", api_dokument_aendern),
     ("GET", r"/api/projekte/(\d+)/dokumente/(\d+)", api_dokument),
@@ -1598,6 +1687,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/mitglieder/(\d+)", api_team_mitglied),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/extras", api_team_extras),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/dokumente/(\d+)", api_team_dokument),
+    ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/lastenheft/(\d+)", api_team_lastenheft),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/anfragen", api_team_anfragen_aendern),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/vorgaenge/(\d+)", api_team_vorgang),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/vorgaenge/(\d+)", api_team_vorgang_aendern),

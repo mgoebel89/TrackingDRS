@@ -1,8 +1,8 @@
-"""Extras: Fotos vom Aufbau (Team), Mindmap als Bild oder PDF (Lehrkraft), private Lehrernotizen, eigene
-Projektvorlagen, endgueltiges Loeschen archivierter Projekte und die Komplett-Sicherung als ZIP.
+"""Extras: Fotos vom Aufbau (Team), private Lehrernotizen, eigene Projektvorlagen, endgueltiges Loeschen archivierter
+Projekte und die Komplett-Sicherung als ZIP. Das Lastenheft (frueher Mindmap) steht seit 0.22.0 in lastenheft.py.
 
 Dateien liegen im Ordner bilder/ des Datenordners (Name: 24 Hexzeichen + Endung). Fotos nehmen nur JPEG/PNG an (der
-Browser verkleinert vorher), die Mindmap auch PDF. Lehrernotizen sieht das Team nie. Endgueltig loeschen geht nur bei
+Browser verkleinert vorher). Lehrernotizen sieht das Team nie. Endgueltig loeschen geht nur bei
 archivierten Projekten und nimmt alles mit, auch das Ereignisprotokoll und die Dateien.
 """
 import base64
@@ -18,7 +18,6 @@ from . import db
 from .projekte import ProjektFehler
 
 MAX_FOTO = 1400 * 1024
-MAX_MINDMAP = 8 * 1024 * 1024
 TYPEN = {b"\xff\xd8\xff": ("image/jpeg", ".jpg"), b"\x89PNG\r\n\x1a\n": ("image/png", ".png"), b"%PDF-": ("application/pdf", ".pdf")}
 
 
@@ -101,25 +100,6 @@ def foto_verwerfen(con, pid, wer_art, wer, fid):
         db.ereignis(con, pid, wer_art, wer, "foto_verworfen", datei_id=fid, titel=z["titel"])
 
 
-# --- Mindmap ---
-
-def mindmap(con, pid):
-    z = con.execute("SELECT * FROM datei WHERE projekt_id = ? AND art = 'mindmap' AND verworfen = 0 ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
-    return _datei(z) if z else None
-
-
-def mindmap_setzen(con, pid, daten_dir, wer, d):
-    """Neue Mindmap (Bild oder PDF); die bisherige bleibt als verworfen erhalten."""
-    _offen(con, pid)
-    name, typ = speichern(daten_dir, d.get("inhalt"), pdf=True, max_bytes=MAX_MINDMAP)
-    titel = _text(d.get("titel"), 200) or "Mindmap"
-    with db.transaktion(con):
-        con.execute("UPDATE datei SET verworfen = 1 WHERE projekt_id = ? AND art = 'mindmap'", (pid,))
-        con.execute("INSERT INTO datei (projekt_id, art, name, typ, titel, erstellt, wer_art, wer) VALUES (?, 'mindmap', ?, ?, ?, ?, 'lehrkraft', ?)",
-                    (pid, name, typ, titel, db.jetzt(), wer))
-        db.ereignis(con, pid, "lehrkraft", wer, "mindmap", titel=titel)
-
-
 # --- Lehrernotizen (nur Lehrkraefte; kein Ereignis, der Text steht nirgends sonst) ---
 
 # Seit Stufe J5 stehen sie im gemeinsamen Zeitstrahl (app/notizen.py); hier nur noch die Sicht je Projekt (Bericht)
@@ -194,6 +174,8 @@ def loeschen(con, pid, daten_dir, wer, bestaetigung):
         "SELECT bild FROM eintrag WHERE projekt_id = ? AND bild IS NOT NULL UNION SELECT bild FROM anfrage WHERE projekt_id = ? "
         "AND bild IS NOT NULL UNION SELECT name FROM datei WHERE projekt_id = ? UNION SELECT n.bild FROM nachricht n "
         "JOIN anfrage a ON a.id = n.anfrage_id WHERE a.projekt_id = ? AND n.bild IS NOT NULL", (pid, pid, pid, pid))]
+    from . import lastenheft
+    lastenheft_dateien = lastenheft.dateien(con, pid)
     with db.transaktion(con):
         con.execute("UPDATE bestellliste SET fenster_id = NULL WHERE projekt_id = ?", (pid,))
         con.execute("DELETE FROM bestellfenster WHERE projekt_id = ?", (pid,))   # Sonderfenster haengen nicht per Kaskade
@@ -204,6 +186,10 @@ def loeschen(con, pid, daten_dir, wer, bestaetigung):
             pfad = os.path.join(daten_dir, "bilder", name + endung)
             if os.path.exists(pfad):
                 os.remove(pfad)
+    for datei in lastenheft_dateien:   # die Mindmap-Zeit (Version 1) ist oben schon dabei
+        pfad = os.path.join(daten_dir, "bilder", os.path.basename(datei))
+        if os.path.exists(pfad):
+            os.remove(pfad)
     from . import dokumente   # Dokumente, die nur dieses Projekt hatte
     dokumente.verwaiste_entfernen(con, daten_dir)
     print("Projekt %d (%s, %s) endgueltig geloescht von %s" % (pid, p["titel"], p["schuljahr"], wer), flush=True)
