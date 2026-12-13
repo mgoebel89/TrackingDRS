@@ -94,7 +94,7 @@ class Internet(unittest.TestCase):
         a, d = self.anfrage("POST", "/api/einrichtung", {"code": code, "kuerzel": "gob", "name": "M. Göbel", "passwort": "geheim123"})
         self.assertEqual(a.status, 200, d)
         self.assertIn("Secure", a.getheader("Set-Cookie"))
-        self.assertEqual(a.getheader("Strict-Transport-Security"), "max-age=31536000")
+        self.assertEqual(a.getheader("Strict-Transport-Security"), "max-age=63072000")
 
     def _app_einrichten(self):
         a, d = self.anfrage("POST", "/api/zwei-faktor", {"aktion": "beginnen"})
