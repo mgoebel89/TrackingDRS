@@ -102,7 +102,9 @@
           ersetzen: x.ersatz_artikel ? 'ersetzt durch ' + x.ersatz_artikel : 'Ersatz gesucht', ablehnen: 'abgelehnt' })[x.entscheidung] +
           (x.status ? ', ' + x.status : '') : 'in Prüfung'))))
       : el('p', { class: 'leise', text: 'Keine eingereichten Listen.' })),
-    B.mindmap && B.mindmap.typ !== 'application/pdf' ? abschnitt('Mindmap', el('img', { class: 'b-mindmap', src: basis + '/bild/' + B.mindmap.name, alt: 'Mindmap' })) : null,
+    B.lastenheft ? abschnitt('Lastenheft', el('p', { text: B.lastenheft.titel + ' · Version ' + B.lastenheft.version + ' vom ' + T.zeitText(B.lastenheft.erstellt) +
+      (B.lastenheft.bild ? '' : ' (' + B.lastenheft.art + ', ' + B.lastenheft.dateiname + ')') }),
+      B.lastenheft.bild ? el('img', { class: 'b-mindmap', src: basis + '/lastenheft/' + B.lastenheft.id + '?ansehen=1', alt: 'Lastenheft' }) : null) : null,
     B.fotos.length ? abschnitt('Fotos', el('div', { class: 'b-fotos' }, B.fotos.map(f => el('figure', {},
       el('img', { src: basis + '/bild/' + f.name, alt: f.titel || 'Foto' }), el('figcaption', { text: (f.titel || 'Foto') + ' · ' + T.zeitText(f.erstellt) }))))) : null,
     mitNotizen && B.notizen && B.notizen.length ? abschnitt('Lehrernotizen', liste(B.notizen, n => [el('b', { text: (n.art === 'besprechung' ? 'Besprechung ' +

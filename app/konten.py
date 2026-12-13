@@ -8,7 +8,14 @@ Signatur bis zum Ablauf.
 Zwei-Faktor (zweifaktor.py): Hat ein Konto eine App eingerichtet, gibt das Passwort allein noch keine Anmeldung,
 sondern einen Vorgang (signiert, 5 Minuten), zu dem dann der Code aus der App oder ein Wiederherstellungscode
 gehoert. Jede gueltige Anmeldung eines solchen Kontos ist deshalb mit beiden Faktoren entstanden.
+
+Vertraute Geraete (0.22.0, wie Lehrerkalender 0.42.0): Wer beim Code "Diesem Geraet 30 Tage vertrauen" anhakt, bekommt
+ein eigenes Cookie je Konto (Zufallswert, in der Datenbank nur seine Pruefsumme). Solange es gilt, reicht auf diesem
+Geraet das Passwort. Es gilt 30 Tage ab der Code-Eingabe (ohne Verlaengerung) und erlischt bei Passwortwechsel, Sperre,
+neuer Einrichtung oder Zuruecksetzen der Zwei-Faktor-Anmeldung und wenn die Lehrkraft das Geraet unter "Mein Konto"
+vergisst.
 """
+import datetime
 import hashlib
 import hmac
 import re
@@ -130,6 +137,8 @@ def aendern(con, lehrkraft_id, name=None, rolle=None, gesperrt=None):
         # sperren beendet alle Anmeldungen (stand + 1)
         con.execute("UPDATE lehrkraft SET gesperrt = ?, stand = stand + ? WHERE id = ?",
                     (1 if gesperrt else 0, 1 if gesperrt else 0, lehrkraft_id))
+        if gesperrt:
+            geraete_vergessen(con, lehrkraft_id)
     return holen(con, lehrkraft_id)
 
 
@@ -137,6 +146,7 @@ def passwort_setzen(con, lehrkraft_id, passwort, vorlaeufig):
     pw = passwort_hash(passwort)
     con.execute("UPDATE lehrkraft SET pw = ?, pw_vorlaeufig = ?, stand = stand + 1 WHERE id = ?",
                 (pw, 1 if vorlaeufig else 0, lehrkraft_id))
+    geraete_vergessen(con, lehrkraft_id)
 
 
 def passwort_aendern(con, lehrkraft_id, alt, neu):
@@ -256,6 +266,7 @@ def zwei_faktor_bestaetigen(con, lehrkraft_id, code, uhr=None):
     codes, gespeichert = zweifaktor.codes_neu()
     con.execute("UPDATE lehrkraft SET totp_geheim = totp_neu, totp_neu = NULL, totp_schritt = ?, totp_codes = ?, "
                 "stand = stand + 1 WHERE id = ?", (schritt, gespeichert, lehrkraft_id))
+    geraete_vergessen(con, lehrkraft_id)
     return codes
 
 
@@ -271,6 +282,88 @@ def zwei_faktor_entfernen(con, lehrkraft_id):
     """Ausschalten bzw. zuruecksetzen (Handy verloren): App und Codes weg, alle Anmeldungen beendet."""
     con.execute("UPDATE lehrkraft SET totp_geheim = NULL, totp_neu = NULL, totp_schritt = 0, totp_codes = NULL, "
                 "stand = stand + 1 WHERE id = ?", (lehrkraft_id,))
+    geraete_vergessen(con, lehrkraft_id)
+
+
+# --- Vertraute Geraete ---
+
+GERAET_TAGE = 30
+GERAET_S = GERAET_TAGE * 86400
+GERAETE_MAX = 20   # je Konto; beim Merken eines weiteren faellt das aelteste weg
+
+
+def _kennung(wert):
+    return hashlib.sha256(wert.encode("utf-8")).hexdigest()
+
+
+def geraet_name(user_agent):
+    """Kurze Beschreibung aus dem User-Agent, z. B. "Chrome unter Windows" (nur zum Wiedererkennen in der Liste)."""
+    ua = user_agent or ""
+    browser = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chromium/", "Chromium"),
+                                   ("Chrome/", "Chrome"), ("Safari/", "Safari")) if k in ua), "Browser")
+    system = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("CrOS", "ChromeOS"),
+                                  ("Windows", "Windows"), ("Macintosh", "macOS"), ("Linux", "Linux")) if k in ua), "")
+    return "%s unter %s" % (browser, system) if system else browser
+
+
+def _tag(ablauf):
+    t = datetime.datetime.fromtimestamp(ablauf, db.ZONE) if db.ZONE else datetime.datetime.fromtimestamp(ablauf)
+    return t.date().isoformat()
+
+
+def geraet_merken(con, lehrkraft_id, name, uhr=None):
+    """Neues vertrautes Geraet (nach dem Code). Rueckgabe: Wert fuer das Geraete-Cookie (nur jetzt im Klartext)."""
+    zeile = con.execute("SELECT stand, totp_geheim FROM lehrkraft WHERE id = ?", (lehrkraft_id,)).fetchone()
+    if zeile is None or not zeile["totp_geheim"]:
+        raise KontoFehler("Ein Gerät lässt sich nur mit eingeschalteter Zwei-Faktor-Anmeldung merken.")
+    jetzt_s = int(time.time() if uhr is None else uhr)
+    con.execute("DELETE FROM vertrautes_geraet WHERE lehrkraft_id = ? AND (ablauf < ? OR stand != ?)",
+                (lehrkraft_id, jetzt_s, zeile["stand"]))
+    for z in con.execute("SELECT id FROM vertrautes_geraet WHERE lehrkraft_id = ? ORDER BY ablauf DESC, id DESC "
+                         "LIMIT -1 OFFSET ?", (lehrkraft_id, GERAETE_MAX - 1)).fetchall():
+        con.execute("DELETE FROM vertrautes_geraet WHERE id = ?", (z["id"],))
+    wert = secrets.token_urlsafe(32)
+    jetzt_text = db.jetzt()
+    con.execute("INSERT INTO vertrautes_geraet (lehrkraft_id, kennung, name, angelegt, zuletzt, ablauf, stand) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)", (lehrkraft_id, _kennung(wert), (name or "Browser")[:60], jetzt_text,
+                                                 jetzt_text, jetzt_s + GERAET_S, zeile["stand"]))
+    return wert
+
+
+def geraet_pruefen(con, lehrkraft_id, wert, uhr=None):
+    """True, wenn das Geraete-Cookie fuer dieses Konto noch gilt (und vermerkt die Nutzung)."""
+    if not wert or len(wert) > 100:
+        return False
+    z = con.execute("SELECT g.id, g.ablauf, g.stand, l.stand AS l_stand, l.totp_geheim, l.gesperrt FROM vertrautes_geraet g "
+                    "JOIN lehrkraft l ON l.id = g.lehrkraft_id WHERE g.kennung = ? AND g.lehrkraft_id = ?",
+                    (_kennung(wert), lehrkraft_id)).fetchone()
+    if z is None or not z["totp_geheim"] or z["gesperrt"] or z["stand"] != z["l_stand"]:
+        return False
+    if z["ablauf"] < (time.time() if uhr is None else uhr):
+        return False
+    con.execute("UPDATE vertrautes_geraet SET zuletzt = ? WHERE id = ?", (db.jetzt(), z["id"]))
+    return True
+
+
+def geraete(con, lehrkraft_id, wert=None, uhr=None):
+    """Noch gueltige vertraute Geraete des Kontos; `dieses` markiert das Geraet mit dem Cookie-Wert `wert`."""
+    jetzt_s = time.time() if uhr is None else uhr
+    kennung = _kennung(wert) if wert else None
+    zeilen = con.execute("SELECT g.* FROM vertrautes_geraet g JOIN lehrkraft l ON l.id = g.lehrkraft_id "
+                         "WHERE g.lehrkraft_id = ? AND g.ablauf >= ? AND g.stand = l.stand AND l.totp_geheim IS NOT NULL "
+                         "AND l.totp_geheim != '' ORDER BY g.zuletzt DESC, g.id DESC", (lehrkraft_id, jetzt_s)).fetchall()
+    return [{"id": z["id"], "name": z["name"], "angelegt": z["angelegt"], "zuletzt": z["zuletzt"],
+             "bis": _tag(z["ablauf"]), "dieses": z["kennung"] == kennung} for z in zeilen]
+
+
+def geraet_vergessen(con, lehrkraft_id, geraet_id):
+    if con.execute("DELETE FROM vertrautes_geraet WHERE id = ? AND lehrkraft_id = ?", (geraet_id, lehrkraft_id)).rowcount == 0:
+        raise KontoFehler("Dieses Gerät ist nicht (mehr) gemerkt.")
+
+
+def geraete_vergessen(con, lehrkraft_id):
+    """Alle vertrauten Geraete des Kontos; Rueckgabe: Anzahl."""
+    return con.execute("DELETE FROM vertrautes_geraet WHERE lehrkraft_id = ?", (lehrkraft_id,)).rowcount
 
 
 def sitzung_pruefen(con, token, uhr=None):

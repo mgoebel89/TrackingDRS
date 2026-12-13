@@ -1,4 +1,4 @@
-"""Tests fuer Stufe F: Fotos, Mindmap, Lehrernotizen, Vorlagen, Excel-Export, Bericht, Archiv, Loeschen, Sicherung."""
+"""Tests fuer Stufe F: Fotos, Lehrernotizen, Vorlagen, Excel-Export, Bericht, Archiv, Loeschen, Sicherung."""
 import base64
 import io
 import os
@@ -47,15 +47,6 @@ class Extras(unittest.TestCase):
         name = extras.fotos(self.con, self.pid)[0]["name"]
         self.assertEqual(tafel.bild_pfad(self.con, self.ordner, self.pid, name)[1], "image/jpeg")
         self.assertEqual(tafel.bild_pfad(self.con, self.ordner, self.andere, name), (None, None))
-
-    def test_mindmap_pdf_und_ersetzen(self):
-        extras.mindmap_setzen(self.con, self.pid, self.ordner, "gob", {"inhalt": JPEG})
-        extras.mindmap_setzen(self.con, self.pid, self.ordner, "gob", {"inhalt": PDF, "titel": "Mindmap v2"})
-        m = extras.mindmap(self.con, self.pid)
-        self.assertEqual((m["titel"], m["typ"]), ("Mindmap v2", "application/pdf"))
-        self.assertTrue(tafel.bild_pfad(self.con, self.ordner, self.pid, m["name"])[0].endswith(".pdf"))
-        with self.assertRaises(projekte.ProjektFehler):
-            extras.mindmap_setzen(self.con, self.pid, self.ordner, "gob", {"inhalt": base64.b64encode(b"<html>").decode()})
 
     def test_lehrernotizen_nie_beim_team(self):
         nid = extras.notiz_neu(self.con, self.pid, "gob", "Lena fehlt oft.")

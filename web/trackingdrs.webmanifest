@@ -1,0 +1,25 @@
+{
+  "id": "/lehrer",
+  "name": "Projektarbeit MT (TrackingDRS)",
+  "short_name": "Projektarbeit",
+  "description": "Cockpit, Termine, Anfragen und Bestellungen der Projektarbeit",
+  "lang": "de",
+  "dir": "ltr",
+  "start_url": "/lehrer",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#00639C",
+  "icons": [
+    { "src": "/static/logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/logo-maskierbar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/static/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Cockpit", "url": "/lehrer#cockpit", "icons": [{ "src": "/static/logo-192.png", "sizes": "192x192" }] },
+    { "name": "Termine", "url": "/lehrer#termine", "icons": [{ "src": "/static/logo-192.png", "sizes": "192x192" }] },
+    { "name": "Anfragen", "url": "/lehrer#anfragen", "icons": [{ "src": "/static/logo-192.png", "sizes": "192x192" }] },
+    { "name": "Bestellung", "url": "/lehrer#bestellung", "icons": [{ "src": "/static/logo-192.png", "sizes": "192x192" }] }
+  ]
+}
