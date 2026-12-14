@@ -630,6 +630,14 @@ MIGRATIONEN = [
     ALTER TABLE anfrage ADD COLUMN angelegt_von TEXT;
     ALTER TABLE anfrage ADD COLUMN herkunft TEXT
     """,
+    # 28: Nachrichten der Lehrkraft an Teams (0.26.0): eine Rueckfrage, die die Lehrkraft beginnt, mit Art (hinweis, frage,
+    # wichtig), Gruppe (alle Vorgaenge einer Sendung an mehrere Teams) und Bestaetigung durch das Team (Zeitpunkt)
+    """
+    ALTER TABLE anfrage ADD COLUMN mitteilung TEXT;
+    ALTER TABLE anfrage ADD COLUMN gruppe TEXT;
+    ALTER TABLE anfrage ADD COLUMN bestaetigt TEXT;
+    CREATE INDEX anfrage_gruppe ON anfrage (gruppe)
+    """,
 ]
 
 

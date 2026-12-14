@@ -1088,3 +1088,59 @@ table.r-tab:focus-visible td.w.sel { box-shadow: inset 0 0 0 3px var(--blau); }
 .matrix .chip { font-size: .7em; padding: 0 6px; margin-left: 4px; }
 .filterleiste select, .filterleiste button { min-height: 32px; padding: 4px 10px; font-size: .88em; width: auto; }
 .filterleiste button.an { background: var(--blau-hell); border-color: var(--blau-mittel); color: var(--blau); font-weight: 600; }
+
+/* Nachrichten der Lehrkraft an Teams (0.26.0): Hinweis blau, Frage an euch violett, Wichtig rot */
+:root { --violett: #6b3fa0; --violett-hell: #f1eafa; --violett-mittel: #cdb8ea; }
+.mitt-sym { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; color: #fff;
+  font-weight: 800; font-size: 17px; line-height: 1; font-family: Georgia, "Times New Roman", serif; }
+.mitt-sym.hinweis { background: var(--blau); } .mitt-sym.frage { background: var(--violett); font-family: inherit; } .mitt-sym.wichtig { background: var(--rot); font-family: inherit; }
+.vg-zeile.lk .mitt-sym { width: 34px; height: 34px; } .vg-zeile:not(.lk) .mitt-sym { width: 26px; height: 26px; font-size: 14px; }
+.mitt-balken-liste { display: grid; gap: 10px; }
+.mitt-balken-liste:empty, .mitt-balken-liste[hidden] { display: none; }
+.mitt-balken-liste { margin-bottom: 12px; }
+.mitt-balken { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; border: 1px solid; border-left-width: 6px;
+  box-shadow: 0 6px 18px -12px rgba(16,24,40,.45); }
+.mitt-balken .mitt-sym { width: 38px; height: 38px; font-size: 21px; }
+.mitt-balken.mitt-hinweis { background: var(--blau-hell); border-color: var(--blau-mittel); border-left-color: var(--blau); }
+.mitt-balken.mitt-frage { background: var(--violett-hell); border-color: var(--violett-mittel); border-left-color: var(--violett); }
+.mitt-balken.mitt-wichtig { background: var(--rot-hell); border-color: #f0b7cf; border-left-color: var(--rot); }
+.mitt-inhalt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.mitt-inhalt h2 { margin: 0; font-size: 1.1rem; }
+.mitt-kopf { font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.mitt-hinweis .mitt-kopf { color: var(--blau); } .mitt-frage .mitt-kopf { color: var(--violett); } .mitt-wichtig .mitt-kopf { color: var(--rot); }
+.mitt-aktionen { display: flex; flex-direction: column; gap: 6px; align-items: stretch; flex: none; }
+.mitt-frage .mitt-aktionen .haupt { background: var(--violett); border-color: var(--violett); }
+.mitt-wichtig .mitt-aktionen .haupt { background: var(--rot); border-color: var(--rot); }
+@media (max-width: 640px) { .mitt-balken { flex-wrap: wrap; } .mitt-aktionen { flex-direction: row; width: 100%; } .mitt-aktionen > * { flex: 1; } }
+.mitt-zitat { background: var(--violett-hell); border-left: 4px solid var(--violett); border-radius: 0 8px 8px 0; padding: 8px 12px; max-height: 30vh; overflow: auto; }
+/* Dialog: Art waehlen und Empfaenger */
+.mitt-arten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mitt-art { min-width: 0; white-space: normal; }
+.mitt-klasse { min-width: 0; }
+.mitt-art { display: grid; justify-items: center; gap: 4px; padding: 10px 8px; border-radius: 10px; border: 2px solid var(--linie); background: var(--karte);
+  text-align: center; min-height: 0; }
+.mitt-art small { color: var(--leise); font-size: .78rem; line-height: 1.2; }
+.mitt-art.hinweis.an { border-color: var(--blau); background: var(--blau-hell); }
+.mitt-art.frage.an { border-color: var(--violett); background: var(--violett-hell); }
+.mitt-art.wichtig.an { border-color: var(--rot); background: var(--rot-hell); }
+.mitt-empf { display: grid; gap: 8px; max-height: 34vh; overflow: auto; }
+.mitt-klasse { border: 1px solid var(--linie); border-radius: 10px; padding: 6px 12px 10px; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.mitt-klasse legend { padding: 0 4px; }
+.mitt-neu { display: inline-flex; align-items: center; gap: 8px; }
+.mitt-neu .mitt-sym { width: 22px; height: 22px; font-size: 13px; background: #fff; color: var(--blau); }
+/* Lehrkraft: Stand je Team */
+.mitt-stand { border: 1px solid var(--linie); border-radius: 10px; padding: 8px 12px; background: var(--karte); }
+.mitt-stand summary { cursor: pointer; }
+.mitt-teams { display: grid; gap: 4px; margin-top: 8px; }
+.mitt-team { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 5px 8px; border-radius: 8px; text-decoration: none; color: inherit; }
+.mitt-team:hover, .mitt-team.an { background: var(--blau-hell); }
+.mitt-zustand { font-size: .78rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--linie-stark); background: #fff; }
+.mitt-zustand.beantwortet, .mitt-zustand.gelesen { background: #e2f3d6; border-color: #7fb35a; color: #3d6b1c; }
+.mitt-zustand.geoeffnet { background: #fff3b0; border-color: #d9b200; }
+.mitt-zustand.offen { color: var(--leise); }
+/* Verlauf: Beginn durch die Lehrkraft, Bestaetigen beim Team */
+.vg-beginn { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--blau-hell); }
+.vg-beginn.mitt-frage { background: var(--violett-hell); } .vg-beginn.mitt-wichtig { background: var(--rot-hell); }
+.mitt-ok { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; padding: 10px; border-radius: 10px; }
+.mitt-ok.mitt-hinweis { background: var(--blau-hell); } .mitt-ok.mitt-wichtig { background: var(--rot-hell); }
+.mitt-ok.mitt-wichtig .haupt { background: var(--rot); border-color: var(--rot); }

@@ -8,6 +8,14 @@ const Vorgang = (() => {
   const ARTEN = { rueckfrage: 'Rückfrage', ausleihe: 'Ausleihe', abnahme: 'Abnahme', bestellung: 'Bestellliste' };
   const ART_SYMBOL = { rueckfrage: 'frage', ausleihe: 'material', abnahme: 'abnahme', bestellung: 'liste' };
   const STAND = { offen: 'neu', bearbeitung: 'in Bearbeitung', erledigt: 'erledigt' };   // intern heisst "neu" offen
+  // Nachrichten der Lehrkraft an Teams (0.26.0): Name, Zeichen im Kreis, Wort zum Bestaetigen
+  const MITT = { hinweis: { name: 'Hinweis', zeichen: 'i', ok: 'Gelesen' }, frage: { name: 'Frage an euch', zeichen: '?', ok: null },
+    wichtig: { name: 'Wichtig', zeichen: '!', ok: 'Verstanden' } };
+  const ZUSTAND = { offen: 'offen', geoeffnet: 'geöffnet', gelesen: 'gelesen', beantwortet: 'beantwortet' };
+  const artName = v => v.mitteilung ? MITT[v.mitteilung].name : ARTEN[v.art];
+  // Symbol der Art; Nachrichten der Lehrkraft als farbiger Kreis mit i, ? oder !
+  const artSym = v => v.mitteilung ? el('span', { class: 'mitt-sym ' + v.mitteilung, title: artName(v), text: MITT[v.mitteilung].zeichen })
+    : el('span', { class: 'art-sym ' + v.art, title: ARTEN[v.art] }, T.symbol(ART_SYMBOL[v.art]));
   const SCHRITT = { neu: 'erneut angefragt', beantwortet: 'beantwortet', bereitgelegt: 'bereitgelegt', ausgegeben: 'ausgegeben',
     zurueck: 'zurückgegeben', abgelehnt: 'abgelehnt', freigegeben: 'freigegeben', nachbessern: 'nachbessern', zurueckgezogen: 'zurückgezogen' };
   const WEG = { bestellen: 'wird bestellt', lager: 'aus dem SchulLager', firma: 'über die Firma', ersetzen: 'ersetzt', ablehnen: 'abgelehnt' };
@@ -22,6 +30,9 @@ const Vorgang = (() => {
   function ereignisText(n) {
     const d = n.daten || {};
     switch (d.was) {
+      case 'mitteilung': return wer(n) + ' hat ' + ({ hinweis: 'einen Hinweis', frage: 'eine Frage', wichtig: 'etwas Wichtiges' })[d.mitteilung] +
+        ' an ' + (d.teams > 1 ? d.teams + ' Teams' : 'das Team') + ' geschickt';
+      case 'bestaetigt': return 'Das Team hat bestätigt: ' + (MITT[d.mitteilung] ? MITT[d.mitteilung].ok : 'gelesen');
       case 'postit': return wer(n) === 'Team' ? 'Das Team hat die Anfrage aus einem Post-it gestartet'
         : wer(n) + ' hat die Anfrage aus einem Post-it gestartet';
       case 'stand': return n.wer_art === 'team' && d.alt === 'erledigt' ? 'Team hat wieder geschrieben: ' + STAND[d.stand]
@@ -45,6 +56,12 @@ const Vorgang = (() => {
 
   // Verlauf: Eroeffnung, dann Nachrichten und Ereignisse
   function verlauf(v, bildBasis, rolle) {
+    // Hat eine Lehrkraft den Vorgang begonnen (Nachricht an Teams, Anfrage aus einem Post-it), steht ihr Betreff oben
+    if (v.angelegt_von) return el('div', { class: 'vg-verlauf' },
+      el('div', { class: 'vg-beginn' + (v.mitteilung ? ' mitt-' + v.mitteilung : '') }, v.mitteilung ? artSym(v) : null,
+        el('div', {}, el('div', { class: 'leise klein-text', text: (v.mitteilung ? artName(v) : 'Rückfrage') + ' von ' + v.angelegt_von + ' · ' + wann(v.erstellt) }),
+          el('b', { text: v.titel }))),
+      v.verlauf.map(n => eintragElement(n, bildBasis, rolle)));
     const eroeffnung = v.art === 'bestellung' ? null : el('div', { class: 'vg-n team' },
       el('div', { class: 'vg-kopf' }, el('b', { text: 'Team' }), ' hat die Anfrage gestellt · ' + wann(v.erstellt)),
       el('div', { class: 'vg-blase' },
@@ -53,13 +70,75 @@ const Vorgang = (() => {
         v.text ? T.md(v.text) : null,
         v.aufgabe ? el('div', { class: 'leise klein-text', text: 'Tätigkeit: ' + v.aufgabe }) : null,
         v.bild ? el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + v.bild, alt: 'Foto', onclick: () => gross(bildBasis + '/bild/' + v.bild) }) : null));
-    return el('div', { class: 'vg-verlauf' }, eroeffnung, v.verlauf.map(n => n.art === 'ereignis'
+    return el('div', { class: 'vg-verlauf' }, eroeffnung, v.verlauf.map(n => eintragElement(n, bildBasis, rolle)));
+  }
+
+  function eintragElement(n, bildBasis, rolle) {
+    return n.art === 'ereignis'
       ? el('div', { class: 'vg-ereignis' }, el('span', { text: ereignisText(n) }), el('span', { class: 'leise', text: ' · ' + wann(n.zeit) }))
       : el('div', { class: 'vg-n ' + (n.art === 'intern' ? 'intern' : n.wer_art === 'team' ? 'team' : 'lehrkraft') + (rolle === n.wer_art ? ' ich' : '') },
         el('div', { class: 'vg-kopf' }, el('b', { text: wer(n) }), n.art === 'intern' ? el('span', { class: 'chip', text: 'intern' }) : null, ' · ' + wann(n.zeit)),
         el('div', { class: 'vg-blase' }, n.text ? T.md(n.text) : null,
           n.bild ? el('button', { type: 'button', class: 'vg-bild-knopf', 'aria-label': 'Foto groß anzeigen', onclick: () => gross(bildBasis + '/bild/' + n.bild) },
-            el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + n.bild, alt: 'Foto zur Nachricht' })) : null))));
+            el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + n.bild, alt: 'Foto zur Nachricht' })) : null));
+  }
+
+  // --- Nachricht der Lehrkraft an Teams (0.26.0) ---
+  // vorwahl: Projekt-id, das schon angehakt ist (Projektseite). Liefert true, wenn gesendet wurde.
+  async function mitteilungDialog(vorwahl) {
+    let projekte;
+    try { projekte = (await T.api('GET', '/api/mitteilungen/empfaenger')).projekte; } catch (e) { T.meldung(e.message, true); return false; }
+    if (!projekte.length) { T.meldung('Du betreust gerade kein Team.', true); return false; }
+    let art = 'hinweis';
+    const artKnoepfe = el('div', { class: 'mitt-arten', role: 'radiogroup', 'aria-label': 'Art der Nachricht' });
+    const artZeichnen = () => T.setzen(artKnoepfe, Object.entries(MITT).map(([k, m]) => el('button', { type: 'button', role: 'radio',
+      class: 'mitt-art ' + k + (art === k ? ' an' : ''), 'aria-checked': art === k ? 'true' : 'false', onclick: () => { art = k; artZeichnen(); } },
+      el('span', { class: 'mitt-sym ' + k, text: m.zeichen }), el('b', { text: m.name }),
+      el('small', { text: { hinweis: 'zur Info, das Team tippt „Gelesen“', frage: 'das Team antwortet', wichtig: 'das Team tippt „Verstanden“' }[k] }))));
+    artZeichnen();
+    // Empfaenger nach Klassen: "ganze Klasse" setzt alle Haken der Klasse
+    const haken = new Map();
+    const klassen = [...new Set(projekte.map(p => p.klasse))];
+    const wahl = el('div', { class: 'mitt-empf' }, klassen.map(k => {
+      const teams = projekte.filter(p => p.klasse === k);
+      const alle = el('input', { type: 'checkbox' });
+      const kaesten = teams.map(p => { const c = el('input', { type: 'checkbox', checked: p.id === vorwahl }); haken.set(p.id, c); return [p, c]; });
+      const stimmt = () => { const n = kaesten.filter(([, c]) => c.checked).length; alle.checked = n === kaesten.length; alle.indeterminate = n > 0 && n < kaesten.length; };
+      alle.addEventListener('change', () => { kaesten.forEach(([, c]) => { c.checked = alle.checked; }); });
+      kaesten.forEach(([, c]) => c.addEventListener('change', stimmt));
+      stimmt();
+      return el('fieldset', { class: 'mitt-klasse' }, el('legend', {}, el('label', { class: 'haken' }, alle, el('b', { text: k }), ' · ganze Klasse')),
+        kaesten.map(([p, c]) => el('label', { class: 'haken' }, c, p.titel)));
+    }));
+    const titel = el('input', { required: true, maxlength: '200', placeholder: 'z. B. Werkstatt morgen geschlossen' });
+    const text = T.mdText({ required: true, maxlength: '4000', rows: '4', placeholder: 'Was sollen die Teams wissen?' });
+    let anzahl = 0;
+    const ok = await T.dialog({ titel: 'Nachricht an Teams', knopf: 'Senden', inhalt: el('div', { class: 'felder' },
+      artKnoepfe, T.feld('An', wahl, 'Jedes Team bekommt ein eigenes Gespräch; die anderen Teams sehen es nicht.'),
+      T.feld('Betreff', titel), T.feld('Nachricht', text)),
+    speichern: async () => {
+      const ids = [...haken].filter(([, c]) => c.checked).map(([id]) => id);
+      if (!ids.length) throw new Error('Bitte mindestens ein Team wählen.');   // Fehler bleiben im Fenster, der Text auch
+      anzahl = (await T.api('POST', '/api/mitteilungen', { art, titel: titel.value, text: text.value, projekt_ids: ids })).anfrage_ids.length;
+      return true;
+    } });
+    if (ok) T.meldung(anzahl === 1 ? 'An 1 Team gesendet.' : 'An ' + anzahl + ' Teams gesendet.');
+    return ok;
+  }
+
+  // Lehrkraft: an wen die Nachricht ging und wie weit jedes Team ist
+  function gesendetAn(v, ziel, projektSeite) {
+    if (!v.gesendet_an || !v.gesendet_an.length) return null;
+    const n = v.gesendet_an.length;
+    const zaehl = k => v.gesendet_an.filter(g => g.zustand === k).length;
+    const wort = k => k === 'gelesen' && v.mitteilung === 'wichtig' ? 'verstanden' : ZUSTAND[k];
+    return el('details', { class: 'mitt-stand', open: n <= 6 },
+      el('summary', {}, el('b', { text: n === 1 ? 'Gesendet an 1 Team' : 'Gesendet an ' + n + ' Teams' }),
+        el('span', { class: 'leise', text: ' · ' + ['beantwortet', 'gelesen', 'geoeffnet', 'offen'].filter(zaehl).map(k => zaehl(k) + ' ' + wort(k)).join(', ') })),
+      el('div', { class: 'mitt-teams' }, v.gesendet_an.map(g => el('a', { class: 'mitt-team' + (g.anfrage_id === v.id ? ' an' : ''),
+        href: projektSeite ? '#projekt/' + g.projekt_id + '/anfragen/' + g.anfrage_id : ziel + '/v/' + g.anfrage_id },
+        el('span', { text: g.projekt }), el('span', { class: 'leise klein-text', text: g.klasse }),
+        el('span', { class: 'mitt-zustand ' + g.zustand, text: wort(g.zustand) })))));
   }
 
   function gross(url) { T.bildGross(url, 'Foto zur Nachricht'); }
@@ -163,7 +242,10 @@ const Vorgang = (() => {
           knopf(F.meine, [T.symbol('person'), 'nur meine'], () => { F.meine = !F.meine; listeLaden(); }, 'nur Vorgänge, für die du zuständig bist')),
         el('div', { class: 'filter-reihe' }, el('span', { class: 'etikett', text: 'Art' }),
           Object.entries(ARTEN).filter(([k]) => k !== 'bestellung').map(([k, t]) => knopf(F.art === k, [T.symbol(ART_SYMBOL[k]), t], () => { F.art = F.art === k ? '' : k; listeLaden(); })),
-          el('span', { class: 'rechts' }, teamWahl)));
+          el('span', { class: 'rechts' }, teamWahl)),
+        el('div', { class: 'filter-reihe' }, el('button', { type: 'button', class: 'haupt mitt-neu', onclick: async () => {
+          if (await mitteilungDialog(opt.projektId || (F.projekt ? Number(F.projekt) : null))) listeLaden();
+        } }, el('span', { class: 'mitt-sym hinweis', text: 'i' }), 'Nachricht an Teams')));
     }
 
     async function listeLaden() {
@@ -182,11 +264,11 @@ const Vorgang = (() => {
       const oeffnen = v => { location.hash = ziel + (opt.projektId ? '/' : '/v/') + v.id; };
       T.setzen(liste, L.length ? L.map(v => el('div', { class: 'vg-zeile lk' + (v.ungelesen ? ' neu' : '') + (v.id === aid ? ' an' : ''), role: 'link', tabindex: '0',
         onclick: () => oeffnen(v), onkeydown: ev => { if (ev.key === 'Enter') oeffnen(v); } },
-        el('span', { class: 'art-sym ' + v.art, title: ARTEN[v.art] }, T.symbol(ART_SYMBOL[v.art])),
+        artSym(v),
         el('div', { class: 'vg-mitte' },
           el('div', { class: 'zeile' }, v.ungelesen ? el('span', { class: 'vg-punkt', title: 'ungelesen' }) : null,
             el('span', { class: 'vg-titel', text: v.titel })),
-          el('div', { class: 'zeile leise klein-text' }, el('span', { text: ARTEN[v.art] + ' · ' + v.projekt }),
+          el('div', { class: 'zeile leise klein-text' }, el('span', { text: artName(v) + (v.angelegt_von ? ' von ' + v.angelegt_von : '') + ' · ' + v.projekt }),
             v.ueberfaellig ? el('span', { class: 'chip rot', text: 'Rückgabe überfällig' }) : null, el('span', { class: 'rechts', text: wann(v.geaendert) })),
           el('div', { class: 'vg-vorschau', text: vorschau(v, 'lehrkraft') })),
         el('div', { class: 'vg-rechts' }, standChip(v), zustaendigWahl(v, B[String(v.projekt_id)] || [], () => listeLaden(), true))))
@@ -235,7 +317,7 @@ const Vorgang = (() => {
       }
       if (v.art === 'abnahme' && v.status === 'neu') liste_.push(k('Freigeben', () => schritt(v, 'freigegeben')), k('Nachbessern', () => schritt(v, 'nachbessern', 'Zurückgeben')));
       if (v.art === 'bestellung') liste_.push(el('a', { class: 'knopf', href: '#bestellung/liste/' + v.bestellliste_id }, 'Liste prüfen'));
-      if (v.art === 'rueckfrage' && v.stand !== 'erledigt') liste_.push(k('Sonderfenster öffnen', async () => {
+      if (v.art === 'rueckfrage' && !v.mitteilung && v.stand !== 'erledigt') liste_.push(k('Sonderfenster öffnen', async () => {
         const b = (await T.api('GET', '/api/anfragen')).bestellung;
         if (await Anfragen.fensterDialog(b, v.projekt_id, v.id)) detailLaden();
       }));
@@ -261,7 +343,7 @@ const Vorgang = (() => {
       return el('div', { class: 'vg-detail-kopf stapel-eng' },
         el('div', { class: 'zeile' },
           el('a', { class: 'knopf klein vg-zurueck', href: ziel }, '‹ Liste'),
-          el('span', { class: 'art-sym ' + v.art, title: ARTEN[v.art] }, T.symbol(ART_SYMBOL[v.art])), el('h2', { text: v.titel })),
+          artSym(v), el('h2', { text: v.titel })),
         el('div', { class: 'zeile' }, el('a', { href: '#projekt/' + v.projekt_id, text: v.projekt + ' · ' + v.klasse }), standChip(v),
           v.status !== 'neu' && v.art !== 'bestellung' ? el('span', { class: 'chip', text: SCHRITT[v.status] }) : null,
           zustaendigWahl(v, v.betreuer || [], () => { detailLaden(); listeLaden(); }),
@@ -269,7 +351,8 @@ const Vorgang = (() => {
           el('span', { class: 'rechts' },
             v.stand === 'erledigt' ? el('button', { type: 'button', onclick: () => aktion({ aktion: 'stand', stand: 'offen' }, 'Wieder geöffnet.') }, 'Wieder öffnen')
               : el('button', { type: 'button', onclick: () => aktion({ aktion: 'stand', stand: 'erledigt' }, 'Erledigt.') }, 'Erledigt'))),
-        aktionen(v).length ? el('div', { class: 'zeile' }, aktionen(v)) : null);
+        aktionen(v).length ? el('div', { class: 'zeile' }, aktionen(v)) : null,
+        gesendetAn(v, ziel, !!opt.projektId));
     }
 
     if (opt.ort) T.setzen(opt.ort, rahmen); else T.setzen(inhalt, Anfragen.kopf(), rahmen);
@@ -389,7 +472,7 @@ const Vorgang = (() => {
     if (!liste.length) return el('div', { class: 'leise klein-text', text: 'Noch keine Anfragen.' });
     return el('div', { class: 'vg-liste' }, liste.map(v => el('button', { type: 'button', class: 'vg-zeile' + (v.ungelesen ? ' neu' : ''), onclick: () => oeffnen(v.id) },
       el('div', { class: 'zeile' }, v.ungelesen ? el('span', { class: 'vg-punkt', title: 'neue Antwort' }) : null,
-        el('span', { class: 'art-sym ' + v.art, title: ARTEN[v.art] }, T.symbol(ART_SYMBOL[v.art])), el('span', { class: 'vg-titel', text: v.titel }),
+        artSym(v), el('span', { class: 'vg-titel', text: v.titel }),
         teamStand(v), v.ueberfaellig ? el('span', { class: 'chip rot', text: 'Rückgabe überfällig' }) : null),
       el('div', { class: 'vg-vorschau', text: vorschau(v, 'team') + ' · ' + wann(v.geaendert) }))));
   }
@@ -424,11 +507,14 @@ const Vorgang = (() => {
       const verlaufOrt = verlauf(v, basis, 'team');
       T.setzen(ort, el('section', { class: 'karte stapel-eng vg-team' },
         el('div', { class: 'zeile' }, el('button', { type: 'button', class: 'leicht', onclick: zurueck }, '‹ Alle Anfragen'),
-          el('span', { class: 'art-sym ' + v.art, title: ARTEN[v.art] }, T.symbol(ART_SYMBOL[v.art])), el('h2', { text: v.titel }), teamStand(v)),
+          artSym(v), el('h2', { text: v.titel }), teamStand(v)),
         el('div', { class: 'zeile leise klein-text' }, v.zustaendig ? 'zuständig: ' + v.zustaendig.name : 'noch niemand zuständig',
           v.stand === 'offen' && v.art !== 'bestellung' ? el('button', { type: 'button', class: 'leicht', onclick: () => senden({ aktion: 'zurueckziehen' }, 'Zurückgezogen.') }, 'Zurückziehen') : null,
           v.status === 'nachbessern' ? el('button', { type: 'button', onclick: () => senden({ aktion: 'erneut' }, 'Erneut angefragt.') }, 'Nachgebessert, erneut anfragen') : null),
         verlaufOrt,
+        v.mitteilung && MITT[v.mitteilung].ok && !v.bestaetigt && v.stand !== 'erledigt' ? el('div', { class: 'mitt-ok mitt-' + v.mitteilung },
+          el('span', { text: v.mitteilung === 'wichtig' ? 'Bitte bestätigt, dass ihr es verstanden habt.' : 'Bitte bestätigt, dass ihr den Hinweis gelesen habt.' }),
+          el('button', { type: 'button', class: 'haupt', onclick: () => senden({ aktion: 'bestaetigen' }, 'Danke!') }, '✓ ' + MITT[v.mitteilung].ok)) : null,
         v.stand === 'erledigt' ? el('div', { class: 'wieder-oeffnen' }, el('span', { text: 'Ist noch etwas offen?' }),
           el('button', { type: 'button', class: 'haupt', onclick: () => wiederOeffnen(v) }, T.symbol('zurueck'), 'Wieder öffnen')) : null,
         antwortfeld('team', d => senden({ aktion: 'nachricht', text: d.text, bild: d.bild }, 'Gesendet.'))));
@@ -440,5 +526,6 @@ const Vorgang = (() => {
     })();
   }
 
-  return { eingang, zaehlerLaden: () => zaehlerLaden(), zaehlerZeigen, beobachten, glocke, projektZahl, teamListe, teamDetail, windowsHinweis };
+  return { eingang, zaehlerLaden: () => zaehlerLaden(), zaehlerZeigen, beobachten, glocke, projektZahl, teamListe, teamDetail, windowsHinweis,
+    mitteilungDialog, MITT };
 })();

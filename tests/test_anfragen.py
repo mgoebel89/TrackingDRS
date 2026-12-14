@@ -125,7 +125,7 @@ class Anfragen(Basis):
         z = anfragen.zaehler(self.con, self.gob)
         self.assertGreater(z["neu"][0]["nid"], nid)   # neuer Eintrag: wird wieder gemeldet
         self.assertEqual(z["neu"][0]["text"], "Oder lieber 1,5?")
-        self.assertEqual(anfragen.team_zaehler(self.con, self.klima), {"ungelesen": 0, "neu": [], "bestellung": 0})
+        self.assertEqual(anfragen.team_zaehler(self.con, self.klima), {"ungelesen": 0, "neu": [], "bestellung": 0, "mitteilungen": []})
         # interne Notiz meldet das Team nicht, die Antwort schon
         anfragen.nachricht(self.con, self.klima, aid, "lehrkraft", {"text": "Frag mal Schu", "intern": True}, self.gob)
         self.assertEqual(anfragen.team_zaehler(self.con, self.klima)["ungelesen"], 0)

@@ -590,6 +590,8 @@ const T = {
         neu: 'erneut angefragt' })[d.status] + (d.antwort ? ' – ' + d.antwort : ''),
       anfrage_nachricht: () => ({ rueckfrage: 'Rückfrage', ausleihe: 'Ausleihe', abnahme: 'Abnahme', bestellung: 'Bestellliste' })[d.anfrageart] +
         ' „' + d.titel + '“: ' + T.mdKlar(d.text),
+      mitteilung_neu: () => ({ hinweis: 'Hinweis', frage: 'Frage an das Team', wichtig: 'Wichtig' })[d.mitteilung] + ': „' + d.titel + '“',
+      mitteilung_bestaetigt: () => '„' + d.titel + '“: ' + (d.mitteilung === 'wichtig' ? 'verstanden' : 'gelesen'),
       anfrage_wieder: () => '„' + d.titel + '“ wieder geöffnet: ' + T.mdKlar(d.text),
       phase_umbenannt: () => 'Oberpunkt „' + d.alt + '“ heißt jetzt „' + d.name + '“',
       phase_neu: () => 'Neuer Oberpunkt „' + d.name + '“',

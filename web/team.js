@@ -18,12 +18,48 @@ let projekt = null;
 const bereich = el('div', { class: 'stapel' });
 const hinweise = el('div', { hidden: true });
 const demOrt = el('div');
+// Nachrichten der Lehrkraft (0.26.0): farbige Balken ganz oben auf der Startseite, bis das Team bestaetigt oder antwortet
+const mittOrt = el('div', { class: 'mitt-balken-liste', 'aria-live': 'polite' });
+let mittStand = '';
 let zaehlerAbfragen = () => {};
 let leiste = null;
 // "?" zur Anleitung, passend zum gewaehlten Reiter (dieselbe Seite: der Zurueck-Knopf des Browsers fuehrt wieder her)
 const anleitung = el('a', { class: 'reiter-hilfe', href: '/anleitung' });
 
+function mitteilungenZeigen(liste) {
+  const stand = JSON.stringify((liste || []).map(m => [m.id, m.titel, m.text]));
+  if (stand === mittStand) return;
+  mittStand = stand;
+  const M = Vorgang.MITT;
+  T.setzen(mittOrt, (liste || []).map(m => el('section', { class: 'mitt-balken mitt-' + m.art, role: m.art === 'wichtig' ? 'alert' : null },
+    el('span', { class: 'mitt-sym ' + m.art, 'aria-hidden': 'true', text: M[m.art].zeichen }),
+    el('div', { class: 'mitt-inhalt' },
+      el('div', { class: 'mitt-kopf', text: M[m.art].name + ' von ' + (m.name ? m.name + ' (' + m.von + ')' : m.von) + ' · ' + T.zeitText(m.zeit) }),
+      el('h2', { text: m.titel }), T.md(m.text)),
+    el('div', { class: 'mitt-aktionen' },
+      M[m.art].ok ? el('button', { type: 'button', class: 'haupt', onclick: () => mitteilungBestaetigen(m) }, '✓ ' + M[m.art].ok)
+        : el('button', { type: 'button', class: 'haupt', onclick: () => mitteilungAntworten(m) }, 'Antworten'),
+      el('a', { class: 'knopf leicht', href: '#anfragen/' + m.id }, M[m.art].ok ? 'Nachfragen' : 'Gespräch öffnen')))));
+}
+
+async function mitteilungBestaetigen(m) {
+  try {
+    await T.api('POST', basis + '/vorgaenge/' + m.id, { aktion: 'bestaetigen' });
+    T.meldung('Danke! Die Lehrkraft sieht, dass ihr es ' + (m.art === 'wichtig' ? 'verstanden' : 'gelesen') + ' habt.');
+  } catch (e) { T.meldung(e.message, true); }
+  zaehlerAbfragen();
+}
+
+async function mitteilungAntworten(m) {
+  const text = T.mdText({ required: true, maxlength: '4000', rows: '4', placeholder: 'Eure Antwort …' });
+  const ok = await T.dialog({ titel: m.titel, knopf: 'Antwort senden', inhalt: el('div', { class: 'felder' },
+    el('div', { class: 'mitt-zitat' }, T.md(m.text)), T.feld('Eure Antwort', text, 'Die Antwort steht danach unter „Anfragen“; dort geht das Gespräch weiter.')),
+  speichern: () => T.api('POST', basis + '/vorgaenge/' + m.id, { aktion: 'nachricht', text: text.value }).then(() => true) });
+  if (ok) { T.meldung('Antwort gesendet.'); zaehlerAbfragen(); }
+}
+
 function zaehlerZeigen(z) {
+  mitteilungenZeigen(z.mitteilungen);
   T.reiterZahl(leiste, z.ungelesen, z.ungelesen === 1 ? '1 neue Antwort' : z.ungelesen + ' neue Antworten', 'anfragen');
   T.reiterZahl(leiste, z.bestellung || 0, 'Neues bei euren Bestelllisten', 'bestellung');
   T.titelZahl(z.ungelesen + (z.bestellung || 0));
@@ -168,6 +204,7 @@ function projektSeite(p) {
 function zeigen() {
   const wahl = reiterWahl();
   T.reiterAktiv(leiste, wahl);
+  mittOrt.hidden = wahl !== 'uebersicht';   // Nachrichten der Lehrkraft ganz oben auf der Startseite
   const name = (REITER.find(([k]) => k === wahl) || [])[1] || 'Übersicht';
   anleitung.href = '/anleitung#' + wahl;
   T.setzen(anleitung, el('span', { class: 'reiter-hilfe-frage', text: '?', 'aria-hidden': 'true' }), 'So geht „' + name + '“');
@@ -274,7 +311,7 @@ async function start() {
   leiste = T.reiterleiste(REITER.map(([k, lang, kurz, symbol]) => ({ schluessel: k, ziel: '#' + k, lang, kurz, symbol,
     zahl: k === 'anfragen' || k === 'bestellung' })));
   try { sessionStorage.setItem('trackingdrs-team', location.pathname); } catch (e) { /* ohne Speicher */ }   // fuer die Anleitung
-  T.setzen(inhalt, teamKopf(), leiste, el('div', { class: 'reiter-hilfe-zeile' }, anleitung), hinweise, bereich);
+  T.setzen(inhalt, teamKopf(), leiste, el('div', { class: 'reiter-hilfe-zeile' }, anleitung), mittOrt, hinweise, bereich);
   T.hoehenMerken();
   window.addEventListener('resize', T.hoehenMerken);
   window.addEventListener('hashchange', zeigen);

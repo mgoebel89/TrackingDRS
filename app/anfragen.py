@@ -15,6 +15,7 @@ Besprechung klaeren" liegt zusaetzlich als Frage auf der Tafel und wird dort erl
 """
 import datetime
 import json
+import secrets
 
 from . import besprechung, db, md
 from .projekte import ProjektFehler
@@ -28,6 +29,8 @@ STATUS = {
 ABSCHLUSS = {"beantwortet", "zurueck", "abgelehnt", "freigegeben", "zurueckgezogen"}
 STAENDE = ("offen", "bearbeitung", "erledigt")
 NAMEN = {"rueckfrage": "Rückfrage", "ausleihe": "Ausleihe", "abnahme": "Abnahme", "bestellung": "Bestellliste"}
+# Nachrichten der Lehrkraft an Teams (0.26.0): Art -> (Name, was das Team zum Bestaetigen tippt)
+MITTEILUNG = {"hinweis": ("Hinweis", "Gelesen"), "frage": ("Frage an euch", None), "wichtig": ("Wichtig", "Verstanden")}
 MAX_NACHRICHT = 4000
 
 
@@ -76,6 +79,7 @@ def _dict(a, titel_aufgabe=None):
             "zustaendig_id": a["zustaendig_id"], "bestellliste_id": a["bestellliste_id"],
             "erstellt": a["erstellt"], "geaendert": a["geaendert"], "geaendert_von": a["geaendert_von"],
             "angelegt_von": a["angelegt_von"].upper() if a["angelegt_von"] else None, "herkunft": a["herkunft"],
+            "mitteilung": a["mitteilung"], "gruppe": a["gruppe"], "bestaetigt": a["bestaetigt"],
             "offen": a["stand"] != "erledigt",
             "ueberfaellig": a["art"] == "ausleihe" and a["status"] == "ausgegeben" and bool(a["bis"]) and a["bis"] < db.jetzt()[:10]}
 
@@ -254,6 +258,18 @@ def team_aendern(con, pid, d):
             _gelesen(con, a["id"], "team", nid)
             db.ereignis(con, pid, "team", "Team", "anfrage_wieder", anfrage_id=a["id"], anfrageart=a["art"], titel=a["titel"], text=grund[:200])
             return
+        elif aktion == "bestaetigen":   # Hinweis "Gelesen", Wichtig "Verstanden" (0.26.0); eine Frage beantwortet ihr
+            if a["mitteilung"] not in ("hinweis", "wichtig"):
+                raise ProjektFehler("Eine Frage beantwortet ihr mit einer Nachricht.")
+            if a["bestaetigt"]:
+                return
+            jetzt = db.jetzt()
+            con.execute("UPDATE anfrage SET bestaetigt = ?, status = 'beantwortet' WHERE id = ?", (jetzt, a["id"]))
+            nid = notieren(con, a["id"], "team", "Team", was="bestaetigt", mitteilung=a["mitteilung"])
+            _gelesen(con, a["id"], "team", nid)
+            _stand(con, a, "erledigt", "team", "Team")
+            db.ereignis(con, pid, "team", "Team", "mitteilung_bestaetigt", anfrage_id=a["id"], mitteilung=a["mitteilung"], titel=a["titel"])
+            return
         elif aktion == "erneut":   # nach "nachbessern": Abnahme erneut anfragen
             if a["art"] != "abnahme" or a["status"] != "nachbessern":
                 raise ProjektFehler("Nur eine Abnahme mit „nachbessern“ lässt sich erneut anfragen.")
@@ -284,6 +300,8 @@ def nachricht(con, pid, aid, wer_art, d, konto=None):
                     _stand(con, a, "bearbeitung", wer_art, wer)
             elif a["stand"] == "erledigt":   # zurueck zu derselben Lehrkraft
                 _stand(con, a, "bearbeitung" if a["zustaendig_id"] else "offen", wer_art, wer)
+            if not lehrkraft and a["mitteilung"] == "frage" and not a["bestaetigt"]:   # Frage an euch: die Antwort bestaetigt
+                con.execute("UPDATE anfrage SET bestaetigt = ? WHERE id = ?", (db.jetzt(), a["id"]))
             db.ereignis(con, pid, wer_art, wer, "anfrage_nachricht", anfrage_id=a["id"], anfrageart=a["art"], titel=a["titel"],
                         text=text[:200])
         if lehrkraft:   # eigene Nachricht gilt als gelesen
@@ -346,6 +364,84 @@ def bearbeiten(con, pid, konto, d):
                         status=status, antwort=text, aufgabe_id=a["aufgabe_id"])
         else:
             raise ProjektFehler("Unbekannte Aktion.")
+
+
+# --- Nachrichten der Lehrkraft an Teams (0.26.0) ---
+
+def empfaenger(con, konto):
+    """Projekte, an die die Lehrkraft schreiben kann (betreut, nicht archiviert), nach Klasse und Titel."""
+    return sorted(({"id": p["id"], "titel": p["titel"], "klasse": p["klasse"]} for p in _meine_projekte(con, konto).values()),
+                  key=lambda p: (p["klasse"], p["titel"].lower()))
+
+
+def mitteilung_senden(con, konto, d):
+    """Hinweis, Frage oder Wichtiges an ein oder mehrere Teams: je Team ein eigener Vorgang (das Gespraech bleibt beim
+    Team), alle mit derselben Gruppe. Die Lehrkraft ist zustaendig, der Vorgang steht in Bearbeitung."""
+    art = d.get("art")
+    if art not in MITTEILUNG:
+        raise ProjektFehler("Bitte wählen: Hinweis, Frage oder Wichtig.")
+    titel = _text(d.get("titel"), "einen Betreff", 200)
+    text = _text(d.get("text"), "den Text der Nachricht", MAX_NACHRICHT)
+    erlaubt = _meine_projekte(con, konto)
+    try:
+        ziele = sorted({int(x) for x in d.get("projekt_ids") or []})
+    except (TypeError, ValueError):
+        ziele = []
+    if not ziele:
+        raise ProjektFehler("Bitte mindestens ein Team wählen.")
+    if any(pid not in erlaubt for pid in ziele):
+        raise ProjektFehler("Schreiben geht nur an Teams, die du betreust.")
+    gruppe, jetzt, wer, ids = secrets.token_hex(8), db.jetzt(), konto["kuerzel"], []
+    with db.transaktion(con):
+        for pid in ziele:
+            aid = con.execute("INSERT INTO anfrage (projekt_id, art, titel, text, status, stand, zustaendig_id, erstellt, geaendert, "
+                              "geaendert_von, angelegt_von, mitteilung, gruppe) VALUES (?, 'rueckfrage', ?, '', 'neu', 'bearbeitung', ?, ?, ?, ?, ?, ?, ?)",
+                              (pid, titel, konto["id"], jetzt, jetzt, wer, wer, art, gruppe)).lastrowid
+            notieren(con, aid, "lehrkraft", wer, was="mitteilung", mitteilung=art, teams=len(ziele))
+            nid = notieren(con, aid, "lehrkraft", wer, art="nachricht", text=text)
+            _gelesen(con, aid, "l%d" % konto["id"], nid)
+            db.ereignis(con, pid, "lehrkraft", wer, "mitteilung_neu", anfrage_id=aid, mitteilung=art, titel=titel, text=text[:200])
+            ids.append(aid)
+    return {"gruppe": gruppe, "anfrage_ids": ids}
+
+
+def _zustand(con, a):
+    """Stand einer Nachricht bei einem Team: beantwortet (das Team hat geschrieben), gelesen (bestaetigt), geoeffnet,
+    offen."""
+    if con.execute("SELECT 1 FROM nachricht WHERE anfrage_id = ? AND wer_art = 'team' AND art = 'nachricht' LIMIT 1", (a["id"],)).fetchone():
+        return "beantwortet"
+    if a["bestaetigt"]:
+        return "gelesen"
+    if con.execute("SELECT 1 FROM gelesen WHERE anfrage_id = ? AND leser = 'team'", (a["id"],)).fetchone():
+        return "geoeffnet"
+    return "offen"
+
+
+def gruppe_stand(con, gruppe, konto):
+    """Alle Vorgaenge einer Sendung mit Team und Stand (nur Projekte, die die Lehrkraft betreut)."""
+    meine = _meine_projekte(con, konto)
+    aus = []
+    for a in con.execute("SELECT * FROM anfrage WHERE gruppe = ? ORDER BY id", (gruppe,)).fetchall():
+        p = meine.get(a["projekt_id"])
+        if p is not None:
+            aus.append({"anfrage_id": a["id"], "projekt_id": p["id"], "projekt": p["titel"], "klasse": p["klasse"],
+                        "zustand": _zustand(con, a), "bestaetigt": a["bestaetigt"]})
+    return aus
+
+
+def mitteilungen_team(con, pid):
+    """Was oben auf der Startseite des Teams steht: Nachrichten der Lehrkraft, die das Team noch nicht bestaetigt oder
+    beantwortet hat (und die die Lehrkraft nicht schon erledigt hat)."""
+    namen = {z["kuerzel"]: z["name"] for z in con.execute("SELECT kuerzel, name FROM lehrkraft")}
+    aus = []
+    for a in con.execute("SELECT * FROM anfrage WHERE projekt_id = ? AND mitteilung IS NOT NULL AND bestaetigt IS NULL "
+                         "AND stand != 'erledigt' ORDER BY id DESC", (pid,)).fetchall():
+        n = con.execute("SELECT text FROM nachricht WHERE anfrage_id = ? AND art = 'nachricht' AND wer_art = 'lehrkraft' ORDER BY id LIMIT 1",
+                        (a["id"],)).fetchone()
+        aus.append({"id": a["id"], "art": a["mitteilung"], "titel": a["titel"], "text": n["text"] if n else "", "zeit": a["erstellt"],
+                    "von": (a["angelegt_von"] or "").upper(), "name": namen.get(a["angelegt_von"])})
+    aus.sort(key=lambda m: m["art"] != "wichtig")   # Wichtiges zuerst, sonst das Neueste oben (stabil)
+    return aus
 
 
 def in_besprechung_geklaert(con, anfrage_id, wer):
@@ -494,6 +590,8 @@ def vorgang(con, pid, aid, konto=None):
                                                        (pid, a["zustaendig_id"])).fetchone()}
     if konto:
         d["betreuer"] = betreuer(con, pid)
+        if a["gruppe"]:
+            d["gesendet_an"] = gruppe_stand(con, a["gruppe"], konto)
     sql = "SELECT * FROM nachricht WHERE anfrage_id = ?" + ("" if konto else " AND art != 'intern'") + " ORDER BY id"
     d["verlauf"] = [{"id": n["id"], "art": n["art"], "text": n["text"], "bild": n["bild"], "daten": json.loads(n["daten"]),
                      "zeit": n["zeit"], "wer_art": n["wer_art"], "wer": n["wer"]} for n in con.execute(sql, (a["id"],))]
@@ -527,7 +625,7 @@ def team_zaehler(con, pid):
     from . import bestellung   # hier, um einen Import-Kreis zu vermeiden
     liste_ = vorgaenge_team(con, pid)
     return {"ungelesen": sum(1 for d in liste_ if d["ungelesen"]), "neu": _neu(con, liste_, False),
-            "bestellung": bestellung.team_neu(con, pid)}
+            "bestellung": bestellung.team_neu(con, pid), "mitteilungen": mitteilungen_team(con, pid)}
 
 
 def _schultage_seit(zeit, heute):

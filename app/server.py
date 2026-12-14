@@ -1108,6 +1108,14 @@ def api_vorgaenge(h, con, daten):
                     "zaehler": anfragen.zaehler(con, k)})
 
 
+def api_mitteilung_empfaenger(h, con, daten):
+    h.antwort(200, {"projekte": anfragen.empfaenger(con, h.konto(con))})
+
+
+def api_mitteilung_senden(h, con, daten):
+    h.antwort(200, anfragen.mitteilung_senden(con, h.konto(con), daten))
+
+
 def api_vorgaenge_zaehler(h, con, daten):
     h.antwort(200, anfragen.zaehler(con, h.konto(con)))
 
@@ -1636,6 +1644,8 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/anfragen", api_anfragen),
     ("GET", r"/api/vorgaenge", api_vorgaenge),
     ("GET", r"/api/vorgaenge/zaehler", api_vorgaenge_zaehler),
+    ("GET", r"/api/mitteilungen/empfaenger", api_mitteilung_empfaenger),
+    ("POST", r"/api/mitteilungen", api_mitteilung_senden),
     ("GET", r"/api/hilfe", api_hilfe),
     ("GET", r"/api/notizen", api_notizen),
     ("GET", r"/api/notizen/zaehler", api_notizen_zaehler),
