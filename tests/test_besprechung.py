@@ -102,10 +102,7 @@ class Besprechung(unittest.TestCase):
                 massnahme="Alternative suchen", verantwortlich_id=self.lena)
         self.sh(aktion="meilenstein_neu", woche="2026-11-23", titel="Konstruktion fertig")
         z = besprechung.zusammenfassung(self.con, self.pid, "2026-11-02")
-        texte = [a["text"] for a in z["aenderungen"]]
-        self.assertIn("Neue Tätigkeit „Lüfter auslegen“", texte)
-        self.assertIn("„Lüfter auslegen“: Ende keins → KW 47", texte)   # zusammengefasst: erster alter, letzter neuer Wert
-        self.assertIn("„Lüfter auslegen“: KW 45 rot – Lüfter nicht lieferbar", texte)
+        self.assertNotIn("aenderungen", z)   # einzelne Sheet-Aenderungen stehen seit 0.22.1 nicht mehr in der Zusammenfassung
         self.assertEqual(z["ampel"], {"woche": "2026-11-02", "ampel": "r"})
         pr = z["probleme"][0]
         self.assertEqual((pr["ampel"], pr["seit"], pr["problem"], pr["verantwortlich"]), ("r", "2026-10-26", "Lüfter nicht lieferbar", "LS"))

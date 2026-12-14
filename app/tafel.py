@@ -6,8 +6,8 @@ rechts mit Absprachen, Auftraegen und Meilensteinen. Ein Post-it, das in eine Er
 zu diesem Ergebnis. Beim Abschliessen (besprechung.py) wird die Tafel eingefroren und steht im Protokoll.
 Lehrernotizen und Warnungen zu anderen Teams erscheinen nie auf der Tafel.
 
-Post-its haben einen Schluessel: "e<id>" fuer Eintraege, "p..."/"a..." fuer Probleme und Aenderungen aus der
-Kurzzusammenfassung (nur Anzeige). Fotos liegen als Datei im Ordner bilder/ des Datenordners.
+Post-its haben einen Schluessel: "e<id>" fuer Eintraege, "p..." fuer Probleme aus der Kurzzusammenfassung (nur
+Anzeige; "a..." waren bis 0.22.0 Aenderungen am Sheet, die stehen nur noch auf alten, eingefrorenen Tafeln). Fotos liegen als Datei im Ordner bilder/ des Datenordners.
 """
 import base64
 import binascii
@@ -107,12 +107,14 @@ def postits(con, pid, woche):
         zone = "ideen" if live else "seit"
         liste.append(_zettel("e%d" % e["id"], e["art"], zone, e["text"], eintrag_id=e["id"], wer_art=e["wer_art"],
                              erstellt=e["erstellt"], bild=e.get("bild")))
+    # an der Tafel geklaerte Fragen bleiben durchgestrichen stehen (und lassen sich wieder oeffnen); was schon zwischen den
+    # Besprechungen erledigt wurde, kommt nicht mehr an die Tafel (0.22.1). Aenderungen am Sheet stehen nicht mehr hier.
+    tage = {besprechung._heute().isoformat()} | ({termin["datum"]} if termin else set())
     for e in con.execute("SELECT * FROM eintrag WHERE projekt_id = ? AND art IN ('frage', 'thema', 'idee') AND verworfen = 0 "
                          "AND erledigt > ? ORDER BY id", (pid, zus["seit"])):
-        liste.append(_zettel("e%d" % e["id"], e["art"], "seit", e["text"], eintrag_id=e["id"], erledigt=e["erledigt"],
-                             bild=e["bild"]))
-    for a in zus["aenderungen"]:
-        liste.append(_zettel(_schluessel("a", a["text"]), "aenderung", "seit", a["text"]))
+        if e["erledigt"][:10] in tage:
+            liste.append(_zettel("e%d" % e["id"], e["art"], "seit", e["text"], eintrag_id=e["id"], erledigt=e["erledigt"],
+                                 bild=e["bild"]))
     if bid:
         kuerzel = besprechung._kuerzel(con, pid)
         for e in con.execute("SELECT * FROM eintrag WHERE besprechung_id = ? AND art IN ('absprache', 'auftrag', 'meilenstein') "

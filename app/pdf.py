@@ -245,8 +245,6 @@ def besprechung_pdf(con, daten_dir, pid, bid):
         ampel = zus.get("ampel")
         if ampel and ampel.get("ampel"):
             d.absatz("Gesamtstatus %s: %s" % (_kw(ampel["woche"]), {"g": "grün", "y": "gelb", "r": "rot"}.get(ampel["ampel"], ampel["ampel"])), 10, einzug=10)
-        for a in zus.get("aenderungen") or []:
-            d.absatz("- " + a.get("text", ""), 9, einzug=10)
         for pr in zus.get("probleme") or []:
             d.absatz("- Problem (%s): %s%s" % (pr.get("aufgabe", ""), pr.get("problem", ""),
                                                " -> " + pr["massnahme"] if pr.get("massnahme") else ""), 9, einzug=10)

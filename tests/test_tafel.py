@@ -63,8 +63,28 @@ class Tafel(unittest.TestCase):
         self.assertEqual(zone["zu laut"], "seit")
         self.assertEqual(zone["24 V?"], "seit")
         self.assertEqual(zone["2 Lüfter parallel"], "ideen")   # in dieser Besprechung entstanden
-        self.assertIn("aenderung", [x["art"] for x in z])
+        self.assertNotIn("aenderung", [x["art"] for x in z])   # Sheet-Aenderungen gehoeren nicht an die Tafel (0.22.1)
         self.assertTrue([x for x in z if x["text"] == "Datenblatt suchen"][0]["ueberfaellig"])
+
+    def test_seit_zone_ohne_sheet_aenderungen_und_alte_erledigte(self):
+        # 0.22.1: Aenderungen am Sheet kommen nicht an die Tafel; zwischen den Besprechungen erledigte Fragen auch nicht,
+        # an der Tafel geklaerte bleiben durchgestrichen stehen
+        ph = sheet.lesen(self.con, self.pid)["phasen"][1]["id"]
+        lena = sheet.lesen(self.con, self.pid)["mitglieder"][0]["id"]
+        sheet.aendern(self.con, self.pid, "team", "Team", {"aktion": "aufgabe_neu", "phase_id": ph, "titel": "Gehäuse", "verantwortlich_id": lena})
+        self.zeit = "2026-10-29T10:00:00"
+        self.team(aktion="eintrag_neu", art="frage", text="Schon beantwortet?")
+        self.team(aktion="eintrag_neu", art="frage", text="An der Tafel klären")
+        eid = {r["text"]: r["id"] for r in self.con.execute("SELECT id, text FROM eintrag")}
+        with db.transaktion(self.con):
+            self.con.execute("UPDATE eintrag SET erledigt = '2026-10-30T12:00:00' WHERE id = ?", (eid["Schon beantwortet?"],))
+        self.zeit = "2026-11-03T08:50:00"   # Besprechungstag
+        self.board(aktion="erledigt", key="e%d" % eid["An der Tafel klären"], erledigt=True)
+        z = {x["text"]: x for x in self.zettel().values()}
+        self.assertNotIn("Schon beantwortet?", z)
+        self.assertEqual((z["An der Tafel klären"]["zone"], z["An der Tafel klären"]["erledigt"]), ("seit", "2026-11-03T08:50:00"))
+        self.assertEqual([x for x in z.values() if x["art"] == "aenderung"], [])
+        self.assertNotIn("Gehäuse", " ".join(z))
 
     def test_striche_und_positionen(self):
         sid = self.board(aktion="strich", farbe="#D4005E", breite=6, punkte=[[10, 10, .5], [200, 5000, .9], [300, 40]])["strich_id"]

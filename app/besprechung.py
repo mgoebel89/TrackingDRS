@@ -18,7 +18,6 @@ MAX_TEXT = 500
 MAX_LANG = 4000
 TEAM_ARTEN = ("frage", "thema", "idee")
 LEHRKRAFT_ARTEN = ("frage", "thema", "idee", "auftrag", "absprache")
-AMPEL = {"g": "grün", "y": "gelb", "r": "rot"}
 
 
 def _heute():
@@ -114,43 +113,6 @@ def _seit(con, pid, woche):
 
 # --- Kurzzusammenfassung ---
 
-def _aenderungen(con, pid, seit):
-    """Was sich seit der letzten Besprechung am Tracking-Sheet getan hat, zusammengefasst je Tätigkeit."""
-    ende, ampel, liste = {}, {}, []
-    planaenderungen = 0
-    for e in con.execute("SELECT * FROM ereignis WHERE projekt_id = ? AND zeit > ? AND art IN (%s) ORDER BY id"
-                         % ",".join("?" * len(cockpit.SHEET)), [pid, seit] + list(cockpit.SHEET)):
-        d = json.loads(e["daten"])
-        art = e["art"]
-        if art == "aufgabe_neu":
-            liste.append({"art": "neu", "text": "Neue Tätigkeit „%s“" % d["titel"]})
-        elif art == "ende":
-            alt = ende.get(d["aufgabe_id"], {"alt": d.get("alt")})["alt"]
-            ende[d["aufgabe_id"]] = {"alt": alt, "neu": d.get("woche"), "titel": d["titel"]}
-        elif art == "ampel":
-            ampel[(d["aufgabe_id"], d["woche"])] = d
-        elif art in ("verworfen", "erledigt", "wiederhergestellt"):
-            text = {"verworfen": "Verworfen", "erledigt": "Erledigt", "wiederhergestellt": "Wiederhergestellt"}[art]
-            liste.append({"art": art, "text": "%s: „%s“" % (text, d["titel"])})
-        elif art in ("meilenstein_neu", "meilenstein_geaendert"):
-            liste.append({"art": "meilenstein", "text": "Meilenstein „%s“ in %s" % (d["titel"], termine.kw_text(d["woche"]))})
-        elif art == "meilenstein_verworfen":
-            liste.append({"art": "meilenstein", "text": "Meilenstein „%s“ verworfen" % d["titel"]})
-        elif art == "plan":
-            planaenderungen += 1
-    for x in ende.values():
-        if x["alt"] != x["neu"]:
-            liste.append({"art": "ende", "text": "„%s“: Ende %s → %s" % (
-                x["titel"], termine.kw_text(x["alt"]) if x["alt"] else "keins", termine.kw_text(x["neu"]) if x["neu"] else "keins")})
-    for (_aid, woche), d in sorted(ampel.items(), key=lambda kv: kv[0][1]):
-        if d.get("ampel") in ("y", "r"):
-            liste.append({"art": "ampel", "text": "„%s“: %s %s%s" % (d["titel"], termine.kw_text(woche), AMPEL[d["ampel"]],
-                                                                     " – " + d["problem"] if d.get("problem") else "")})
-    if planaenderungen:
-        liste.append({"art": "plan", "text": "%d Planänderung%s im Raster" % (planaenderungen, "" if planaenderungen == 1 else "en")})
-    return liste
-
-
 def _probleme(con, pid, diese, kuerzel):
     liste = []
     for a in con.execute("SELECT * FROM aufgabe WHERE projekt_id = ? AND verworfen = 0 AND erledigt IS NULL ORDER BY pos, id", (pid,)):
@@ -218,7 +180,6 @@ def zusammenfassung(con, pid, woche):
         "seit": seit,
         "ampel": {"woche": bisher[-1], "ampel": gesamt[bisher[-1]]} if bisher else None,
         "verlauf": [{"woche": w, "ampel": gesamt.get(w)} for w in reversed(frueher)],
-        "aenderungen": _aenderungen(con, pid, seit),
         "probleme": _probleme(con, pid, diese, kuerzel),
         "auftraege": auftraege,
         "vorbereitung": z["vorbereitung"] if z else "", "vorbereitet": z["vorbereitet"] if z else None,

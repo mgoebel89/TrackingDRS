@@ -40,8 +40,6 @@ const Besprechung = (() => {
         el('span', { class: 'chip', text: ARTEN[e.art] }), el('span', { class: 'ez-text', text: e.text }),
         el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }))),
         'Keine offenen Fragen.'),
-      abschnitt('Seit der letzten Besprechung', (z.aenderungen || []).map(a => el('div', { class: 'ez' },
-        el('span', { class: 'ez-m', text: '›' }), el('span', { text: a.text }))), 'Am Raster hat sich nichts geändert.'),
       abschnitt('Probleme', (z.probleme || []).map(p => el('div', { class: 'ez' },
         el('span', { class: 'punkt ' + p.ampel }), el('span', { class: 'ez-text' }, el('b', { text: p.aufgabe }), ': ' + p.problem,
           el('div', { class: 'leise klein-text', text: '→ ' + p.massnahme + (p.verantwortlich ? ' (' + p.verantwortlich + ')' : '') + ' · seit ' + T.kwText(p.seit) })))),
