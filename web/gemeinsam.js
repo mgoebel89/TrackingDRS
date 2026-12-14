@@ -302,10 +302,11 @@ const T = {
       return k;
     });
   },
-  // Formatierter Text als Element (div.md + klasse); leer -> leeres div
-  md(text, klasse) {
+  // Formatierter Text als Element (div.md + klasse); leer -> leeres div. haken(nr, an): Kaestchen der Abhakliste werden
+  // Knoepfe (nr zaehlt ab 0 in der Reihenfolge des Textes), sonst nur Anzeige.
+  md(text, klasse, haken) {
     const aus = T.el('div', { class: 'md' + (klasse ? ' ' + klasse : '') });
-    let liste = null;
+    let liste = null, nr = 0;
     for (const b of T.mdBloecke(text)) {
       const listenArt = b.art === 'punkt' ? 'ul' : b.art === 'nummer' ? 'ol' : b.art === 'haken' ? 'ul.haken' : null;
       if (!listenArt) liste = null;
@@ -315,6 +316,14 @@ const T = {
         liste = T.el(listenArt === 'ol' ? 'ol' : 'ul', { class: listenArt === 'ul.haken' ? 'md-haken' : null, 'data-art': listenArt,
           start: b.art === 'nummer' && b.nr !== 1 ? String(b.nr) : null });
         aus.appendChild(liste);
+      }
+      if (b.art === 'haken' && haken) {
+        const n = nr++;
+        liste.appendChild(T.el('li', { class: b.an ? 'an' : '' },
+          T.el('button', { type: 'button', class: 'md-kasten knopf-kasten', role: 'checkbox', 'aria-checked': b.an ? 'true' : 'false',
+            'aria-label': (b.an ? 'abgehakt: ' : 'offen: ') + T.mdTeile(b.text).map(s => s.t).join(''), 'data-nr': String(n), text: b.an ? '✓' : '',
+            onclick: ev => { ev.stopPropagation(); haken(n, !b.an); } }), T.mdZeile(b.text)));
+        continue;
       }
       liste.appendChild(b.art === 'haken'
         ? T.el('li', { class: b.an ? 'an' : '' }, T.el('span', { class: 'md-kasten', 'aria-hidden': 'true', text: b.an ? '✓' : '' }),
@@ -504,6 +513,7 @@ const T = {
     const d = e.daten || {};
     const kw = w => w ? T.kwText(w) : 'keine';
     const ampel = a => ({ g: 'grün', y: 'gelb', r: 'rot' })[a] || 'leer';
+    const tagKurz = t => t ? t.slice(8, 10) + '.' + t.slice(5, 7) + '.' : '–';
     const texte = {
       projekt_angelegt: () => 'Projekt angelegt',
       projekt_geaendert: () => 'Projekt geändert: ' + Object.keys(d).map(k => ({ titel: 'Titel', klasse: 'Klasse',
@@ -528,7 +538,10 @@ const T = {
       ende: () => '„' + d.titel + '“: Endtermin ' + (d.alt ? kw(d.alt) + ' → ' : '') + kw(d.woche),
       ampel: () => '„' + d.titel + '“: ' + T.kwText(d.woche) + ' ' + ampel(d.ampel) + (d.problem ? ' – ' + d.problem : ''),
       meilenstein_neu: () => 'Meilenstein „' + d.titel + '“ in ' + kw(d.woche),
-      meilenstein_geaendert: () => 'Meilenstein „' + d.titel + '“: ' + kw(d.woche_alt) + ' → ' + kw(d.woche),
+      meilenstein_geaendert: () => d.titel_alt ? 'Meilenstein „' + d.titel_alt + '“ heißt jetzt „' + d.titel + '“'
+        : 'Meilenstein „' + d.titel + '“: ' + kw(d.woche_alt) + ' → ' + kw(d.woche),
+      problem_geaendert: () => '„' + d.titel + '“: Problem geändert – ' + d.problem + ' → ' + d.massnahme + ' (' + d.verantwortlich + ')' +
+        ' · vorher: ' + d.problem_alt + ' → ' + d.massnahme_alt + (d.verantwortlich_alt ? ' (' + d.verantwortlich_alt + ')' : ''),
       meilenstein_verworfen: () => 'Meilenstein „' + d.titel + '“ verworfen',
       meilenstein_zurueck: () => 'Meilenstein „' + d.titel + '“ wiederhergestellt',
       erledigt: () => '„' + d.titel + '“ erledigt ✓',
@@ -542,6 +555,11 @@ const T = {
         ': „' + T.mdKlar(d.text) + '“' + (d.frist ? ' bis ' + d.frist.slice(8, 10) + '.' + d.frist.slice(5, 7) + '.' : ''),
       eintrag_erledigt: () => (d.eintragsart === 'auftrag' ? 'Auftrag erledigt' : 'Geklärt') + ': „' + T.mdKlar(d.text) + '“',
       eintrag_offen: () => 'Wieder offen: „' + T.mdKlar(d.text) + '“',
+      eintrag_geaendert: () => ({ frage: 'Frage', thema: 'Thema', idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache', meilenstein: 'Meilenstein' })[d.eintragsart] +
+        ' geändert: „' + T.mdKlar(d.text) + '“' + (d.text !== d.text_alt ? ' (vorher „' + T.mdKlar(d.text_alt) + '“)' : '') +
+        (d.frist_alt !== undefined ? ', Frist ' + tagKurz(d.frist_alt) + ' → ' + tagKurz(d.frist) : '') +
+        (d.verantwortlich_alt !== undefined ? ', verantwortlich ' + (d.verantwortlich_alt || 'Team') + ' → ' + (d.verantwortlich || 'Team') : ''),
+      eintrag_haken: () => (d.an ? 'Abgehakt: „' : 'Wieder offen: „') + d.punkt + '“',
       eintrag_verworfen: () => 'Verworfen: „' + T.mdKlar(d.text) + '“',
       eintrag_umgewandelt: () => '„' + T.mdKlar(d.text) + '“ an der Tafel: ' + ({ idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart],
       besprechung_abgeschlossen: () => 'Besprechung ' + T.kwText(d.woche) + ' abgeschlossen (' + d.ergebnisse + ' Ergebnisse)',

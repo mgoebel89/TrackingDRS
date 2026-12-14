@@ -50,6 +50,37 @@ def _schluessel(praefix, text):
     return praefix + hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
 
 
+def problem_schluessel(aufgabe, problem):
+    return _schluessel("p", aufgabe + problem)
+
+
+def schluessel_umziehen(con, pid, woche, aufgabe_id, problem_alt, problem):
+    """Ein Problem-Post-it bekommt mit neuem Text einen neuen Schluessel: auf der offenen Tafel wandern Platz, Rahmen,
+    Sticker und Pfeile mit (in der Transaktion des Aufrufers)."""
+    a = con.execute("SELECT titel FROM aufgabe WHERE id = ? AND projekt_id = ?", (aufgabe_id, pid)).fetchone()
+    z = besprechung._zeile(con, pid, woche)
+    if a is None or z is None:
+        return
+    t = con.execute("SELECT * FROM tafel WHERE besprechung_id = ?", (z["id"],)).fetchone()
+    alt, neu = problem_schluessel(a["titel"], problem_alt), problem_schluessel(a["titel"], problem)
+    if t is None or neu == alt:
+        return
+    positionen = json.loads(t["positionen"])
+    if alt in positionen:
+        positionen[neu] = positionen.pop(alt)
+    o = _objekte(t["objekte"])
+    for r in o["rahmen"]:
+        r["postits"] = [neu if k == alt else k for k in r.get("postits", [])]
+    for s in o["sticker"]:
+        if s.get("key") == alt:
+            s["key"] = neu
+    for p in o["pfeile"]:
+        for ende in ("a", "b"):
+            if p[ende].get("key") == alt:
+                p[ende]["key"] = neu
+    _speichern(con, z["id"], positionen=json.dumps(positionen), objekte=json.dumps(o, separators=(",", ":")))
+
+
 def melden(pid, wer):
     """Anwesenheit: wer = 'tafel' (Lehrkraft hat die Tafel offen) oder eine Geraete-Kennung des Teams."""
     with _SPERRE:
@@ -96,10 +127,13 @@ def postits(con, pid, woche):
     for e in zus["auftraege"]:
         if e["besprechung_id"] != bid:
             liste.append(_zettel("e%d" % e["id"], "auftrag", "seit", e["text"], eintrag_id=e["id"], frist=e["frist"],
-                                 erledigt=e["erledigt"], ueberfaellig=e["ueberfaellig"], verantwortlich=e["verantwortlich"]))
+                                 erledigt=e["erledigt"], ueberfaellig=e["ueberfaellig"], verantwortlich=e["verantwortlich"],
+                                 verantwortlich_id=e["verantwortlich_id"]))
     for p in zus["probleme"]:
-        liste.append(_zettel(_schluessel("p", p["aufgabe"] + p["problem"]), "problem", "seit", p["problem"],
-                             aufgabe=p["aufgabe"], ampel=p["ampel"], massnahme=p["massnahme"], seit=p["seit"]))
+        liste.append(_zettel(problem_schluessel(p["aufgabe"], p["problem"]), "problem", "seit", p["problem"],
+                             aufgabe=p["aufgabe"], aufgabe_id=p.get("aufgabe_id"), ampel=p["ampel"], massnahme=p["massnahme"],
+                             seit=p["seit"], verantwortlich=p.get("verantwortlich"), verantwortlich_id=p.get("verantwortlich_id"),
+                             geaendert_von=p.get("geaendert_von")))
     termin = besprechung._termin(con, pid, woche)
     for e in zus["fragen"]:
         # was am Besprechungstag (live von den Geraeten) kommt, gehoert in die Mitte; Vorbereitetes nach links
@@ -121,7 +155,8 @@ def postits(con, pid, woche):
                              "AND verworfen = 0 ORDER BY id", (bid,)):
             zone = {"absprache": "absprachen", "auftrag": "auftraege", "meilenstein": "meilensteine"}[e["art"]]
             liste.append(_zettel("e%d" % e["id"], e["art"], zone, e["text"], eintrag_id=e["id"], frist=e["frist"],
-                                 erledigt=e["erledigt"], verantwortlich=kuerzel.get(e["verantwortlich_id"])))
+                                 erledigt=e["erledigt"], verantwortlich=kuerzel.get(e["verantwortlich_id"]),
+                                 verantwortlich_id=e["verantwortlich_id"]))
     return liste
 
 
@@ -374,6 +409,17 @@ def aendern(con, pid, wer, d):
             r["ergebnis"] = {"key": "e%d" % eid, "art": ERGEBNIS_ZONEN[zone], "frist": e["frist"]}
             _speichern(con, b["id"], objekte=json.dumps(o, separators=(",", ":")))
         return {"key": "e%d" % eid}
+
+    if aktion in ("eintrag_aendern", "haken"):   # Post-it bearbeiten, Punkt einer Abhakliste setzen (0.24.0)
+        eid = _eintrag_id(d.get("key"))
+        if eid is None:
+            raise ProjektFehler("Dieses Post-it lässt sich hier nicht bearbeiten.")
+        daten = {k: d[k] for k in ("text", "frist", "verantwortlich_id", "nr", "an") if k in d}
+        return bespr(aktion=aktion, eintrag_id=eid, **daten)
+
+    if aktion == "problem_aendern":   # schreibt ins Sheet des Teams (neue Problemzeile, die alte bleibt im Verlauf)
+        return bespr(aktion=aktion, aufgabe_id=d.get("aufgabe_id"), problem=d.get("problem"),
+                     massnahme=d.get("massnahme"), verantwortlich_id=d.get("verantwortlich_id"))
 
     if aktion in ("erledigt", "verwerfen"):
         eid = _eintrag_id(d.get("key"))

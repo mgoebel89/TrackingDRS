@@ -70,19 +70,21 @@ const Tafel = (() => {
   function untertext(z) {
     if (z.art === 'auftrag') return z.erledigt ? '✓ abgehakt ' + T.zeitText(z.erledigt) : (z.ueberfaellig ? '✕ fällig ' : 'bis ') +
       (z.frist ? z.frist.slice(8, 10) + '.' + z.frist.slice(5, 7) + '.' : '') + (z.verantwortlich ? ' · ' + z.verantwortlich : '');
-    if (z.art === 'problem') return (z.ampel === 'r' ? 'R' : 'Y') + ' seit ' + T.kwText(z.seit) + ' · ' + z.aufgabe + (z.massnahme ? ' → ' + z.massnahme : '');
+    if (z.art === 'problem') return (z.ampel === 'r' ? 'R' : 'Y') + ' seit ' + T.kwText(z.seit) + ' · ' + z.aufgabe + (z.massnahme ? ' → ' + z.massnahme : '') +
+      (z.verantwortlich ? ' (' + z.verantwortlich + ')' : '') + (z.geaendert_von ? ' · geändert ' + z.geaendert_von.toUpperCase() : '');
     if (z.art === 'meilenstein') return z.frist ? T.kwText(z.frist) : '';
     if (z.erledigt) return '✓ geklärt';
     if (z.wer_art === 'team') return 'Team · ' + T.zeitText(z.erstellt).split(' ').pop();
     return '';
   }
 
-  function zettelElement(z, pos, bildBasis) {
+  // haken(z, nr, an): Kaestchen einer Abhakliste antippbar (interaktive Tafel), sonst nur Anzeige
+  function zettelElement(z, pos, bildBasis, haken) {
     return el('div', { class: 'pi ' + z.art + (z.ampel ? ' amp-' + z.ampel : '') + (z.erledigt ? ' erl' : '') + (z.ueberfaellig ? ' ueber' : ''),
       'data-key': z.key, style: 'left:' + pos[0] + 'px;top:' + pos[1] + 'px;width:' + breite(z) + 'px' },
       el('div', { class: 'pi-art', text: ART[z.art] || z.art }),
       z.bild ? el('img', { class: 'pi-bild', src: bildBasis + '/bild/' + z.bild, alt: T.mdKlar(z.text), draggable: 'false' }) : null,
-      T.md(z.text, 'pi-text'),
+      T.md(z.text, 'pi-text', haken && z.key.startsWith('e') ? (nr, an) => haken(z, nr, an) : null),
       el('span', { class: 'pi-mehr', hidden: true, text: '… mehr' }),
       el('div', { class: 'pi-unter', text: untertext(z) }));
   }
@@ -487,7 +489,8 @@ const Tafel = (() => {
       const pos = anordnen(D.postits, Object.assign({}, S.fest, D.positionen), rahmenKeys(D.objekte));
       S.fest = pos;
       S.pos = pos;
-      T.setzen(t.zettel, D.objekte.rahmen.map(r => rahmenElement(r, true)), D.postits.map(z => zettelElement(z, pos[z.key], basis)));
+      T.setzen(t.zettel, D.objekte.rahmen.map(r => rahmenElement(r, true)), D.postits.map(z => zettelElement(z, pos[z.key], basis,
+        (x, nr, an) => senden({ aktion: 'haken', key: x.key, nr, an }))));
       langeMarkieren(t.zettel);
       stickerSetzen(t.zettel, D.objekte.sticker);
       malen();
@@ -702,7 +705,7 @@ const Tafel = (() => {
         return;
       }
       const pi = ev.target.closest('.pi');
-      if (!pi) return;
+      if (!pi || ev.target.closest('.knopf-kasten')) return;   // Kaestchen der Abhakliste: antippen statt ziehen
       ev.preventDefault();
       pi.setPointerCapture(ev.pointerId);
       const [x, y] = t.punkt(ev);
@@ -876,6 +879,7 @@ const Tafel = (() => {
         knoepfe.push(el('button', { type: 'button', onclick: () => { menueZu(); senden({ aktion: 'erledigt', key: z.key, erledigt: !z.erledigt }); } },
           z.erledigt ? 'wieder offen' : z.art === 'auftrag' ? '✓ erledigt' : '✓ geklärt'));
       }
+      if (echt || (z.art === 'problem' && z.aufgabe_id)) knoepfe.push(el('button', { type: 'button', onclick: () => { menueZu(); bearbeiten(z); } }, '✎ Bearbeiten'));
       if (echt && z.art !== 'meilenstein') knoepfe.push(el('button', { type: 'button', class: 'warnen', onclick: () => { menueZu(); senden({ aktion: 'verwerfen', key: z.key }); } }, 'Verwerfen'));
       if (!knoepfe.length) { menueZu(); return; }
       T.setzen(auswahl, knoepfe);
@@ -885,6 +889,39 @@ const Tafel = (() => {
       S.gewaehlt = z.key;
     }
     document.addEventListener('pointerdown', ev => { if (!auswahl.hidden && !ev.target.closest('.pi-menue, .pi')) menueZu(); });
+
+    // Post-it bearbeiten (0.24.0): Text; Auftrag mit Frist und Verantwortlich; Meilenstein = Titel im Sheet;
+    // Problem = Problem, Massnahme und Verantwortlich, schreibt eine neue Zeile ins Sheet des Teams
+    async function bearbeiten(z) {
+      const wer = (wert, leer) => el('select', { required: !leer }, leer ? el('option', { value: '', text: 'ganzes Team' }) : el('option', { value: '', text: 'bitte wählen' }),
+        D.mitglieder.map(m => el('option', { value: String(m.id), text: m.name, selected: m.id === wert })));
+      let f, inhalt, daten;
+      if (z.art === 'problem') {
+        f = { problem: el('textarea', { rows: '3', maxlength: '500', required: true, value: z.text }),
+          massnahme: el('textarea', { rows: '2', maxlength: '500', required: true, value: z.massnahme || '' }), wer: wer(z.verantwortlich_id, false) };
+        inhalt = el('div', { class: 'felder' },
+          el('p', { class: 'banner klein-text', text: 'Ändert auch das Tracking-Sheet des Teams („' + z.aufgabe + '“). ' +
+            'Die bisherige Fassung bleibt dort im Verlauf stehen.' }),
+          T.feld('Problem', f.problem), T.feld('Korrekturmaßnahme', f.massnahme), T.feld('Verantwortlich', f.wer));
+        daten = () => ({ aktion: 'problem_aendern', key: z.key, aufgabe_id: z.aufgabe_id, problem: f.problem.value, massnahme: f.massnahme.value,
+          verantwortlich_id: f.wer.value ? Number(f.wer.value) : null });
+      } else if (z.art === 'meilenstein') {
+        f = { text: el('input', { required: true, maxlength: '120', value: T.mdKlar(z.text) }) };
+        inhalt = el('div', { class: 'felder' }, T.feld('Name', f.text, 'ändert den Meilenstein auch im Tracking-Sheet'));
+        daten = () => ({ aktion: 'eintrag_aendern', key: z.key, text: f.text.value });
+      } else {
+        f = { text: T.mdText({ required: true, maxlength: '500', rows: '4', value: z.text }),
+          frist: el('input', { type: 'date', required: true, value: z.frist || '' }), wer: wer(z.verantwortlich_id, true) };
+        inhalt = el('div', { class: 'felder' }, T.feld('Text', f.text),
+          z.art === 'auftrag' ? el('div', { class: 'felder zwei' }, T.feld('Frist', f.frist), T.feld('Verantwortlich', f.wer)) : null,
+          z.wer_art === 'team' ? el('div', { class: 'leise klein-text', text: 'Das Post-it bleibt das des Teams; der alte Text steht im Verlauf.' }) : null);
+        daten = () => Object.assign({ aktion: 'eintrag_aendern', key: z.key, text: f.text.value },
+          z.art === 'auftrag' ? { frist: f.frist.value, verantwortlich_id: f.wer.value ? Number(f.wer.value) : null } : {});
+      }
+      const ok = await T.dialog({ titel: (ART[z.art] || 'Post-it') + ' bearbeiten', knopf: 'Speichern', inhalt,
+        speichern: async () => (await senden(daten())) !== null });
+      if (ok) T.meldung('Geändert.');
+    }
 
     function bildZeigen(z) {
       menueZu();

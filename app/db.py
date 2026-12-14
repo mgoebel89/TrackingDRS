@@ -608,6 +608,11 @@ MIGRATIONEN = [
         stand INTEGER NOT NULL);
     CREATE INDEX vertrautes_geraet_lehrkraft ON vertrautes_geraet (lehrkraft_id)
     """,
+    # 26: Meilenstein-Eintrag der Besprechung kennt seinen Meilenstein im Sheet (0.24.0): aendert die Lehrkraft den Titel
+    # am Post-it, aendert er sich dort mit. Nur eine neue Spalte; aeltere Eintraege finden ihn ueber Titel und Woche.
+    """
+    ALTER TABLE eintrag ADD COLUMN meilenstein_id INTEGER REFERENCES meilenstein(id)
+    """,
 ]
 
 

@@ -168,15 +168,16 @@ def sheet_xlsx(con, pid):
 
     titel = {a["id"]: a["titel"] for ph in d["phasen"] for a in ph["aufgaben"]}
     probleme = [[("KW", KOPF), ("Tätigkeit", KOPF), ("Ampel", KOPF), ("Problem", KOPF), ("Korrekturmaßnahme", KOPF), ("Verantw.", KOPF),
-                 ("Eingetragen", KOPF)]]
+                 ("Eingetragen", KOPF), ("Von", KOPF)]]
     for pr in con.execute("SELECT pr.* FROM problem pr JOIN aufgabe a ON a.id = pr.aufgabe_id WHERE a.projekt_id = ? ORDER BY pr.woche, pr.id", (pid,)):
         probleme.append([_kw(pr["woche"]), (titel.get(pr["aufgabe_id"], ""), UMBRUCH), (pr["ampel"], farbe[pr["ampel"]]), (pr["problem"], UMBRUCH),
-                         (pr["massnahme"], UMBRUCH), kuerzel.get(pr["verantwortlich_id"], ""), pr["zeit"].replace("T", " ")[:16]])
+                         (pr["massnahme"], UMBRUCH), kuerzel.get(pr["verantwortlich_id"], ""), pr["zeit"].replace("T", " ")[:16],
+                         "Team" if pr["wer_art"] == "team" else pr["wer"].upper()])
     verlauf = [[("Zeit", KOPF), ("Wer", KOPF), ("Was", KOPF), ("Einzelheiten", KOPF)]]
     for e in con.execute("SELECT * FROM ereignis WHERE projekt_id = ? ORDER BY id", (pid,)):
         verlauf.append([e["zeit"].replace("T", " ")[:16], "Team" if e["wer_art"] == "team" else e["wer"].upper(), e["art"],
                         (", ".join("%s: %s" % (k, v) for k, v in json.loads(e["daten"]).items() if not k.endswith("_id")), UMBRUCH)])
-    return xlsx([("Tracking-Sheet", tracking), ("Probleme", _blatt(probleme, [6, 30, 7, 45, 45, 9, 17], fixiert=(0, 1))),
+    return xlsx([("Tracking-Sheet", tracking), ("Probleme", _blatt(probleme, [6, 30, 7, 45, 45, 9, 17, 8], fixiert=(0, 1))),
                  ("Verlauf", _blatt(verlauf, [17, 8, 22, 90], fixiert=(0, 1)))])
 
 
@@ -198,7 +199,8 @@ def bericht(con, pid, mit_notizen=False):
     return {
         "projekt": d, "sheet": sheet.lesen(con, pid), "protokolle": protokolle,
         "probleme": [{"woche": pr["woche"], "aufgabe": titel.get(pr["aufgabe_id"]), "ampel": pr["ampel"], "problem": pr["problem"],
-                      "massnahme": pr["massnahme"], "verantwortlich": kuerzel.get(pr["verantwortlich_id"]), "zeit": pr["zeit"]}
+                      "massnahme": pr["massnahme"], "verantwortlich": kuerzel.get(pr["verantwortlich_id"]), "zeit": pr["zeit"],
+                      "geaendert_von": pr["wer"] if pr["wer_art"] == "lehrkraft" else None}
                      for pr in con.execute("SELECT pr.* FROM problem pr JOIN aufgabe a ON a.id = pr.aufgabe_id WHERE a.projekt_id = ? "
                                            "ORDER BY pr.woche, pr.id", (pid,))],
         "anfragen": anfragen.liste(con, pid), "bestellung": bestellung.team_sicht(con, pid)["eingereicht"],

@@ -433,9 +433,16 @@ const Raster = (() => {
         teile.push(el('div', { class: 'leise', text: '✓ erledigt ' + T.zeitText(a.erledigt) }));
       }
       if (a.probleme.length) {
-        teile.push(el('div', {}, el('div', { class: 'etikett', text: 'Probleme' }), a.probleme.map(p => el('div', { class: 'problem' },
-          el('span', { class: 'm-b st-' + p.ampel }), T.kwText(p.woche) + ': ' + p.problem,
-          el('div', { class: 'leise', text: '→ ' + p.massnahme + ' (' + kuerzel(p.verantwortlich_id) + ')' })))));
+        // neueste zuerst; hat die Lehrkraft ein Problem geaendert (0.24.0), steht die fruehere Fassung derselben Woche leise darunter
+        const gesehen = new Set();
+        teile.push(el('div', {}, el('div', { class: 'etikett', text: 'Probleme' }), a.probleme.map(p => {
+          const frueher = gesehen.has(p.woche);
+          gesehen.add(p.woche);
+          return el('div', { class: 'problem' + (frueher ? ' frueher' : '') },
+            el('span', { class: 'm-b st-' + p.ampel }), (frueher ? 'frühere Fassung ' : '') + T.kwText(p.woche) + ': ' + p.problem,
+            el('div', { class: 'leise', text: '→ ' + p.massnahme + ' (' + kuerzel(p.verantwortlich_id) + ')' +
+              (p.wer_art === 'lehrkraft' ? ' · geändert von ' + p.wer.toUpperCase() + ' in der Besprechung' : '') }));
+        })));
       }
       // Verwerfen (nur das Team, auch Vorgaben): durchgestrichen, nichts wird geloescht
       const verwerfenKnopf = () => el('button', { type: 'button', class: a.verworfen ? '' : 'warnen',

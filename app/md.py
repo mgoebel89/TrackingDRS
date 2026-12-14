@@ -36,6 +36,22 @@ def bloecke(text):
     return aus
 
 
+def haken_setzen(text, nr, an):
+    """Den nr-ten Punkt einer Abhakliste (ab 0, wie die Kaestchen in der Anzeige) an- oder abhaken.
+    Rueckgabe: (neuer Text, Text des Punkts) oder None, wenn es den Punkt nicht gibt."""
+    zeilen = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    i = -1
+    for k, zeile in enumerate(zeilen):
+        m = _HAKEN.match(zeile)
+        if not m:
+            continue
+        i += 1
+        if i == nr:
+            zeilen[k] = zeile[:m.start(1)] + ("x" if an else " ") + zeile[m.end(1):]
+            return "\n".join(zeilen), m.group(2)
+    return None
+
+
 def teile(text, f=None):
     """Text einer Zeile in Stuecke mit Auszeichnung: [(text, {b, i, s, m})]."""
     f = f or {}

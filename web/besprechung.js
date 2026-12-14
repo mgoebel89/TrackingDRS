@@ -13,18 +13,54 @@ const Besprechung = (() => {
   const terminText = b => b.termin ? T.kurzTag(b.termin.datum) + ', ' + b.termin.uhrzeit : T.kwText(b.woche) + ' · kein Termin gebucht';
   const fokusInEingabe = ort => ort.contains(document.activeElement) && document.activeElement.matches('input, textarea, select');
 
-  function auftragZeile(e, abhaken) {
+  const stiftKnopf = (f, was) => el('button', { type: 'button', class: 'leicht', title: was || 'bearbeiten', 'aria-label': was || 'bearbeiten', onclick: f }, '✎');
+
+  // Eintrag bearbeiten (0.24.0). lehrkraft: bei Auftraegen auch Frist und Verantwortlich. senden(daten): truthy = gespeichert
+  function eintragBearbeiten(e, mitglieder, lehrkraft, senden) {
+    const auftrag = lehrkraft && e.art === 'auftrag', ms = e.art === 'meilenstein';
+    const f = {
+      text: ms ? el('input', { required: true, maxlength: '120', value: T.mdKlar(e.text) }) : T.mdText({ required: true, maxlength: '500', rows: '4', value: e.text }),
+      frist: el('input', { type: 'date', required: true, value: e.frist || '' }),
+      wer: el('select', {}, el('option', { value: '', text: 'ganzes Team' }),
+        mitglieder.map(m => el('option', { value: String(m.id), text: m.name, selected: m.id === e.verantwortlich_id }))),
+    };
+    return T.dialog({ titel: ARTEN[e.art] + ' bearbeiten', knopf: 'Speichern',
+      inhalt: el('div', { class: 'felder' }, T.feld(ms ? 'Name' : 'Text', f.text, ms ? 'ändert den Meilenstein auch im Tracking-Sheet' : undefined),
+        auftrag ? el('div', { class: 'felder zwei' }, T.feld('Frist', f.frist), T.feld('Verantwortlich', f.wer)) : null),
+      speichern: () => senden(Object.assign({ aktion: 'eintrag_aendern', eintrag_id: e.id, text: f.text.value },
+        auftrag ? { frist: f.frist.value, verantwortlich_id: f.wer.value ? Number(f.wer.value) : null } : {})) });
+  }
+
+  // Problem der Kurzzusammenfassung aendern (nur Lehrkraft): neue Zeile im Sheet des Teams, die alte bleibt im Verlauf
+  function problemBearbeiten(p, mitglieder, senden) {
+    const f = { problem: el('textarea', { rows: '3', maxlength: '500', required: true, value: p.problem }),
+      massnahme: el('textarea', { rows: '2', maxlength: '500', required: true, value: p.massnahme || '' }),
+      wer: el('select', { required: true }, el('option', { value: '', text: 'bitte wählen' }),
+        mitglieder.map(m => el('option', { value: String(m.id), text: m.name, selected: m.id === p.verantwortlich_id }))) };
+    return T.dialog({ titel: 'Problem bearbeiten', knopf: 'Speichern',
+      inhalt: el('div', { class: 'felder' },
+        el('p', { class: 'banner klein-text', text: 'Ändert auch das Tracking-Sheet des Teams („' + p.aufgabe + '“). Die bisherige Fassung bleibt dort im Verlauf stehen.' }),
+        T.feld('Problem', f.problem), T.feld('Korrekturmaßnahme', f.massnahme), T.feld('Verantwortlich', f.wer)),
+      speichern: () => senden({ aktion: 'problem_aendern', aufgabe_id: p.aufgabe_id, problem: f.problem.value, massnahme: f.massnahme.value,
+        verantwortlich_id: f.wer.value ? Number(f.wer.value) : null }) });
+  }
+
+  // mehr: { haken(e, nr, an): Kaestchen antippbar, bearbeiten(e): Stift-Knopf }
+  function auftragZeile(e, abhaken, mehr = {}) {
     const status = e.erledigt ? el('span', { class: 'leise', text: '✓ ' + T.zeitText(e.erledigt) })
       : e.ueberfaellig ? el('span', { class: 'fehlertext', text: 'überfällig seit ' + datumText(e.frist) })
         : el('span', { class: 'leise', text: 'bis ' + datumText(e.frist) });
     return el('div', { class: 'ez' + (e.erledigt ? ' erl' : '') },
       abhaken ? el('input', { type: 'checkbox', checked: !!e.erledigt, 'aria-label': 'erledigt', onchange: ev => abhaken(e, ev.target.checked) })
         : el('span', { class: 'ez-m', text: e.erledigt ? '✓' : '•' }),
-      el('div', { class: 'ez-text' }, T.md(e.text), e.verantwortlich ? el('span', { class: 'chip', text: e.verantwortlich }) : null), status);
+      el('div', { class: 'ez-text' }, T.md(e.text, null, mehr.haken ? (nr, an) => mehr.haken(e, nr, an) : null),
+        e.verantwortlich ? el('span', { class: 'chip', text: e.verantwortlich }) : null), status,
+      mehr.bearbeiten ? stiftKnopf(() => mehr.bearbeiten(e)) : null);
   }
 
   // Inhalt der Kurzzusammenfassung. abhaken: Fragen lassen sich als geklärt markieren (laufende Besprechung); ohne: nur lesen.
-  function kurzInhalt(z, abhaken) {
+  // mehr: { haken, bearbeiten, problem } aus der laufenden Besprechung der Lehrkraft (0.24.0)
+  function kurzInhalt(z, abhaken, mehr = {}) {
     const abschnitt = (titel, inhalt, leer) => el('div', { class: 'zf' }, el('div', { class: 'etikett', text: titel }),
       inhalt && (!Array.isArray(inhalt) || inhalt.length) ? inhalt : el('div', { class: 'leise klein-text', text: leer }));
     return [
@@ -37,14 +73,17 @@ const Besprechung = (() => {
         el('div', { class: 'leise klein-text', text: 'eingetragen ' + T.zeitText(z.vorbereitet) })] : null, 'Das Team hat nichts vorbereitet.'),
       abschnitt('Fragen und Themen des Teams', (z.fragen || []).map(e => el(abhaken ? 'label' : 'div', { class: 'ez' },
         abhaken ? el('input', { type: 'checkbox', onchange: ev => abhaken(e, ev.target.checked) }) : el('span', { class: 'ez-m', text: '?' }),
-        el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text'),
-        el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }))),
+        el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text', mehr.haken ? (nr, an) => mehr.haken(e, nr, an) : null),
+        el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }),
+        mehr.bearbeiten ? stiftKnopf(() => mehr.bearbeiten(e)) : null)),
         'Keine offenen Fragen.'),
       abschnitt('Probleme', (z.probleme || []).map(p => el('div', { class: 'ez' },
         el('span', { class: 'punkt ' + p.ampel }), el('span', { class: 'ez-text' }, el('b', { text: p.aufgabe }), ': ' + p.problem,
-          el('div', { class: 'leise klein-text', text: '→ ' + p.massnahme + (p.verantwortlich ? ' (' + p.verantwortlich + ')' : '') + ' · seit ' + T.kwText(p.seit) })))),
+          el('div', { class: 'leise klein-text', text: '→ ' + p.massnahme + (p.verantwortlich ? ' (' + p.verantwortlich + ')' : '') + ' · seit ' + T.kwText(p.seit) +
+            (p.geaendert_von ? ' · geändert von ' + p.geaendert_von.toUpperCase() : '') })),
+        mehr.problem && p.aufgabe_id ? stiftKnopf(() => mehr.problem(p), 'Problem bearbeiten') : null)),
         'Keine offenen Probleme.'),
-      abschnitt('Aufträge', (z.auftraege || []).map(e => auftragZeile(e)), 'Keine Aufträge offen.'),
+      abschnitt('Aufträge', (z.auftraege || []).map(e => auftragZeile(e, null, mehr)), 'Keine Aufträge offen.'),
       abschnitt('Ausblick', z.ausblick ? el('div', { text: '◆ ' + z.ausblick.titel + ' · ' + T.kwText(z.ausblick.woche) + ' · noch ' +
         z.ausblick.projektwochen + (z.ausblick.projektwochen === 1 ? ' Projektwoche' : ' Projektwochen') }) : null, 'Kein Meilenstein geplant.'),
       abschnitt('Basisplan', z.basisplan ? el('div', { text: z.basisplan }) : null, 'Noch kein Basisplan festgelegt.'),
@@ -125,8 +164,14 @@ const Besprechung = (() => {
         el('h2', { class: 'dreieck', text: 'Kurzzusammenfassung' }),
         z.eingefroren ? el('div', { class: 'leise klein-text', text: 'So wie sie in der Besprechung am ' + T.zeitText(z.eingefroren) +
           ' stand. Offene Fragen sind aktuell.' }) : null,
-        kurzInhalt(z, (e, an) => senden({ aktion: 'erledigt', eintrag_id: e.id, erledigt: an }, 'Als geklärt markiert.')));
+        kurzInhalt(z, (e, an) => senden({ aktion: 'erledigt', eintrag_id: e.id, erledigt: an }, 'Als geklärt markiert.'), aktionen));
     }
+
+    const aktionen = {
+      haken: (e, nr, an) => senden({ aktion: 'haken', eintrag_id: e.id, nr, an }),
+      bearbeiten: e => eintragBearbeiten(e, B.mitglieder, true, d => senden(d, 'Geändert.')),
+      problem: p => problemBearbeiten(p, B.mitglieder, d => senden(d, 'Geändert. Das Tracking-Sheet zeigt die neue Fassung.')),
+    };
 
     function ergebnis() {
       return el('section', { class: 'karte stapel-eng' },
@@ -137,9 +182,10 @@ const Besprechung = (() => {
           el('button', { type: 'button', onclick: meilensteinDialog }, '+ Meilenstein')),
         B.ergebnis.length ? B.ergebnis.map(e => el('div', { class: 'ez' },
           el('span', { class: 'chip' + (e.art === 'auftrag' ? ' blau' : ''), text: ARTEN[e.art] }),
-          T.md(e.text, 'ez-text'),
+          T.md(e.text, 'ez-text', (nr, an) => aktionen.haken(e, nr, an)),
           el('span', { class: 'leise klein-text', text: e.art === 'auftrag' ? 'bis ' + datumText(e.frist) + (e.verantwortlich ? ' · ' + e.verantwortlich : '')
             : e.art === 'meilenstein' && e.frist ? T.kwText(e.frist) : '' }),
+          stiftKnopf(() => aktionen.bearbeiten(e)),
           e.art !== 'meilenstein' ? el('button', { type: 'button', class: 'leicht', title: 'verwerfen', 'aria-label': 'verwerfen',
             onclick: () => senden({ aktion: 'verwerfen', eintrag_id: e.id }, 'Verworfen.') }, '✕') : null))
           : el('div', { class: 'leise klein-text', text: 'Noch nichts festgehalten. Absprachen, Aufträge und Meilensteine stehen nach dem Abschließen im Protokoll.' }));
@@ -450,6 +496,8 @@ const Besprechung = (() => {
       const auftraege = B.eintraege.filter(e => e.art === 'auftrag');
       const offenAuftraege = auftraege.filter(e => !e.erledigt).length;
       const st = standTeile(B.vorbereitung);
+      const haken = e => e.abhakbar ? (nr, an) => senden({ aktion: 'haken', eintrag_id: e.id, nr, an }) : null;
+      const stift = e => e.aenderbar ? stiftKnopf(() => eintragBearbeiten(e, B.mitglieder, false, d => senden(d, 'Geändert.'))) : null;
       const weg = e => e.wer_art === 'team' ? el('button', { type: 'button', class: 'leicht', title: 'zurückziehen', 'aria-label': 'zurückziehen',
         onclick: () => senden({ aktion: 'verwerfen', eintrag_id: e.id }, 'Zurückgezogen.') }, '✕') : null;
       T.setzen(ort, el('div', { class: 'stapel' },
@@ -479,18 +527,18 @@ const Besprechung = (() => {
             : el('div', { class: 'leise klein-text', text: 'Noch nicht eingetragen.' })),
         el('section', { class: 'karte stapel-eng' },
           el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Für die Besprechung' }), themen.length ? el('span', { class: 'chip', text: String(themen.length) }) : null),
-          themen.length ? themen.map(e => el('div', { class: 'ez' }, el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text'), weg(e)))
+          themen.length ? themen.map(e => el('div', { class: 'ez' }, el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text', haken(e)), stift(e), weg(e)))
             : el('div', { class: 'leise klein-text', text: 'Noch nichts notiert.' })),
         el('section', { class: 'karte stapel-eng' },
           el('h2', { class: 'dreieck', text: 'An die Tafel geschickt' }),
           tafel.length ? tafel.map(e => el('div', { class: 'ez' },
             e.bild ? el('img', { class: 'ez-bild', src: basis + '/bild/' + e.bild, alt: 'Foto', loading: 'lazy' }) : el('span', { class: 'chip', text: 'Idee' }),
-            T.md(e.bild && e.text === 'Foto' ? 'Foto' : e.text, 'ez-text'), weg(e)))
+            T.md(e.bild && e.text === 'Foto' ? 'Foto' : e.text, 'ez-text', haken(e)), stift(e), weg(e)))
             : el('div', { class: 'leise klein-text', text: 'Noch nichts. Post-its und Fotos landen in der nächsten Besprechung bei den Ideen.' })),
         el('section', { class: 'karte stapel-eng' },
           el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Aufträge' }), offenAuftraege ? el('span', { class: 'chip', text: offenAuftraege + ' offen' }) : null),
           auftraege.length ? auftraege.map(e => auftragZeile(e, (x, wert) => senden({ aktion: 'erledigt', eintrag_id: x.id, erledigt: wert },
-            wert ? 'Abgehakt.' : 'Wieder offen.'))) : el('div', { class: 'leise klein-text', text: 'Keine Aufträge offen.' })),
+            wert ? 'Abgehakt.' : 'Wieder offen.'), { haken: (x, nr, an) => senden({ aktion: 'haken', eintrag_id: x.id, nr, an }) })) : el('div', { class: 'leise klein-text', text: 'Keine Aufträge offen.' })),
         el('section', { class: 'karte stapel-eng' },
           el('h2', { class: 'dreieck', text: 'Protokolle' }), protokolle(B.protokolle, false, basis, B.projekt_titel))));
     }

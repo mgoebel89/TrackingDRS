@@ -10,7 +10,7 @@ naechste Besprechung. Lehrernotizen sieht das Team nie, auch nicht im Protokoll.
 import datetime
 import json
 
-from . import cockpit, db, sheet, termine
+from . import cockpit, db, md, sheet, termine
 from .projekte import ProjektFehler, montag
 
 TAG = datetime.timedelta(days=1)
@@ -126,7 +126,8 @@ def _probleme(con, pid, diese, kuerzel):
                 break
             seit = x["woche"]
         pr = con.execute("SELECT * FROM problem WHERE aufgabe_id = ? ORDER BY id DESC LIMIT 1", (a["id"],)).fetchone()
-        liste.append({"aufgabe": a["titel"], "ampel": z[0]["ampel"], "seit": seit,
+        liste.append({"aufgabe": a["titel"], "aufgabe_id": a["id"], "ampel": z[0]["ampel"], "seit": seit,
+                      "verantwortlich_id": pr["verantwortlich_id"] if pr else None, "geaendert_von": pr["wer"] if pr and pr["wer_art"] == "lehrkraft" else None,
                       "problem": pr["problem"] if pr else "", "massnahme": pr["massnahme"] if pr else "",
                       "verantwortlich": kuerzel.get(pr["verantwortlich_id"]) if pr else None})
     return liste
@@ -221,7 +222,8 @@ def lesen(con, pid, lehrkraft=False):
     z = _zeile(con, pid, woche)
     kuerzel = _kuerzel(con, pid)
     seit = _seit(con, pid, woche)
-    offen = [_eintrag(e, kuerzel) for e in con.execute(
+    offen = [dict(_eintrag(e, kuerzel), aenderbar=lehrkraft or team_darf_aendern(con, e), abhakbar=lehrkraft or team_darf_haken(con, e))
+             for e in con.execute(
         "SELECT * FROM eintrag WHERE projekt_id = ? AND verworfen = 0 AND art IN ('frage', 'thema', 'idee', 'auftrag') "
         "AND (erledigt IS NULL OR erledigt > ?) ORDER BY art, id", (pid, seit))]
     d = {
@@ -255,6 +257,74 @@ def lesen(con, pid, lehrkraft=False):
 
 
 # --- Aendern ---
+
+def team_darf_aendern(con, e):
+    """Das Team aendert seine eigenen offenen Fragen, Themen und Ideen, bis die Besprechung, zu der sie gehoeren, vorbei ist."""
+    if e["wer_art"] != "team" or e["art"] not in TEAM_ARTEN or e["erledigt"] or e["verworfen"]:
+        return False
+    b = con.execute("SELECT abgeschlossen FROM besprechung WHERE id = ?", (e["besprechung_id"],)).fetchone()
+    return b is None or not b["abgeschlossen"]
+
+
+def team_darf_haken(con, e):
+    """Punkte einer Abhakliste hakt das Team in Auftraegen und in dem ab, was es selbst noch aendern darf."""
+    return (e["art"] == "auftrag" and not e["verworfen"]) or team_darf_aendern(con, e)
+
+
+def _meilenstein_id(con, pid, e):
+    """Meilenstein im Sheet zu einem Meilenstein-Eintrag; vor 0.24.0 ohne Verweis: gleicher Titel und gleiche Woche."""
+    if e["meilenstein_id"]:
+        return e["meilenstein_id"]
+    m = con.execute("SELECT id FROM meilenstein WHERE projekt_id = ? AND titel = ? AND woche = ? AND verworfen = 0 "
+                    "ORDER BY ABS(julianday(erstellt) - julianday(?)) LIMIT 1", (pid, e["text"], e["frist"], e["erstellt"])).fetchone()
+    return m["id"] if m else None
+
+
+def _eintrag_aendern(con, pid, wer_art, wer, lehrkraft, d):
+    """Text eines Post-its aendern; bei Auftraegen dazu Frist und Verantwortlich (nur Lehrkraft), bei Meilensteinen den
+    Titel auch im Sheet. Laeuft in der Transaktion von aendern(); der alte Stand steht im Ereignis (Verlauf)."""
+    e = _eintrag_holen(con, pid, d.get("eintrag_id"))
+    if e["verworfen"]:
+        raise ProjektFehler("Dieser Eintrag ist verworfen.")
+    if not lehrkraft and not team_darf_aendern(con, e):
+        raise ProjektFehler("Ändern könnt ihr nur eure eigenen offenen Fragen, Themen und Ideen, bis die Besprechung war.")
+    if e["art"] == "meilenstein":
+        text = md.klartext(_text(d.get("text"), "einen Namen für den Meilenstein", MAX_TEXT))
+        text = _text(text, "einen Namen für den Meilenstein", 120)
+    else:
+        text = _text(d.get("text"), "einen Text", MAX_TEXT)
+    frist, mid = e["frist"], e["verantwortlich_id"]
+    if e["art"] == "auftrag" and lehrkraft:
+        if "frist" in d:
+            frist = _frist(d.get("frist"))
+            if not frist:
+                raise ProjektFehler("Ein Auftrag braucht eine Frist.")
+        if "verantwortlich_id" in d:
+            try:
+                mid = int(d["verantwortlich_id"]) if d.get("verantwortlich_id") else None
+            except (TypeError, ValueError):
+                raise ProjektFehler("Dieses Teammitglied gibt es nicht.")
+            if mid is not None and not con.execute("SELECT 1 FROM mitglied WHERE id = ? AND projekt_id = ? AND aktiv = 1",
+                                                    (mid, pid)).fetchone():
+                raise ProjektFehler("Dieses Teammitglied gibt es nicht.")
+    if (text, frist, mid) == (e["text"], e["frist"], e["verantwortlich_id"]):
+        return {}
+    con.execute("UPDATE eintrag SET text = ?, frist = ?, verantwortlich_id = ? WHERE id = ?", (text, frist, mid, e["id"]))
+    if e["art"] == "meilenstein" and text != e["text"]:
+        ms = _meilenstein_id(con, pid, e)
+        if ms:
+            if not e["meilenstein_id"]:
+                con.execute("UPDATE eintrag SET meilenstein_id = ? WHERE id = ?", (ms, e["id"]))
+            sheet.meilenstein_umbenennen(con, pid, ms, text, wer_art, wer)
+    kuerzel = _kuerzel(con, pid)
+    daten = {"eintrag_id": e["id"], "eintragsart": e["art"], "text": text, "text_alt": e["text"]}
+    if frist != e["frist"]:
+        daten.update(frist=frist, frist_alt=e["frist"])
+    if mid != e["verantwortlich_id"]:
+        daten.update(verantwortlich=kuerzel.get(mid), verantwortlich_alt=kuerzel.get(e["verantwortlich_id"]))
+    db.ereignis(con, pid, wer_art, wer, "eintrag_geaendert", **daten)
+    return {}
+
 
 def _eintrag_holen(con, pid, eid):
     try:
@@ -312,11 +382,11 @@ def aendern(con, pid, wer_art, wer, d):
             raise ProjektFehler("Meilensteine aus der Besprechung setzt die Lehrkraft.")
         titel = _text(d.get("titel"), "einen Namen für den Meilenstein", 120)
         ms_woche = d.get("meilenstein_woche")
-        sheet.aendern(con, pid, wer_art, wer, {"aktion": "meilenstein_neu", "titel": titel, "woche": ms_woche})
+        mid = sheet.aendern(con, pid, wer_art, wer, {"aktion": "meilenstein_neu", "titel": titel, "woche": ms_woche}).get("meilenstein_id")
         with db.transaktion(con):
             b = _anlegen(con, pid, woche)
-            con.execute("INSERT INTO eintrag (projekt_id, besprechung_id, art, text, frist, erstellt, wer_art, wer) "
-                        "VALUES (?, ?, 'meilenstein', ?, ?, ?, ?, ?)", (pid, b["id"], titel, ms_woche, jetzt, wer_art, wer))
+            con.execute("INSERT INTO eintrag (projekt_id, besprechung_id, art, text, frist, erstellt, wer_art, wer, meilenstein_id) "
+                        "VALUES (?, ?, 'meilenstein', ?, ?, ?, ?, ?, ?)", (pid, b["id"], titel, ms_woche, jetzt, wer_art, wer, mid))
         return {}
 
     with db.transaktion(con):
@@ -352,6 +422,33 @@ def aendern(con, pid, wer_art, wer, d):
                                d.get("y"), jetzt, wer_art, wer)).lastrowid
             ereignis("eintrag_neu", eintrag_id=eid, eintragsart=art, text=text, frist=frist)
             return {"eintrag_id": eid}
+        elif aktion == "eintrag_aendern":
+            return _eintrag_aendern(con, pid, wer_art, wer, lehrkraft, d)
+        elif aktion == "haken":
+            e = _eintrag_holen(con, pid, d.get("eintrag_id"))
+            if e["verworfen"]:
+                raise ProjektFehler("Dieser Eintrag ist verworfen.")
+            if not lehrkraft and not team_darf_haken(con, e):
+                raise ProjektFehler("Diesen Eintrag hakt die Lehrkraft ab.")
+            try:
+                nr = int(d.get("nr"))
+            except (TypeError, ValueError):
+                raise ProjektFehler("Diesen Punkt gibt es nicht.")
+            neu = md.haken_setzen(e["text"], nr, bool(d.get("an", True)))
+            if neu is None:
+                raise ProjektFehler("Diesen Punkt gibt es nicht mehr. Bitte neu laden.")
+            if neu[0] != e["text"]:
+                con.execute("UPDATE eintrag SET text = ? WHERE id = ?", (neu[0], e["id"]))
+                ereignis("eintrag_haken", eintrag_id=e["id"], eintragsart=e["art"], punkt=md.zeile_klar(neu[1]), an=bool(d.get("an", True)))
+            return {}
+        elif aktion == "problem_aendern":
+            if not lehrkraft:
+                raise ProjektFehler("Probleme ändert ihr im Tracking-Sheet.")
+            r = sheet.problem_aendern(con, pid, wer, d)
+            if r is not None:   # Post-it an der Tafel: Platz, Rahmen, Sticker und Pfeile bleiben am Post-it
+                from . import tafel
+                tafel.schluessel_umziehen(con, pid, woche, r[0]["aufgabe_id"], r[0]["problem"], r[1]["problem"])
+            return {}
         elif aktion in ("erledigt", "verwerfen"):
             e = _eintrag_holen(con, pid, d.get("eintrag_id"))
             if e["verworfen"]:

@@ -89,7 +89,7 @@
     abschnitt('Probleme und Korrekturmaßnahmen', B.probleme.length ? el('table', { class: 'b-tabelle' },
       el('thead', {}, el('tr', {}, ['KW', 'Tätigkeit', 'Ampel', 'Problem', 'Maßnahme', 'V.'].map(t => el('th', { text: t })))),
       el('tbody', {}, B.probleme.map(pr => el('tr', {}, el('td', { text: String(T.kw(T.datum(pr.woche))) }), el('td', { text: pr.aufgabe || '' }),
-        el('td', { class: 'b-' + pr.ampel, text: AMPEL[pr.ampel] }), el('td', { text: pr.problem }), el('td', { text: pr.massnahme }),
+        el('td', { class: 'b-' + pr.ampel, text: AMPEL[pr.ampel] }), el('td', { text: pr.problem + (pr.geaendert_von ? ' (geändert von ' + pr.geaendert_von.toUpperCase() + ')' : '') }), el('td', { text: pr.massnahme }),
         el('td', { text: pr.verantwortlich || '' })))))
       : el('p', { class: 'leise', text: 'Keine Probleme eingetragen.' })),
     protokolle.length ? protokolle.map(x => x.teil) : abschnitt('Besprechungen', el('p', { class: 'leise', text: 'Noch keine abgeschlossene Besprechung.' })),

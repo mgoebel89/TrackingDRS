@@ -106,7 +106,7 @@ def lesen(con, pid):
                           "ORDER BY pr.id DESC", (pid,)):
         probleme.setdefault(pr["aufgabe_id"], []).append({
             "woche": pr["woche"], "ampel": pr["ampel"], "problem": pr["problem"], "massnahme": pr["massnahme"],
-            "verantwortlich_id": pr["verantwortlich_id"], "zeit": pr["zeit"], "wer": pr["wer"]})
+            "verantwortlich_id": pr["verantwortlich_id"], "zeit": pr["zeit"], "wer": pr["wer"], "wer_art": pr["wer_art"]})
     phasen = []
     for ph in con.execute("SELECT * FROM phase WHERE projekt_id = ? ORDER BY pos", (pid,)).fetchall():
         aufgaben = []
@@ -223,7 +223,7 @@ def aendern(con, pid, wer_art, wer, d):
             mid = con.execute("INSERT INTO meilenstein (projekt_id, woche, titel, erstellt) VALUES (?, ?, ?, ?)",
                               (pid, woche, titel, db.jetzt())).lastrowid
             ereignis("meilenstein_neu", meilenstein_id=mid, titel=titel, woche=woche)
-            return {}
+            return {"meilenstein_id": mid}
 
         if aktion in ("meilenstein_aendern", "meilenstein_verwerfen"):
             m = con.execute("SELECT * FROM meilenstein WHERE id = ? AND projekt_id = ?", (d.get("meilenstein_id"), pid)).fetchone()
@@ -323,6 +323,41 @@ def aendern(con, pid, wer_art, wer, d):
         else:
             raise ProjektFehler("Unbekannte Aktion.")
     return {}
+
+
+def problem_aendern(con, pid, wer, d):
+    """Die Lehrkraft aendert Problem, Massnahme oder Verantwortlich der offenen Tätigkeit aus der Besprechung heraus (0.24.0).
+    Einzige Stelle, an der eine Lehrkraft ins Sheet des Teams schreibt: es kommt eine NEUE Problemzeile dazu (gleiche Woche
+    und Ampel), die bisherige bleibt unveraendert stehen und ist im Verlauf der Tätigkeit sichtbar. Laeuft in der
+    Transaktion des Aufrufers. Rueckgabe: (alte Zeile, neue Werte) oder None, wenn sich nichts aendert."""
+    a = _aufgabe(con, pid, d.get("aufgabe_id"))
+    alt = con.execute("SELECT * FROM problem WHERE aufgabe_id = ? ORDER BY id DESC LIMIT 1", (a["id"],)).fetchone()
+    if alt is None:
+        raise ProjektFehler("Diese Tätigkeit hat kein Problem eingetragen.")
+    problem = _text(d.get("problem"), "das Problem", MAX_TEXT)
+    massnahme = _text(d.get("massnahme"), "eine Korrekturmaßnahme", MAX_TEXT)
+    m = _mitglied(con, pid, d.get("verantwortlich_id"))
+    if (problem, massnahme, m["id"]) == (alt["problem"], alt["massnahme"], alt["verantwortlich_id"]):
+        return None
+    con.execute("INSERT INTO problem (aufgabe_id, woche, ampel, problem, massnahme, verantwortlich_id, zeit, wer_art, wer) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'lehrkraft', ?)",
+                (a["id"], alt["woche"], alt["ampel"], problem, massnahme, m["id"], db.jetzt(), wer))
+    vorher = con.execute("SELECT kuerzel FROM mitglied WHERE id = ?", (alt["verantwortlich_id"],)).fetchone()
+    db.ereignis(con, pid, "lehrkraft", wer, "problem_geaendert", aufgabe_id=a["id"], titel=a["titel"], woche=alt["woche"],
+                problem=problem, massnahme=massnahme, verantwortlich=m["kuerzel"], problem_alt=alt["problem"],
+                massnahme_alt=alt["massnahme"], verantwortlich_alt=vorher["kuerzel"] if vorher else None)
+    return alt, {"problem": problem, "massnahme": massnahme}
+
+
+def meilenstein_umbenennen(con, pid, mid, titel, wer_art, wer):
+    """Titel eines Meilensteins aendern (in der Transaktion des Aufrufers), z. B. wenn die Lehrkraft das Post-it bearbeitet."""
+    m = con.execute("SELECT * FROM meilenstein WHERE id = ? AND projekt_id = ?", (mid, pid)).fetchone()
+    titel = _text(titel, "einen Namen für den Meilenstein", MAX_TITEL)
+    if m is None or m["titel"] == titel:
+        return
+    con.execute("UPDATE meilenstein SET titel = ? WHERE id = ?", (titel, m["id"]))
+    db.ereignis(con, pid, wer_art, wer, "meilenstein_geaendert", meilenstein_id=m["id"], titel=titel, woche=m["woche"],
+                woche_alt=m["woche"], titel_alt=m["titel"])
 
 
 def basisplan_setzen(con, pid, wer):

@@ -260,6 +260,7 @@ table.r-tab th.links { text-align: left; padding-left: 8px; font-family: var(--s
 .v-wahl button.an { background: var(--blau); border-color: var(--blau); color: #fff; }
 .v-wahl.pflicht button:not(.an) { border-color: var(--rot); }
 .problem { margin: 4px 0; }
+.problem.frueher { color: var(--leise); font-size: .92em; }
 .log { display: grid; gap: 6px; max-height: 260px; overflow: auto; font-size: .82rem; }
 .log > div { display: grid; grid-template-columns: 108px 1fr; gap: 6px; }
 .log .mono { color: var(--leise); font-size: .7rem; }
@@ -452,6 +453,7 @@ table.matrix tr.achtung td:first-child { box-shadow: inset 3px 0 0 var(--rot); }
 .ez-text { flex: 1 1 200px; min-width: 0; }
 .ez.erl .ez-text { color: var(--leise); text-decoration: line-through; }
 .ez button.leicht { min-height: 26px; padding: 0 8px; }
+.ez > button.leicht:last-child { margin-left: auto; }   /* Stift und ✕ rechtsbuendig, auch wenn sie umbrechen */
 .vortext { white-space: pre-wrap; margin: 0; }
 
 /* Formatierter Text (Markdown-Teilmenge): Anzeige */
@@ -467,6 +469,16 @@ table.matrix tr.achtung td:first-child { box-shadow: inset 3px 0 0 var(--rot); }
   border: 1.5px solid var(--leise); border-radius: 3px; font-size: .9em; line-height: 1; font-weight: 700; color: #fff; }
 .md ul.md-haken li.an .md-kasten { background: #3d8b00; border-color: #3d8b00; }
 .md ul.md-haken li.an { color: var(--leise); }
+/* antippbares Kaestchen (Post-it, Auftraege): groessere Trefferflaeche, ohne Knopf-Optik */
+.md button.knopf-kasten { position: relative; padding: 0; margin: 0; min-height: 0; min-width: 0; width: 1.1em; height: 1.1em; background: #fff;
+  box-shadow: none; cursor: pointer; border-color: var(--blau); }
+.md button.knopf-kasten::before { content: ''; position: absolute; inset: -.45em; }
+.md button.knopf-kasten:hover { border-color: var(--blau); background: var(--blau-hell); }
+.md ul.md-haken li.an button.knopf-kasten { background: #3d8b00; border-color: #3d8b00; }
+.md button.knopf-kasten:focus-visible { outline: 2px solid var(--blau); outline-offset: 2px; }
+/* auf dem Post-it keine Trefferflaeche ueber den Rand hinaus (sonst meldet die Messung faelschlich "… mehr") */
+.pi-text button.knopf-kasten { width: 1.2em; height: 1.2em; }
+.pi-text button.knopf-kasten::before { display: none; }
 .md mark { background: rgba(248, 180, 66, .55); color: inherit; padding: 0 .12em; border-radius: 2px; }
 .md s { color: var(--leise); }
 .md strong { font-weight: 700; }
