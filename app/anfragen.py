@@ -16,7 +16,7 @@ Besprechung klaeren" liegt zusaetzlich als Frage auf der Tafel und wird dort erl
 import datetime
 import json
 
-from . import besprechung, db
+from . import besprechung, db, md
 from .projekte import ProjektFehler
 
 STATUS = {
@@ -75,6 +75,7 @@ def _dict(a, titel_aufgabe=None):
             "in_besprechung": bool(a["in_besprechung"]), "status": a["status"], "stand": a["stand"],
             "zustaendig_id": a["zustaendig_id"], "bestellliste_id": a["bestellliste_id"],
             "erstellt": a["erstellt"], "geaendert": a["geaendert"], "geaendert_von": a["geaendert_von"],
+            "angelegt_von": a["angelegt_von"].upper() if a["angelegt_von"] else None, "herkunft": a["herkunft"],
             "offen": a["stand"] != "erledigt",
             "ueberfaellig": a["art"] == "ausleihe" and a["status"] == "ausgegeben" and bool(a["bis"]) and a["bis"] < db.jetzt()[:10]}
 
@@ -101,6 +102,21 @@ def _stand(con, a, neu, wer_art, wer):
     if a["stand"] != neu:
         con.execute("UPDATE anfrage SET stand = ? WHERE id = ?", (neu, a["id"]))
         notieren(con, a["id"], wer_art, wer, was="stand", stand=neu, alt=a["stand"])
+        if neu == "erledigt":
+            _postit_klaeren(con, a, wer_art, wer)
+
+
+def _postit_klaeren(con, a, wer_art, wer):
+    """Erledigter Vorgang aus einem Post-it (0.25.0): Frage, Thema oder Idee gilt damit als geklaert. Auftraege bleiben
+    offen (eine beantwortete Frage zum Auftrag hakt ihn nicht ab); zurueckgezogen klaert nichts."""
+    status = con.execute("SELECT status FROM anfrage WHERE id = ?", (a["id"],)).fetchone()[0]
+    if status == "zurueckgezogen":
+        return
+    for e in con.execute("SELECT * FROM eintrag WHERE anfrage_id = ? AND art IN ('frage', 'thema', 'idee') AND erledigt IS NULL "
+                         "AND verworfen = 0", (a["id"],)).fetchall():
+        con.execute("UPDATE eintrag SET erledigt = ? WHERE id = ?", (db.jetzt(), e["id"]))
+        db.ereignis(con, a["projekt_id"], wer_art, wer, "eintrag_erledigt", eintrag_id=e["id"], eintragsart=e["art"], text=e["text"],
+                    durch_anfrage=a["id"])
 
 
 def _uebernehmen(con, a, konto, wer_art="lehrkraft", von=None):
@@ -150,6 +166,64 @@ def anlegen(con, pid, d, bild=None):
         with db.transaktion(con):
             notieren(con, aid, "team", "Team", was="tafel")
     return aid
+
+
+def aus_postit(con, pid, d, konto=None):
+    """Rueckfrage aus einem Post-it (0.25.0), vom Team oder (konto) von einer Lehrkraft. d: key ("e<id>" fuer Eintraege)
+    oder aufgabe_id (Problem-Post-it), titel (vorbelegt mit dem Post-it), text. Die Lehrkraft fragt das Team: sie ist
+    zustaendig, ihr Text ist die erste Nachricht, der Vorgang steht in Bearbeitung und ist fuer das Team ungelesen."""
+    lehrkraft = konto is not None
+    wer_art, wer = ("lehrkraft", konto["kuerzel"]) if lehrkraft else ("team", "Team")
+    schluessel = str(d.get("key") or "")
+    e = None
+    if schluessel.startswith("e") and schluessel[1:].isdigit():
+        e = besprechung._eintrag_holen(con, pid, schluessel[1:])
+        if e["verworfen"]:
+            raise ProjektFehler("Dieses Post-it ist verworfen.")
+        if e["anfrage_id"]:
+            alt = con.execute("SELECT stand FROM anfrage WHERE id = ?", (e["anfrage_id"],)).fetchone()
+            if alt is not None and alt["stand"] != "erledigt":
+                raise ProjektFehler("Zu diesem Post-it läuft schon eine Anfrage.")
+        herkunft, aufgabe_id, vorlage = "e%d" % e["id"], None, e["text"]
+    else:
+        aufgabe_id = _aufgabe(con, pid, d.get("aufgabe_id"))
+        if aufgabe_id is None:
+            raise ProjektFehler("Zu diesem Post-it lässt sich keine Anfrage starten.")
+        herkunft, vorlage = "a%d" % aufgabe_id, ""
+    titel = _text(d.get("titel") or md.klartext(vorlage)[:200], "die Frage", 200)
+    text = _text(d.get("text"), "deine Frage an das Team" if lehrkraft else "Details", MAX_NACHRICHT if lehrkraft else 2000,
+                 pflicht=lehrkraft)
+    jetzt = db.jetzt()
+    with db.transaktion(con):
+        aid = con.execute("INSERT INTO anfrage (projekt_id, art, titel, text, aufgabe_id, status, stand, zustaendig_id, erstellt, geaendert, "
+                          "geaendert_von, angelegt_von, herkunft) VALUES (?, 'rueckfrage', ?, ?, ?, 'neu', ?, ?, ?, ?, ?, ?, ?)",
+                          (pid, titel, "" if lehrkraft else text, aufgabe_id, "bearbeitung" if lehrkraft else "offen",
+                           konto["id"] if lehrkraft else None, jetzt, jetzt, wer, wer if lehrkraft else None, herkunft)).lastrowid
+        notieren(con, aid, wer_art, wer, was="postit", eintragsart=e["art"] if e else "problem")
+        if lehrkraft:
+            nid = notieren(con, aid, wer_art, wer, art="nachricht", text=text)
+            _gelesen(con, aid, "l%d" % konto["id"], nid)
+        if e is not None:
+            con.execute("UPDATE eintrag SET anfrage_id = ? WHERE id = ?", (aid, e["id"]))
+        db.ereignis(con, pid, wer_art, wer, "anfrage_neu", anfrage_id=aid, anfrageart="rueckfrage", titel=titel, aufgabe_id=aufgabe_id,
+                    herkunft=herkunft)
+    return aid
+
+
+def postit_anfragen(con, pid):
+    """Vorgaenge zu Post-its: {"e<id>" | "a<aufgabe_id>": {id, stand, status, angelegt_von}} (bei mehreren der juengste)."""
+    aus = {}
+    for a in con.execute("SELECT * FROM anfrage WHERE projekt_id = ? AND art = 'rueckfrage' ORDER BY id", (pid,)):
+        d = {"id": a["id"], "stand": a["stand"], "status": a["status"], "erstellt": a["erstellt"],
+             "angelegt_von": a["angelegt_von"].upper() if a["angelegt_von"] else None}
+        if a["herkunft"]:
+            aus[a["herkunft"]] = d
+    for e in con.execute("SELECT e.id, e.anfrage_id FROM eintrag e WHERE e.projekt_id = ? AND e.anfrage_id IS NOT NULL", (pid,)):
+        a = con.execute("SELECT * FROM anfrage WHERE id = ?", (e["anfrage_id"],)).fetchone()   # auch "in der Besprechung klaeren"
+        if a is not None:
+            aus["e%d" % e["id"]] = {"id": a["id"], "stand": a["stand"], "status": a["status"], "erstellt": a["erstellt"],
+                                    "angelegt_von": a["angelegt_von"].upper() if a["angelegt_von"] else None}
+    return aus
 
 
 def team_aendern(con, pid, d):

@@ -157,12 +157,21 @@ def postits(con, pid, woche):
             liste.append(_zettel("e%d" % e["id"], e["art"], zone, e["text"], eintrag_id=e["id"], frist=e["frist"],
                                  erledigt=e["erledigt"], verantwortlich=kuerzel.get(e["verantwortlich_id"]),
                                  verantwortlich_id=e["verantwortlich_id"]))
+    # Antworten der Lehrkraefte und Vorgang (Status-Plakette) am Post-it (0.25.0)
+    eintraege = [z for z in liste if z.get("eintrag_id")]
+    for z in eintraege:
+        z["id"] = z["eintrag_id"]
+    besprechung.anreichern(con, pid, eintraege, [z for z in liste if z["art"] == "problem" and z.get("aufgabe_id")])
+    for z in eintraege:
+        del z["id"]
     return liste
 
 
 def stand(con, pid, bid):
     letzte = con.execute("SELECT MAX(id) FROM ereignis WHERE projekt_id = ?", (pid,)).fetchone()[0] or 0
-    return "%d.%d" % (_tafel(con, bid)["stand"], letzte)
+    vorgang = con.execute("SELECT MAX(n.id) FROM nachricht n JOIN anfrage a ON a.id = n.anfrage_id WHERE a.projekt_id = ?",
+                          (pid,)).fetchone()[0] or 0   # Stand der Anfragen (Plakette am Post-it)
+    return "%d.%d.%d" % (_tafel(con, bid)["stand"], letzte, vorgang)
 
 
 def lesen(con, pid):
@@ -416,6 +425,10 @@ def aendern(con, pid, wer, d):
             raise ProjektFehler("Dieses Post-it lässt sich hier nicht bearbeiten.")
         daten = {k: d[k] for k in ("text", "frist", "verantwortlich_id", "nr", "an") if k in d}
         return bespr(aktion=aktion, eintrag_id=eid, **daten)
+
+    if aktion in ("antwort", "anfrage"):   # Antwort am Post-it, Rueckfrage aus dem Post-it an das Team (0.25.0)
+        daten = {k: d[k] for k in ("key", "aufgabe_id", "text", "titel") if k in d}
+        return bespr(aktion=aktion, **daten)
 
     if aktion == "problem_aendern":   # schreibt ins Sheet des Teams (neue Problemzeile, die alte bleibt im Verlauf)
         return bespr(aktion=aktion, aufgabe_id=d.get("aufgabe_id"), problem=d.get("problem"),

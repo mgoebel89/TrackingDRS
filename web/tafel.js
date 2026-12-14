@@ -29,7 +29,9 @@ const Tafel = (() => {
     const zeichen = Math.max(10, Math.floor((breite(z) - 18) / 8.2));
     const n = T.mdBloecke(z.text).reduce((s, b) => s + (b.art === 'leer' ? .3 : Math.max(1, Math.ceil(b.text.length / zeichen))), 0);
     const zeilen = Math.min(6, Math.ceil(n)) + (n > 6 ? .8 : 0);
-    return PH + Math.max(0, zeilen - 3) * ZH + (z.bild ? 110 : 0);
+    // Antworten der Lehrkraefte (0.25.0): je Antwort bis zu 2 Zeilen, kleiner gesetzt
+    const antw = (z.antworten || []).reduce((s, a) => s + Math.min(2, Math.max(1, Math.ceil((a.text.length + 5) / (zeichen * 1.15)))) * 16 + 3, 0);
+    return PH + Math.max(0, zeilen - 3) * ZH + (z.bild ? 110 : 0) + (antw ? antw + 8 : 0);
   }
   const passt = (z, pos) => {   // liegt die gespeicherte Position in einer erlaubten Zone?
     const zb = zoneBei(pos[0] + breite(z) / 2, pos[1] + PH / 2);
@@ -38,7 +40,9 @@ const Tafel = (() => {
 
   // Positionen: gespeicherte (oder schon einmal vergebene), sonst der erste freie Platz der Zone. Post-its in einem
   // Rahmen (imRahmen) behalten ihren Platz in jeder Zone, sie gehen mit dem Rahmen.
-  function anordnen(postits, positionen, imRahmen) {
+  // gespeichert: die vom Board gespeicherten Positionen; nur vorlaeufig vergebene Plaetze (S.fest) weichen aus, wenn ein
+  // Post-it darueber gewachsen ist (z. B. durch eine Antwort, 0.25.0)
+  function anordnen(postits, positionen, imRahmen, gespeichert) {
     const plaetze = {
       seit: i => [12 + (i % 2) * (PB + 8), 56 + Math.floor(i / 2) * (PH + 10)],
       ideen: i => [GI + 12 + (i % 2) * (PB + 8), 56 + Math.floor(i / 2) * (PH + 10)],
@@ -51,7 +55,7 @@ const Tafel = (() => {
     const offen = [];
     for (const z of postits) {
       const p = positionen[z.key];
-      if (p && (passt(z, p) || (imRahmen && imRahmen.has(z.key)))) { pos[z.key] = p; belegt.push([p[0], p[1], breite(z), hoehe(z)]); } else offen.push(z);
+      if (p && (passt(z, p) || (imRahmen && imRahmen.has(z.key))) && (!gespeichert || gespeichert[z.key] || frei(p[0], p[1], breite(z), hoehe(z)))) { pos[z.key] = p; belegt.push([p[0], p[1], breite(z), hoehe(z)]); } else offen.push(z);
     }
     for (const z of offen) {
       let x, y;
@@ -78,15 +82,37 @@ const Tafel = (() => {
     return '';
   }
 
-  // haken(z, nr, an): Kaestchen einer Abhakliste antippbar (interaktive Tafel), sonst nur Anzeige
-  function zettelElement(z, pos, bildBasis, haken) {
+  // haken(z, nr, an): Kaestchen einer Abhakliste antippbar (interaktive Tafel), sonst nur Anzeige. ziel(a): Adresse des
+  // Vorgangs zur Plakette (interaktive Tafel), sonst nur Anzeige
+  function zettelElement(z, pos, bildBasis, haken, ziel) {
     return el('div', { class: 'pi ' + z.art + (z.ampel ? ' amp-' + z.ampel : '') + (z.erledigt ? ' erl' : '') + (z.ueberfaellig ? ' ueber' : ''),
       'data-key': z.key, style: 'left:' + pos[0] + 'px;top:' + pos[1] + 'px;width:' + breite(z) + 'px' },
-      el('div', { class: 'pi-art', text: ART[z.art] || z.art }),
+      el('div', { class: 'pi-art' }, el('span', { text: ART[z.art] || z.art }), T.anfragePlakette(z.anfrage, z.anfrage && ziel ? ziel(z.anfrage) : null)),
       z.bild ? el('img', { class: 'pi-bild', src: bildBasis + '/bild/' + z.bild, alt: T.mdKlar(z.text), draggable: 'false' }) : null,
       T.md(z.text, 'pi-text', haken && z.key.startsWith('e') ? (nr, an) => haken(z, nr, an) : null),
       el('span', { class: 'pi-mehr', hidden: true, text: '… mehr' }),
+      T.postitAntworten(z.antworten),
       el('div', { class: 'pi-unter', text: untertext(z) }));
+  }
+
+  // Antworten im Bild der Tafel: unten im Post-it, je Antwort eine Zeile ("GOB: …"), zu Langes mit "…"
+  function antwortenMalen(ctx, z, x, unten, breite) {
+    const liste = z.antworten || [];
+    let y = unten - 8 - (liste.length - 1) * 16;
+    if (liste.length) { ctx.strokeStyle = 'rgba(0,99,156,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - 15); ctx.lineTo(x + breite, y - 15); ctx.stroke(); }
+    for (const a of liste) {
+      ctx.font = '800 12px Barlow, "Segoe UI", sans-serif'; ctx.fillStyle = '#00639C';
+      const wb = ctx.measureText(a.wer + ': ').width;
+      ctx.fillText(a.wer + ':', x, y);
+      ctx.font = '600 12px Barlow, "Segoe UI", sans-serif'; ctx.fillStyle = '#1d2433';
+      let t = T.mdKlar(a.text).replace(/\s+/g, ' ');
+      if (ctx.measureText(t).width > breite - wb) {
+        while (t && ctx.measureText(t + '…').width > breite - wb) t = t.slice(0, -1);
+        t += '…';
+      }
+      ctx.fillText(t, x + wb, y);
+      y += 16;
+    }
   }
 
   // Post-its mit mehr als 6 Zeilen: "… mehr" zeigen (erst nach dem Einsetzen messbar)
@@ -245,6 +271,16 @@ const Tafel = (() => {
       ctx.fillStyle = 'rgba(29,36,51,.6)'; ctx.font = '700 11px Barlow, "Segoe UI", sans-serif';
       ctx.fillText((ART[z.art] || z.art).toUpperCase(), p[0] + 9, p[1] + 17);
       mdMalen(ctx, z.text, p[0] + 9, p[1] + 36, w - 18, 6, ZH);
+      antwortenMalen(ctx, z, p[0] + 9, p[1] + h, w - 18);
+      if (z.anfrage) {   // Plakette rechts oben
+        const text = T.anfragePlakette(z.anfrage).textContent;
+        ctx.font = '700 10px Barlow, "Segoe UI", sans-serif';
+        const b = ctx.measureText(text).width + 12, px = p[0] + w - b - 6, py = p[1] + 6;
+        ctx.fillStyle = z.anfrage.stand === 'erledigt' ? '#e2f3d6' : z.anfrage.stand === 'bearbeitung' ? '#e8f2f9' : '#fff3b0';
+        ctx.strokeStyle = z.anfrage.stand === 'erledigt' ? '#7fb35a' : z.anfrage.stand === 'bearbeitung' ? '#00639C' : '#d9b200';
+        ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(px, py, b, 15, 7) : ctx.rect(px, py, b, 15); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1d2433'; ctx.fillText(text, px + 6, py + 11);
+      }
       if (z.erledigt) { ctx.strokeStyle = 'rgba(29,36,51,.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p[0] + 9, p[1] + 31); ctx.lineTo(p[0] + w - 9, p[1] + 31); ctx.stroke(); }
     }
     for (const s of d.striche) zeichneStrich(ctx, s);
@@ -486,11 +522,11 @@ const Tafel = (() => {
 
     function zeichnen() {
       if (D.abgeschlossen) return;
-      const pos = anordnen(D.postits, Object.assign({}, S.fest, D.positionen), rahmenKeys(D.objekte));
+      const pos = anordnen(D.postits, Object.assign({}, S.fest, D.positionen), rahmenKeys(D.objekte), D.positionen || {});
       S.fest = pos;
       S.pos = pos;
       T.setzen(t.zettel, D.objekte.rahmen.map(r => rahmenElement(r, true)), D.postits.map(z => zettelElement(z, pos[z.key], basis,
-        (x, nr, an) => senden({ aktion: 'haken', key: x.key, nr, an }))));
+        (x, nr, an) => senden({ aktion: 'haken', key: x.key, nr, an }), a => '/lehrer#projekt/' + D.projekt.id + '/anfragen/' + a.id)));
       langeMarkieren(t.zettel);
       stickerSetzen(t.zettel, D.objekte.sticker);
       malen();
@@ -879,7 +915,12 @@ const Tafel = (() => {
         knoepfe.push(el('button', { type: 'button', onclick: () => { menueZu(); senden({ aktion: 'erledigt', key: z.key, erledigt: !z.erledigt }); } },
           z.erledigt ? 'wieder offen' : z.art === 'auftrag' ? '✓ erledigt' : '✓ geklärt'));
       }
-      if (echt || (z.art === 'problem' && z.aufgabe_id)) knoepfe.push(el('button', { type: 'button', onclick: () => { menueZu(); bearbeiten(z); } }, '✎ Bearbeiten'));
+      if (echt || (z.art === 'problem' && z.aufgabe_id)) {
+        knoepfe.push(el('button', { type: 'button', onclick: () => { menueZu(); bearbeiten(z); } }, '✎ Bearbeiten'));
+        const meine = (z.antworten || []).find(a => a.wer === D.ich);
+        knoepfe.push(el('button', { type: 'button', class: 'mit-sym', onclick: () => { menueZu(); antworten(z, meine); } }, T.symbol('bespr'), meine ? 'Antwort ändern' : 'Antworten'));
+        if (!z.anfrage || z.anfrage.stand === 'erledigt') knoepfe.push(el('button', { type: 'button', class: 'mit-sym', onclick: () => { menueZu(); anfrageStarten(z); } }, T.symbol('anfr'), 'Anfrage'));
+      }
       if (echt && z.art !== 'meilenstein') knoepfe.push(el('button', { type: 'button', class: 'warnen', onclick: () => { menueZu(); senden({ aktion: 'verwerfen', key: z.key }); } }, 'Verwerfen'));
       if (!knoepfe.length) { menueZu(); return; }
       T.setzen(auswahl, knoepfe);
@@ -921,6 +962,40 @@ const Tafel = (() => {
       const ok = await T.dialog({ titel: (ART[z.art] || 'Post-it') + ' bearbeiten', knopf: 'Speichern', inhalt,
         speichern: async () => (await senden(daten())) !== null });
       if (ok) T.meldung('Geändert.');
+    }
+
+    // Kurze Antwort der Lehrkraft am Post-it (0.25.0): je Lehrkraft eine, steht unter dem Kuerzel; leer = zuruecknehmen
+    async function antworten(z, meine) {
+      const text = T.mdText({ maxlength: '500', rows: '3', value: meine ? meine.text : '', placeholder: 'z. B. Ja, 24 V ist freigegeben.' });
+      const andere = (z.antworten || []).filter(a => a.wer !== D.ich);
+      const ok = await T.dialog({ titel: 'Antwort am Post-it', knopf: 'Speichern', inhalt: el('div', { class: 'felder' },
+        el('div', { class: 'pi-zitat' }, T.md(z.text)),
+        andere.length ? T.postitAntworten(andere, 'im-dialog') : null,
+        T.feld('Deine Antwort (' + D.ich + ')', text, meine ? 'Leer speichern nimmt die Antwort zurück. Der alte Text bleibt im Verlauf.'
+          : 'Erscheint auf dem Post-it unter deinem Kürzel, auch beim Team. Das Team antwortet hier nicht, dafür gibt es Anfragen.')),
+      speichern: async () => (await senden(Object.assign({ aktion: 'antwort', text: text.value },
+        z.key.startsWith('e') ? { key: z.key } : { aufgabe_id: z.aufgabe_id }))) !== null });
+      if (ok) T.meldung(text.value.trim() ? 'Antwort steht am Post-it.' : 'Antwort zurückgenommen.');
+    }
+
+    // Rueckfrage aus dem Post-it an das Team: wird ein Vorgang (du bist zustaendig), das Post-it zeigt den Stand
+    async function anfrageStarten(z) {
+      const titel = el('input', { required: true, maxlength: '200', value: z.art === 'problem' ? z.aufgabe + ': ' + T.mdKlar(z.text).slice(0, 150) : T.mdKlar(z.text).slice(0, 200) });
+      const text = T.mdText({ required: true, maxlength: '4000', rows: '4', placeholder: 'Was möchtest du vom Team wissen?' });
+      let aid = null;
+      const ok = await T.dialog({ titel: 'Anfrage an das Team', knopf: 'Anfrage senden', inhalt: el('div', { class: 'felder' },
+        T.feld('Betreff', titel), T.feld('Deine Frage', text),
+        el('p', { class: 'leise klein-text', text: 'Das Team sieht die Anfrage unter „Anfragen“ und antwortet dort. Ist sie erledigt, ' +
+          (['frage', 'thema', 'idee'].includes(z.art) ? 'gilt das Post-it als geklärt.' : 'zeigt das Post-it „Anfrage erledigt“.') })),
+      speichern: async () => {
+        const e = await senden(Object.assign({ aktion: 'anfrage', titel: titel.value, text: text.value },
+          z.key.startsWith('e') ? { key: z.key } : { aufgabe_id: z.aufgabe_id }));
+        if (e === null) return false;
+        aid = e.anfrage_id;
+        return true;
+      } });
+      if (ok) T.meldung('Anfrage gesendet. Den Verlauf öffnest du über die Plakette am Post-it.');
+      return aid;
     }
 
     function bildZeigen(z) {

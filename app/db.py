@@ -613,6 +613,23 @@ MIGRATIONEN = [
     """
     ALTER TABLE eintrag ADD COLUMN meilenstein_id INTEGER REFERENCES meilenstein(id)
     """,
+    # 27: Antworten der Lehrkraft am Post-it und Anfragen aus einem Post-it (0.25.0). postit_antwort haengt nur an:
+    # jede Aenderung ist eine neue Zeile, es gilt die juengste je Lehrkraft (leerer Text = zurueckgenommen). Ziel ist ein
+    # Eintrag oder die Taetigkeit eines Problems. anfrage.angelegt_von: Kuerzel, wenn eine Lehrkraft den Vorgang angelegt hat
+    # (sonst das Team); anfrage.herkunft: Post-it, aus dem er kam (e<eintrag_id> oder a<aufgabe_id> bei Problemen).
+    """
+    CREATE TABLE postit_antwort (
+        id INTEGER PRIMARY KEY,
+        projekt_id INTEGER NOT NULL REFERENCES projekt(id) ON DELETE CASCADE,
+        eintrag_id INTEGER REFERENCES eintrag(id),
+        aufgabe_id INTEGER REFERENCES aufgabe(id),
+        wer TEXT NOT NULL,
+        text TEXT NOT NULL,
+        zeit TEXT NOT NULL);
+    CREATE INDEX postit_antwort_projekt ON postit_antwort (projekt_id);
+    ALTER TABLE anfrage ADD COLUMN angelegt_von TEXT;
+    ALTER TABLE anfrage ADD COLUMN herkunft TEXT
+    """,
 ]
 
 

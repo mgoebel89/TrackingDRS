@@ -236,6 +236,7 @@ def lesen(con, pid, lehrkraft=False):
         "projektwochen": termine.projektwochen(con, _projekt(con, pid)),
         "projekt_titel": _projekt(con, pid)["titel"],   # fuer Dateinamen (PDF, Bild)
     }
+    anreichern(con, pid, offen)
     diese = montag(_heute()).isoformat()
     grund = termine.woche_ohne_besprechung(con, _projekt(con, pid), diese) if woche != diese else None
     if grund:
@@ -253,7 +254,43 @@ def lesen(con, pid, lehrkraft=False):
         d["ergebnis"] = [_eintrag(e, kuerzel) for e in con.execute(
             "SELECT * FROM eintrag WHERE besprechung_id = ? AND art IN ('absprache', 'auftrag', 'meilenstein') AND verworfen = 0 "
             "ORDER BY id", (z["id"],))] if z else []
+        zf = d["zusammenfassung"]
+        anreichern(con, pid, list(zf.get("fragen") or []) + list(zf.get("auftraege") or []) + d["ergebnis"],
+                   [p for p in zf.get("probleme") or [] if p.get("aufgabe_id")])
     return d
+
+
+# --- Antworten und Anfragen am Post-it (0.25.0) ---
+
+def antworten(con, pid):
+    """Antworten der Lehrkraefte an Post-its: {"e<eintrag_id>" | "a<aufgabe_id>": [{wer, text, zeit}]}, je Lehrkraft die
+    juengste (zurueckgenommene = leerer Text fehlen), nach Zeit."""
+    neueste = {}
+    for r in con.execute("SELECT * FROM postit_antwort WHERE projekt_id = ? ORDER BY id", (pid,)):
+        ziel = "e%d" % r["eintrag_id"] if r["eintrag_id"] else "a%d" % r["aufgabe_id"]
+        neueste[(ziel, r["wer"])] = r
+    aus = {}
+    for (ziel, wer), r in neueste.items():
+        if r["text"]:
+            aus.setdefault(ziel, []).append({"wer": wer.upper(), "text": r["text"], "zeit": r["zeit"]})
+    for liste in aus.values():
+        liste.sort(key=lambda x: x["zeit"])
+    return aus
+
+
+def anreichern(con, pid, eintraege=(), probleme=()):
+    """Antworten und Vorgang (Status-Plakette) an Eintraege und Probleme haengen. Bei Problemen zaehlt nur, was seit
+    Beginn des Problems (Woche 'seit') geschrieben oder gefragt wurde."""
+    from . import anfragen   # hier, weil anfragen seinerseits besprechung braucht
+    antw, anf = antworten(con, pid), anfragen.postit_anfragen(con, pid)
+    for e in eintraege:
+        e["antworten"] = antw.get("e%d" % e["id"], [])
+        e["anfrage"] = anf.get("e%d" % e["id"])
+    for p in probleme:
+        k = "a%s" % p.get("aufgabe_id")
+        p["antworten"] = [x for x in antw.get(k, []) if x["zeit"][:10] >= p["seit"]]
+        a = anf.get(k)
+        p["anfrage"] = a if a and a["erstellt"][:10] >= p["seit"] else None
 
 
 # --- Aendern ---
@@ -389,6 +426,13 @@ def aendern(con, pid, wer_art, wer, d):
                         "VALUES (?, ?, 'meilenstein', ?, ?, ?, ?, ?, ?)", (pid, b["id"], titel, ms_woche, jetzt, wer_art, wer, mid))
         return {}
 
+    if aktion == "anfrage":   # Rueckfrage aus einem Post-it (eigene Transaktion in anfragen)
+        from . import anfragen
+        konto = con.execute("SELECT * FROM lehrkraft WHERE kuerzel = ?", (wer,)).fetchone() if lehrkraft else None
+        if lehrkraft and konto is None:
+            raise ProjektFehler("Unbekannte Lehrkraft.")
+        return {"anfrage_id": anfragen.aus_postit(con, pid, d, konto)}
+
     with db.transaktion(con):
         def ereignis(art, **daten):
             db.ereignis(con, pid, wer_art, wer, art, **daten)
@@ -440,6 +484,29 @@ def aendern(con, pid, wer_art, wer, d):
             if neu[0] != e["text"]:
                 con.execute("UPDATE eintrag SET text = ? WHERE id = ?", (neu[0], e["id"]))
                 ereignis("eintrag_haken", eintrag_id=e["id"], eintragsart=e["art"], punkt=md.zeile_klar(neu[1]), an=bool(d.get("an", True)))
+            return {}
+        elif aktion == "antwort":   # kurze Antwort der Lehrkraft am Post-it, je Lehrkraft eine (aenderbar, leer = zuruecknehmen)
+            if not lehrkraft:
+                raise ProjektFehler("Am Post-it antwortet die Lehrkraft. Ihr könnt eine Anfrage starten.")
+            text = _text(d.get("text"), "eine Antwort", MAX_TEXT, pflicht=False)
+            schluessel = str(d.get("key") or "")
+            if schluessel.startswith("e") and schluessel[1:].isdigit():
+                e = _eintrag_holen(con, pid, schluessel[1:])
+                if e["verworfen"]:
+                    raise ProjektFehler("Dieser Eintrag ist verworfen.")
+                ziel = {"eintrag_id": e["id"], "eintragsart": e["art"]}
+                sql, werte = "eintrag_id = ?", (e["id"],)
+            else:
+                a = sheet._aufgabe(con, pid, d.get("aufgabe_id"))
+                ziel = {"aufgabe_id": a["id"], "titel": a["titel"], "eintragsart": "problem"}
+                sql, werte = "aufgabe_id = ? AND eintrag_id IS NULL", (a["id"],)
+            alt = con.execute("SELECT text FROM postit_antwort WHERE projekt_id = ? AND wer = ? AND " + sql + " ORDER BY id DESC LIMIT 1",
+                              (pid, wer) + werte).fetchone()
+            alt = alt["text"] if alt else ""
+            if text != alt:
+                con.execute("INSERT INTO postit_antwort (projekt_id, eintrag_id, aufgabe_id, wer, text, zeit) VALUES (?, ?, ?, ?, ?, ?)",
+                            (pid, ziel.get("eintrag_id"), ziel.get("aufgabe_id"), wer, text, jetzt))
+                ereignis("postit_antwort", text=text, text_alt=alt, **ziel)
             return {}
         elif aktion == "problem_aendern":
             if not lehrkraft:

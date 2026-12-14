@@ -22,6 +22,8 @@ const Vorgang = (() => {
   function ereignisText(n) {
     const d = n.daten || {};
     switch (d.was) {
+      case 'postit': return wer(n) === 'Team' ? 'Das Team hat die Anfrage aus einem Post-it gestartet'
+        : wer(n) + ' hat die Anfrage aus einem Post-it gestartet';
       case 'stand': return n.wer_art === 'team' && d.alt === 'erledigt' ? 'Team hat wieder geschrieben: ' + STAND[d.stand]
         : wer(n) + ' hat den Status auf „' + STAND[d.stand] + '“ gesetzt';
       case 'zustaendig': return !d.kuerzel ? wer(n) + ': niemand mehr zuständig'

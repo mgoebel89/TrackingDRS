@@ -442,7 +442,8 @@ const Raster = (() => {
             el('span', { class: 'm-b st-' + p.ampel }), (frueher ? 'frühere Fassung ' : '') + T.kwText(p.woche) + ': ' + p.problem,
             el('div', { class: 'leise', text: '→ ' + p.massnahme + ' (' + kuerzel(p.verantwortlich_id) + ')' +
               (p.wer_art === 'lehrkraft' ? ' · geändert von ' + p.wer.toUpperCase() + ' in der Besprechung' : '') }));
-        })));
+        }), (a.antworten || []).length ? el('div', { class: 'problem-antw' }, el('div', { class: 'leise klein-text', text: 'Antwort am Post-it' }),
+          T.postitAntworten(a.antworten, 'liste')) : null));
       }
       // Verwerfen (nur das Team, auch Vorgaben): durchgestrichen, nichts wird geloescht
       const verwerfenKnopf = () => el('button', { type: 'button', class: a.verworfen ? '' : 'warnen',

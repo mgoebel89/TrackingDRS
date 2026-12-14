@@ -84,9 +84,9 @@ const Anfragen = (() => {
 
   // --- Team ---
 
-  function teamErzeugen({ ort, basis, beiAenderung }) {
+  function teamErzeugen({ ort, basis, beiAenderung, id = null }) {
     let D = null;
-    let offen = null;   // geoeffneter Vorgang
+    let offen = id;   // geoeffneter Vorgang (aus dem Post-it: #anfragen/<id>)
 
     async function laden() {
       try { D = await T.api('GET', basis + '/anfragen'); zeichnen(); }

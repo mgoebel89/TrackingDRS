@@ -96,7 +96,7 @@ async function warnungenLaden() {
 }
 
 function reiterWahl() {
-  const h = location.hash.slice(1);
+  const h = location.hash.slice(1).split('/')[0];   // anfragen/<id>: Reiter Anfragen mit diesem Vorgang
   return REITER.some(([k]) => k === h) ? h : 'uebersicht';
 }
 
@@ -190,7 +190,7 @@ function zeigen() {
   if (wahl === 'anfragen') {
     const ort = el('div');
     T.setzen(bereich, ort);
-    Anfragen.teamErzeugen({ ort, basis, beiAenderung: nachAenderung }).laden();
+    Anfragen.teamErzeugen({ ort, basis, beiAenderung: nachAenderung, id: Number(location.hash.split('/')[1]) || null }).laden();
     return;
   }
   if (wahl === 'bestellung') {

@@ -896,8 +896,8 @@ def api_team_besprechung_aendern(h, con, daten, token):
 
 
 def api_besprechung(h, con, daten, pid):
-    _k, pid = _projekt(h, con, pid)
-    h.antwort(200, {"besprechung": besprechung.lesen(con, pid, lehrkraft=True)})
+    k, pid = _projekt(h, con, pid)
+    h.antwort(200, {"besprechung": dict(besprechung.lesen(con, pid, lehrkraft=True), ich=k["kuerzel"].upper())})
 
 
 def api_besprechung_aendern(h, con, daten, pid):
@@ -905,7 +905,7 @@ def api_besprechung_aendern(h, con, daten, pid):
     if daten.get("aktion") == "abschliessen" and daten.get("bild"):   # Bild der Tafel fuer das PDF
         daten = dict(daten, bild_name=tafel.bild_speichern(_daten_dir(h), daten["bild"]))
     ergebnis = besprechung.aendern(con, pid, "lehrkraft", k["kuerzel"], daten)
-    h.antwort(200, {"ergebnis": ergebnis, "besprechung": besprechung.lesen(con, pid, lehrkraft=True)})
+    h.antwort(200, {"ergebnis": ergebnis, "besprechung": dict(besprechung.lesen(con, pid, lehrkraft=True), ich=k["kuerzel"].upper())})
 
 
 # --- Nach der Besprechung: PDF (Tafel und Ergebnis) ---
@@ -949,18 +949,18 @@ def _daten_dir(h):
     return os.path.dirname(h.server.db_pfad)
 
 
-def _tafel_antwort(h, con, pid):
+def _tafel_antwort(h, con, pid, k):
     tafel.melden(pid, "tafel")
     bekannt = _abfrage(h, "stand")
     z = besprechung._zeile(con, pid, besprechung.aktuelle_woche(con, pid))
     if bekannt and bekannt == tafel.stand(con, pid, z["id"] if z else None):
         return h.antwort(200, {"unveraendert": True, "anwesend": tafel.anwesend(pid)})
-    h.antwort(200, {"tafel": tafel.lesen(con, pid)})
+    h.antwort(200, {"tafel": dict(tafel.lesen(con, pid), ich=k["kuerzel"].upper())})
 
 
 def api_tafel(h, con, daten, pid):
-    _k, pid = _projekt(h, con, pid)
-    _tafel_antwort(h, con, pid)
+    k, pid = _projekt(h, con, pid)
+    _tafel_antwort(h, con, pid, k)
 
 
 def api_tafel_aendern(h, con, daten, pid):
@@ -968,7 +968,7 @@ def api_tafel_aendern(h, con, daten, pid):
     if daten.get("aktion") == "rahmen_ergebnis" and daten.get("bild"):   # Skizze des Rahmens als Bild am Eintrag
         daten = dict(daten, bild_name=tafel.bild_speichern(_daten_dir(h), daten["bild"]))
     ergebnis = tafel.aendern(con, pid, k["kuerzel"], daten)
-    h.antwort(200, {"ergebnis": ergebnis, "tafel": tafel.lesen(con, pid)})
+    h.antwort(200, {"ergebnis": ergebnis, "tafel": dict(tafel.lesen(con, pid), ich=k["kuerzel"].upper())})
 
 
 def api_tafel_alt(h, con, daten, pid, bid):

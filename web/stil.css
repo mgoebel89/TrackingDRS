@@ -261,6 +261,8 @@ table.r-tab th.links { text-align: left; padding-left: 8px; font-family: var(--s
 .v-wahl.pflicht button:not(.an) { border-color: var(--rot); }
 .problem { margin: 4px 0; }
 .problem.frueher { color: var(--leise); font-size: .92em; }
+.problem-antw { margin: 6px 0 2px; padding: 6px 10px; background: var(--blau-hell); border-left: 3px solid var(--blau); border-radius: 0 8px 8px 0; }
+.ez-text .pi-antw.liste { margin-top: 4px; }
 .log { display: grid; gap: 6px; max-height: 260px; overflow: auto; font-size: .82rem; }
 .log > div { display: grid; grid-template-columns: 108px 1fr; gap: 6px; }
 .log .mono { color: var(--leise); font-size: .7rem; }
@@ -454,6 +456,12 @@ table.matrix tr.achtung td:first-child { box-shadow: inset 3px 0 0 var(--rot); }
 .ez.erl .ez-text { color: var(--leise); text-decoration: line-through; }
 .ez button.leicht { min-height: 26px; padding: 0 8px; }
 .ez > button.leicht:last-child { margin-left: auto; }   /* Stift und ✕ rechtsbuendig, auch wenn sie umbrechen */
+.ez-knoepfe { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; align-self: center; }
+.ez-knoepfe button.leicht { min-width: 34px; }
+.ez-knoepfe button.sym { display: inline-grid; place-items: center; color: var(--blau); }
+.ez-knoepfe button.sym .symbol { width: 18px; height: 18px; }
+.pi-menue button.mit-sym { display: inline-flex; align-items: center; gap: 6px; }
+.pi-menue button.mit-sym .symbol { width: 18px; height: 18px; }
 .vortext { white-space: pre-wrap; margin: 0; }
 
 /* Formatierter Text (Markdown-Teilmenge): Anzeige */
@@ -534,7 +542,22 @@ body.tafel-seite { background: #e9edf2; overflow: hidden; }
 .pi { position: absolute; min-height: 86px; padding: 6px 9px; border-radius: 3px 3px 3px 14px; box-shadow: 0 2px 6px rgba(16,24,40,.18);
   font-size: 15px; line-height: 1.25; display: grid; gap: 2px; align-content: start; cursor: grab; background: #fff7c2; touch-action: none; }
 .pi.zieht { cursor: grabbing; box-shadow: 0 10px 24px rgba(16,24,40,.3); z-index: 5; }
-.pi-art { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: rgba(29,36,51,.6); }
+.pi-art { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: rgba(29,36,51,.6); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+/* Antworten der Lehrkraefte und Plakette zur Anfrage am Post-it (0.25.0) */
+.pi-antw { border-top: 1px solid rgba(0,99,156,.3); padding-top: 3px; margin-top: 2px; display: grid; gap: 2px; font-size: 12.5px; line-height: 1.25; }
+.pi-antw .antw { display: flex; gap: 4px; align-items: baseline; min-width: 0; }
+.pi-antw .antw-wer { color: var(--blau); font-weight: 800; flex: none; }
+.pi-antw .antw-text { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; }
+.pi-antw .antw-text > * { display: inline; }
+.pi-antw.im-dialog, .pi-antw.liste { font-size: .92rem; }
+.pi-antw.im-dialog .antw-text, .pi-antw.liste .antw-text { display: block; -webkit-line-clamp: unset; }
+.pi-antw.im-dialog .antw-text > *, .pi-antw.liste .antw-text > * { display: block; }
+.pi-zitat { background: #fff7c2; border-radius: 3px 3px 3px 12px; padding: 8px 10px; font-weight: 600; max-height: 30vh; overflow: auto; }
+.anfr-plakette { flex: none; text-transform: none; letter-spacing: 0; font-size: 10.5px; font-weight: 700; line-height: 1; padding: 3px 7px; border-radius: 999px;
+  border: 1px solid #d9b200; background: #fff3b0; color: var(--text); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.anfr-plakette.st-bearbeitung { border-color: var(--blau); background: var(--blau-hell); color: var(--blau); }
+.anfr-plakette.st-erledigt { border-color: #7fb35a; background: #e2f3d6; color: #3d6b1c; }
+a.anfr-plakette:hover { box-shadow: 0 0 0 2px rgba(0,99,156,.25); }
 .pi-text { font-weight: 600; overflow: hidden; max-height: calc(6 * 1.25em); }   /* hoechstens 6 Zeilen, Rest ueber "mehr" */
 .pi-text .md-abstand { height: .25em; }
 .pi-mehr { justify-self: start; font-size: 12px; font-weight: 700; color: var(--blau); cursor: pointer; }
@@ -547,7 +570,7 @@ body.tafel-seite { background: #e9edf2; overflow: hidden; }
 .pi.aenderung { background: #eef0f3; } .pi.absprache { background: #d6f0cf; } .pi.meilenstein { background: #fff; box-shadow: inset 0 0 0 2px var(--blau), 0 2px 6px rgba(16,24,40,.18); }
 .pi.erl { opacity: .6; } .pi.erl .pi-text { text-decoration: line-through; }
 .pi.erl .pi-text .md-z, .pi.erl .pi-text li { text-decoration: line-through; }
-.pi-menue { position: absolute; z-index: 6; display: flex; gap: 6px; background: var(--karte); padding: 6px; border-radius: 10px; box-shadow: var(--schatten-3); }
+.pi-menue { position: absolute; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; max-width: 470px; background: var(--karte); padding: 6px; border-radius: 10px; box-shadow: var(--schatten-3); }
 .pi-menue button { font-size: 16px; min-height: 44px; padding: 6px 14px; }
 /* Werkzeugleiste der Tafel (I5): schwebend unten in der Mitte, nur Symbole ohne Knopfrahmen, aktives Werkzeug blau */
 .tafel-werkzeuge { justify-self: center; display: flex; gap: 2px; align-items: center; margin: 8px auto 10px; padding: 5px 6px;

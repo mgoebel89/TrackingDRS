@@ -302,6 +302,21 @@ const T = {
       return k;
     });
   },
+  // Antworten der Lehrkraefte an einem Post-it (0.25.0): je Lehrkraft eine, "GOB: …"
+  postitAntworten(liste, klasse) {
+    if (!liste || !liste.length) return null;
+    return T.el('div', { class: 'pi-antw' + (klasse ? ' ' + klasse : '') }, liste.map(a => T.el('div', { class: 'antw', title: T.zeitText(a.zeit) },
+      T.el('b', { class: 'antw-wer', text: a.wer + ':' }), T.md(a.text, 'antw-text'))));
+  },
+  // Plakette zum Vorgang aus einem Post-it: Stand der Anfrage, antippbar (ziel: Adresse des Vorgangs)
+  anfragePlakette(a, ziel) {
+    if (!a) return null;
+    const text = a.stand === 'erledigt' ? (a.status === 'zurueckgezogen' ? 'Anfrage zurückgezogen' : 'Anfrage erledigt ✓')
+      : a.stand === 'bearbeitung' ? 'Anfrage läuft' : 'Anfrage neu';
+    return T.el(ziel ? 'a' : 'span', { class: 'anfr-plakette st-' + a.stand, href: ziel || null, target: ziel && ziel.startsWith('/') ? '_blank' : null,
+      rel: ziel && ziel.startsWith('/') ? 'noopener' : null, title: (a.angelegt_von ? 'von ' + a.angelegt_von + ' gestartet · ' : '') + 'Vorgang öffnen',
+      onclick: ev => ev.stopPropagation(), onpointerdown: ev => ev.stopPropagation() }, '✉ ' + text);
+  },
   // Formatierter Text als Element (div.md + klasse); leer -> leeres div. haken(nr, an): Kaestchen der Abhakliste werden
   // Knoepfe (nr zaehlt ab 0 in der Reihenfolge des Textes), sonst nur Anzeige.
   md(text, klasse, haken) {
@@ -553,19 +568,23 @@ const T = {
       vorbereitung: () => 'Stand für die Besprechung ' + T.kwText(d.woche) + ' eingetragen',
       eintrag_neu: () => ({ frage: 'Frage', thema: 'Thema', idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart] +
         ': „' + T.mdKlar(d.text) + '“' + (d.frist ? ' bis ' + d.frist.slice(8, 10) + '.' + d.frist.slice(5, 7) + '.' : ''),
-      eintrag_erledigt: () => (d.eintragsart === 'auftrag' ? 'Auftrag erledigt' : 'Geklärt') + ': „' + T.mdKlar(d.text) + '“',
+      eintrag_erledigt: () => (d.eintragsart === 'auftrag' ? 'Auftrag erledigt' : 'Geklärt') + ': „' + T.mdKlar(d.text) + '“' +
+        (d.durch_anfrage ? ' (Anfrage erledigt)' : ''),
       eintrag_offen: () => 'Wieder offen: „' + T.mdKlar(d.text) + '“',
       eintrag_geaendert: () => ({ frage: 'Frage', thema: 'Thema', idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache', meilenstein: 'Meilenstein' })[d.eintragsart] +
         ' geändert: „' + T.mdKlar(d.text) + '“' + (d.text !== d.text_alt ? ' (vorher „' + T.mdKlar(d.text_alt) + '“)' : '') +
         (d.frist_alt !== undefined ? ', Frist ' + tagKurz(d.frist_alt) + ' → ' + tagKurz(d.frist) : '') +
         (d.verantwortlich_alt !== undefined ? ', verantwortlich ' + (d.verantwortlich_alt || 'Team') + ' → ' + (d.verantwortlich || 'Team') : ''),
       eintrag_haken: () => (d.an ? 'Abgehakt: „' : 'Wieder offen: „') + d.punkt + '“',
+      postit_antwort: () => (d.text ? 'Antwort am Post-it' : 'Antwort am Post-it zurückgenommen') + (d.titel ? ' („' + d.titel + '“)' : '') +
+        (d.text ? ': ' + T.mdKlar(d.text) : '') + (d.text_alt ? ' (vorher: ' + T.mdKlar(d.text_alt) + ')' : ''),
       eintrag_verworfen: () => 'Verworfen: „' + T.mdKlar(d.text) + '“',
       eintrag_umgewandelt: () => '„' + T.mdKlar(d.text) + '“ an der Tafel: ' + ({ idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart],
       besprechung_abgeschlossen: () => 'Besprechung ' + T.kwText(d.woche) + ' abgeschlossen (' + d.ergebnisse + ' Ergebnisse)',
       besprechung_wieder_aufgenommen: () => 'Besprechung ' + T.kwText(d.woche) + ' wieder aufgenommen',
       besprechung_nachgetragen: () => 'Protokoll ' + T.kwText(d.woche) + ' nachträglich ergänzt (' + d.ergebnisse + ' Ergebnisse)',
-      anfrage_neu: () => ({ rueckfrage: 'Rückfrage', ausleihe: 'Ausleihe', abnahme: 'Abnahme' })[d.anfrageart] + ': „' + d.titel + '“',
+      anfrage_neu: () => ({ rueckfrage: 'Rückfrage', ausleihe: 'Ausleihe', abnahme: 'Abnahme' })[d.anfrageart] + ': „' + d.titel + '“' +
+        (d.herkunft ? ' (aus einem Post-it)' : ''),
       anfrage_status: () => '„' + d.titel + '“: ' + ({ beantwortet: 'beantwortet', bereitgelegt: 'bereitgelegt', ausgegeben: 'ausgegeben',
         zurueck: 'zurückgegeben', abgelehnt: 'abgelehnt', freigegeben: 'freigegeben', nachbessern: 'nachbessern', zurueckgezogen: 'zurückgezogen',
         neu: 'erneut angefragt' })[d.status] + (d.antwort ? ' – ' + d.antwort : ''),

@@ -101,6 +101,8 @@ def lesen(con, pid):
     p = _projekt(con, pid)
     projektwochen, ausfallwochen, projekttage = termine.wochen_info(con, p, mit_tagen=True)
     plan, ampel = _zellen(con, pid)
+    from . import besprechung   # hier, weil besprechung seinerseits sheet braucht
+    antworten = besprechung.antworten(con, pid)   # Antworten der Lehrkraft an Problem-Post-its (0.25.0)
     probleme = {}
     for pr in con.execute("SELECT pr.* FROM problem pr JOIN aufgabe a ON a.id = pr.aufgabe_id WHERE a.projekt_id = ? "
                           "ORDER BY pr.id DESC", (pid,)):
@@ -116,7 +118,7 @@ def lesen(con, pid):
                 "verantwortlich_id": a["verantwortlich_id"], "verworfen": bool(a["verworfen"]),
                 "ende": a["ende"], "ende_ursprung": a["ende_ursprung"], "erledigt": a["erledigt"],
                 "plan": sorted(plan.get(a["id"], [])), "ampel": ampel.get(a["id"], {}),
-                "probleme": probleme.get(a["id"], [])})
+                "probleme": probleme.get(a["id"], []), "antworten": antworten.get("a%d" % a["id"], [])})
         phasen.append({"id": ph["id"], "name": ph["name"], "aufgaben": aufgaben})
     return {
         "projekt": {"id": p["id"], "titel": p["titel"], "klasse": p["klasse"], "start": p["start"], "ende": p["ende"],

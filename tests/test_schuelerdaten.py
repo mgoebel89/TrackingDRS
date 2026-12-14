@@ -31,6 +31,7 @@ EINGEFROREN = sorted(DATEN.glob("schuelerdaten_v*.sql"), key=lambda p: int(re.se
 SCHUELERDATEN = {
     "projekt", "mitglied", "phase", "aufgabe", "zelle", "problem", "meilenstein", "version", "besprechung", "tafel",
     "eintrag", "anfrage", "nachricht", "bestellliste", "position", "datei", "hilfe", "buchung", "ereignis",
+    "postit_antwort",   # Antworten der Lehrkraft am Post-it: Teil des Gespraechs mit dem Team, haengt nur an
 }
 # Daten der Lehrkraefte und des Systems. Auch hier gilt: nur ergaenzen. Ausnahmen in ERLAUBT_VERAENDERT mit Grund.
 LEHRKRAFT_UND_SYSTEM = {
