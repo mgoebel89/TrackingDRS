@@ -720,7 +720,7 @@ body.bericht-seite { background: #fff; }
 .eingang { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .vg-links { display: grid; gap: 10px; position: sticky; top: 70px; }
 .vg-filter { flex-wrap: wrap; }
-.vg-liste { display: grid; gap: 6px; max-height: calc(100vh - 230px); overflow: auto; }
+.vg-liste { display: grid; gap: 6px; max-height: calc(100vh - 230px); overflow: auto; grid-auto-rows: max-content; align-content: start; }
 .vg-zeile { display: grid; gap: 3px; text-align: left; padding: 8px 10px; border: 1px solid var(--linie); border-radius: 10px 4px 4px 4px;
   background: var(--karte); color: inherit; text-decoration: none; font: inherit; cursor: pointer; width: 100%; white-space: normal; min-height: 0; }
 .vg-zeile:hover { border-color: var(--blau-mittel); background: var(--karte); color: inherit; }
