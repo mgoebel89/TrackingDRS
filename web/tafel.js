@@ -23,6 +23,14 @@ const Tafel = (() => {
 
   const zoneBei = (x, y) => x < GI ? 'seit' : x < GE ? 'ideen' : y < H / 3 ? 'absprachen' : y < 2 * H / 3 ? 'auftraege' : 'meilensteine';
   const breite = z => ERGEBNIS.includes(z.zone) ? 245 : PB;
+  // Hoehe eines Post-its, bevor es gezeichnet ist: 3 Zeilen passen in die Grundhoehe, bis 6 Zeilen waechst es (+ "mehr")
+  const ZH = 19;   // Zeilenhoehe des Post-it-Texts
+  function hoehe(z) {
+    const zeichen = Math.max(10, Math.floor((breite(z) - 18) / 8.2));
+    const n = T.mdBloecke(z.text).reduce((s, b) => s + (b.art === 'leer' ? .3 : Math.max(1, Math.ceil(b.text.length / zeichen))), 0);
+    const zeilen = Math.min(6, Math.ceil(n)) + (n > 6 ? .8 : 0);
+    return PH + Math.max(0, zeilen - 3) * ZH + (z.bild ? 110 : 0);
+  }
   const passt = (z, pos) => {   // liegt die gespeicherte Position in einer erlaubten Zone?
     const zb = zoneBei(pos[0] + breite(z) / 2, pos[1] + PH / 2);
     return ERGEBNIS.includes(z.zone) ? zb === z.zone : !ERGEBNIS.includes(zb);
@@ -39,21 +47,22 @@ const Tafel = (() => {
       meilensteine: i => [GE + 12 + (i % 2) * 257, 2 * H / 3 + 40 + Math.floor(i / 2) * (PH + 8)],
     };
     const pos = {}, belegt = [];
-    const frei = (x, y, b) => !belegt.some(r => x < r[0] + r[2] && r[0] < x + b && y < r[1] + PH && r[1] < y + PH);
+    const frei = (x, y, b, h) => !belegt.some(r => x < r[0] + r[2] && r[0] < x + b && y < r[1] + r[3] && r[1] < y + h);
     const offen = [];
     for (const z of postits) {
       const p = positionen[z.key];
-      if (p && (passt(z, p) || (imRahmen && imRahmen.has(z.key)))) { pos[z.key] = p; belegt.push([p[0], p[1], breite(z)]); } else offen.push(z);
+      if (p && (passt(z, p) || (imRahmen && imRahmen.has(z.key)))) { pos[z.key] = p; belegt.push([p[0], p[1], breite(z), hoehe(z)]); } else offen.push(z);
     }
     for (const z of offen) {
       let x, y;
+      const h = hoehe(z);
       for (let i = 0; i < 60; i++) {
         [x, y] = plaetze[z.zone](i);
-        x = Math.min(x, B - breite(z)); y = Math.min(y, H - PH);
-        if (frei(x, y, breite(z))) break;
+        x = Math.min(x, B - breite(z)); y = Math.min(y, H - Math.min(h, PH));
+        if (frei(x, y, breite(z), h)) break;
       }
       pos[z.key] = [x, y];
-      belegt.push([x, y, breite(z)]);
+      belegt.push([x, y, breite(z), h]);
     }
     return pos;
   }
@@ -72,9 +81,25 @@ const Tafel = (() => {
     return el('div', { class: 'pi ' + z.art + (z.ampel ? ' amp-' + z.ampel : '') + (z.erledigt ? ' erl' : '') + (z.ueberfaellig ? ' ueber' : ''),
       'data-key': z.key, style: 'left:' + pos[0] + 'px;top:' + pos[1] + 'px;width:' + breite(z) + 'px' },
       el('div', { class: 'pi-art', text: ART[z.art] || z.art }),
-      z.bild ? el('img', { class: 'pi-bild', src: bildBasis + '/bild/' + z.bild, alt: z.text, draggable: 'false' }) : null,
-      el('div', { class: 'pi-text', text: z.text }),
+      z.bild ? el('img', { class: 'pi-bild', src: bildBasis + '/bild/' + z.bild, alt: T.mdKlar(z.text), draggable: 'false' }) : null,
+      T.md(z.text, 'pi-text'),
+      el('span', { class: 'pi-mehr', hidden: true, text: '… mehr' }),
       el('div', { class: 'pi-unter', text: untertext(z) }));
+  }
+
+  // Post-its mit mehr als 6 Zeilen: "… mehr" zeigen (erst nach dem Einsetzen messbar)
+  function langeMarkieren(ort) {
+    ort.querySelectorAll('.pi').forEach(pi => {
+      const t = pi.querySelector('.pi-text'), m = pi.querySelector('.pi-mehr');
+      const lang = !!t && t.scrollHeight > t.clientHeight + 2;
+      pi.classList.toggle('lang', lang);
+      if (m) m.hidden = !lang;
+    });
+  }
+
+  // Ganzer Text eines Post-its gross
+  function ganzZeigen(z) {
+    T.dialog({ titel: (ART[z.art] || 'Post-it'), knopf: 'Schließen', abbrechen: null, inhalt: T.md(z.text, 'md-ganz') });
   }
 
   function zonen() {
@@ -140,16 +165,49 @@ const Tafel = (() => {
   // Die Tafel (oder ein Ausschnitt, z. B. ein Rahmen) als Bild malen: fuer "Als Bild" und fuer das PDF
   const PI_FARBE = { auftrag: '#fff3b0', problem: '#ffe0ec', frage: '#dbeefa', thema: '#e6e9fb', idee: '#e7f4c8', aenderung: '#eef0f3',
     absprache: '#d6f0cf', meilenstein: '#ffffff' };
-  function zeilen(ctx, text, breite, max) {
-    const woerter = String(text || '').split(/\s+/), aus = [];
-    let z = '';
-    for (const w of woerter) {
-      const probe = z ? z + ' ' + w : w;
-      if (ctx.measureText(probe).width > breite && z) { aus.push(z); z = w; } else z = probe;
-      if (aus.length === max) break;
+  // Formatierten Text eines Post-its malen: fett/kursiv, markiert, durchgestrichen, Listen und Kaestchen; hoechstens max
+  // Zeilen (danach "…"). x, y: linke Kante und Grundlinie der ersten Zeile.
+  function mdMalen(ctx, text, x, y, breite, max, zh) {
+    const schrift = f => (f.i ? 'italic ' : '') + (f.b ? '800' : '600') + ' 15px Barlow, "Segoe UI", sans-serif';
+    const zeilen = [];
+    for (const b of T.mdBloecke(text)) {
+      if (b.art === 'leer') { zeilen.push({ leer: true }); continue; }
+      const einzug = b.art === 'zeile' ? 0 : 17;
+      const marke = b.art === 'punkt' ? '•' : b.art === 'nummer' ? b.nr + '.' : b.art === 'haken' ? (b.an ? 'an' : 'aus') : null;
+      let z = { einzug, marke, laeufe: [], breite: 0 };
+      zeilen.push(z);
+      for (const s of T.mdTeile(b.text)) {
+        for (const w of s.t.split(/(\s+)/)) {
+          if (!w) continue;
+          ctx.font = schrift(s.f);
+          const wb = ctx.measureText(w).width;
+          if (z.breite + wb > breite - einzug && z.laeufe.length && w.trim()) { z = { einzug, marke: null, laeufe: [], breite: 0 }; zeilen.push(z); }
+          if (!z.laeufe.length && !w.trim()) continue;
+          z.laeufe.push({ t: w, f: s.f, x: z.breite, b: wb });
+          z.breite += wb;
+        }
+      }
     }
-    if (aus.length < max && z) aus.push(z);
-    return aus;
+    let yy = y;
+    zeilen.slice(0, max).forEach((z, i) => {
+      if (z.leer) { yy += zh * .35; return; }
+      if (z.marke === 'an' || z.marke === 'aus') {
+        ctx.lineWidth = 1.5; ctx.strokeStyle = z.marke === 'an' ? '#3d8b00' : '#5d6779';
+        if (z.marke === 'an') { ctx.fillStyle = '#3d8b00'; ctx.fillRect(x + 1, yy - 11, 11, 11); }
+        ctx.strokeRect(x + 1, yy - 11, 11, 11);
+        if (z.marke === 'an') { ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x + 3.5, yy - 5.5); ctx.lineTo(x + 6, yy - 3); ctx.lineTo(x + 10, yy - 8.5); ctx.stroke(); }
+      } else if (z.marke) { ctx.fillStyle = '#00639C'; ctx.font = schrift({ b: true }); ctx.fillText(z.marke, x, yy); }
+      for (const l of z.laeufe) {
+        const lx = x + z.einzug + l.x;
+        if (l.f.m) { ctx.fillStyle = 'rgba(248,180,66,.55)'; ctx.fillRect(lx, yy - 14, l.b, 18); }
+        ctx.font = schrift(l.f);
+        ctx.fillStyle = l.f.s || z.marke === 'an' ? '#5d6779' : '#1d2433';
+        ctx.fillText(l.t, lx, yy);
+        if (l.f.s) { ctx.strokeStyle = '#5d6779'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(lx, yy - 5); ctx.lineTo(lx + l.b, yy - 5); ctx.stroke(); }
+      }
+      if (i === max - 1 && zeilen.length > max) { ctx.fillStyle = '#00639C'; ctx.font = schrift({ b: true }); ctx.fillText(' …', x + z.einzug + z.breite, yy); }
+      yy += zh;
+    });
   }
   function tafelMalen(ctx, d, pos, groesse, opt = {}) {
     const o = d.objekte || {}, rahmen = o.rahmen || [];
@@ -184,8 +242,7 @@ const Tafel = (() => {
       if (z.art === 'meilenstein') { ctx.strokeStyle = '#00639C'; ctx.lineWidth = 2; ctx.strokeRect(p[0] + 1, p[1] + 1, w - 2, h - 2); }
       ctx.fillStyle = 'rgba(29,36,51,.6)'; ctx.font = '700 11px Barlow, "Segoe UI", sans-serif';
       ctx.fillText((ART[z.art] || z.art).toUpperCase(), p[0] + 9, p[1] + 17);
-      ctx.fillStyle = '#1d2433'; ctx.font = '600 15px Barlow, "Segoe UI", sans-serif';
-      zeilen(ctx, z.text, w - 18, 3).forEach((zeile, i) => ctx.fillText(zeile, p[0] + 9, p[1] + 36 + i * 18));
+      mdMalen(ctx, z.text, p[0] + 9, p[1] + 36, w - 18, 6, ZH);
       if (z.erledigt) { ctx.strokeStyle = 'rgba(29,36,51,.5)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p[0] + 9, p[1] + 31); ctx.lineTo(p[0] + w - 9, p[1] + 31); ctx.stroke(); }
     }
     for (const s of d.striche) zeichneStrich(ctx, s);
@@ -306,8 +363,14 @@ const Tafel = (() => {
     const o = d.objekte || {};
     const pos = anordnen(d.postits, d.positionen || {}, rahmenKeys(o));
     T.setzen(t.zettel, (o.rahmen || []).map(r => rahmenElement(r, false)), d.postits.map(z => zettelElement(z, pos[z.key], bildBasis)));
+    langeMarkieren(t.zettel);
     stickerSetzen(t.zettel, o.sticker);
     zeichneStriche(t.ctx, d.striche, o.pfeile, pfeilEnde(t.zettel));
+    t.zettel.addEventListener('click', ev => {   // eingefroren: langes Post-it antippen zeigt den ganzen Text
+      const pi = ev.target.closest('.pi.lang');
+      const z = pi && d.postits.find(x => x.key === pi.dataset.key);
+      if (z) ganzZeigen(z);
+    });
   }
 
   // --- Interaktiv am Board ---
@@ -425,6 +488,7 @@ const Tafel = (() => {
       S.fest = pos;
       S.pos = pos;
       T.setzen(t.zettel, D.objekte.rahmen.map(r => rahmenElement(r, true)), D.postits.map(z => zettelElement(z, pos[z.key], basis)));
+      langeMarkieren(t.zettel);
       stickerSetzen(t.zettel, D.objekte.sticker);
       malen();
       anwesendZeigen(D.anwesend);
@@ -435,7 +499,7 @@ const Tafel = (() => {
     const rahmenBei = (x, y) => D.objekte.rahmen.filter(r => drinIn(r, x, y)).sort((a, b) => a.w * a.h - b.w * b.h)[0];
     const piMitte = pi => [pi.offsetLeft + pi.offsetWidth / 2, pi.offsetTop + pi.offsetHeight / 2];
     const groesse = z => { const pi = t.zettel.querySelector('.pi[data-key="' + CSS.escape(z.key) + '"]');
-      return pi ? [pi.offsetWidth, pi.offsetHeight] : [breite(z), PH]; };
+      return pi ? [pi.offsetWidth, pi.offsetHeight] : [breite(z), hoehe(z)]; };
 
     // Was ganz in einem Rechteck liegt: Striche, freie Sticker und Post-its (mit ihrer Mitte)
     function inhaltVon(r) {
@@ -751,7 +815,7 @@ const Tafel = (() => {
       if (S.werkzeug !== 'postit' || ev.target.closest('.pi, .pi-menue')) return;
       const [x, y] = t.punkt(ev);
       const zone = zoneBei(x, y);
-      const text = el('input', { required: true, maxlength: '500', placeholder: zone === 'auftraege' ? 'Was ist zu tun?' : 'Text' });
+      const text = T.mdText({ required: true, maxlength: '500', rows: '4', placeholder: zone === 'auftraege' ? 'Was ist zu tun?' : 'Text' });
       let mehr = {};
       const ok = await T.dialog({ titel: 'Neues Post-it · ' + ({ seit: 'Seit letztem Mal', ideen: 'Ideen', absprachen: 'Absprache',
         auftraege: 'Auftrag', meilensteine: 'Meilenstein' })[zone], knopf: 'Aufkleben',
@@ -807,6 +871,7 @@ const Tafel = (() => {
       const echt = z.key.startsWith('e');
       const knoepfe = [];
       if (z.bild) knoepfe.push(el('button', { type: 'button', onclick: () => bildZeigen(z) }, 'Foto groß'));
+      if (pi.classList.contains('lang')) knoepfe.push(el('button', { type: 'button', onclick: () => { menueZu(); ganzZeigen(z); } }, 'Ganzer Text'));
       if (echt && ['frage', 'thema', 'auftrag'].includes(z.art)) {
         knoepfe.push(el('button', { type: 'button', onclick: () => { menueZu(); senden({ aktion: 'erledigt', key: z.key, erledigt: !z.erledigt }); } },
           z.erledigt ? 'wieder offen' : z.art === 'auftrag' ? '✓ erledigt' : '✓ geklärt'));
@@ -824,7 +889,7 @@ const Tafel = (() => {
     function bildZeigen(z) {
       menueZu();
       const huelle = el('div', { class: 'tafel-ansicht bild', onclick: () => huelle.remove() },
-        el('img', { src: basis + '/bild/' + z.bild, alt: z.text }), el('div', { class: 'tafel-leiste', text: z.text + ' · antippen zum Schließen' }));
+        el('img', { src: basis + '/bild/' + z.bild, alt: T.mdKlar(z.text) }), el('div', { class: 'tafel-leiste', text: T.mdKlar(z.text) + ' · antippen zum Schließen' }));
       document.body.appendChild(huelle);
     }
 
@@ -948,7 +1013,7 @@ const Tafel = (() => {
   async function eingefrorenesBild(url, typ) {
     const d = (await T.api('GET', url)).tafel;
     const pos = anordnen(d.postits, d.positionen || {}, rahmenKeys(d.objekte));
-    return bildErzeugen(d, pos, z => [breite(z), PH], { typ, zonen: true, faktor: 2 });
+    return bildErzeugen(d, pos, z => [breite(z), hoehe(z)], { typ, zonen: true, faktor: 2 });
   }
 
   // p: Protokoll (id, woche, tafel_bild), basis: /api/projekte/<id> oder /api/t/<link>, titel: Projekt

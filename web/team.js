@@ -280,7 +280,7 @@ async function start() {
   window.addEventListener('hashchange', zeigen);
   Hilfe.teamKnopf(basis);
   zaehlerAbfragen = T.beobachten(async () => { const z = await T.api('GET', basis + '/zaehler'); zaehlerZeigen(z); return z; },
-    v => T.meldung('Neue Antwort der Lehrkraft zu „' + v.titel + '“: ' + v.text, false, '#anfragen'));
+    v => T.meldung('Neue Antwort der Lehrkraft zu „' + v.titel + '“: ' + T.mdKlar(v.text), false, '#anfragen'));
   zeigen();
   if (reiterWahl() !== 'uebersicht') warnungenLaden();
 }

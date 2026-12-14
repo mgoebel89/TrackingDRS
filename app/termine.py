@@ -17,7 +17,7 @@ import datetime
 import json
 import re
 
-from . import db, sheet
+from . import db, md, sheet
 from .projekte import ProjektFehler, montag
 
 TAGE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
@@ -847,7 +847,7 @@ def warnungen(con, pid):
     for e in con.execute("SELECT * FROM eintrag WHERE projekt_id = ? AND art = 'auftrag' AND verworfen = 0 AND erledigt IS NULL "
                          "AND frist < ? ORDER BY frist", (pid, heute.isoformat())):
         liste.append({"art": "auftrag_ueberfaellig", "stufe": "warnung", "eintrag_id": e["id"],
-                      "text": "Auftrag „%s“ seit %s überfällig." % (e["text"], tag_text(e["frist"]))})
+                      "text": "Auftrag „%s“ seit %s überfällig." % (md.klartext(e["text"]), tag_text(e["frist"]))})
     for a in aufgaben:
         if a["ende"] and not a["erledigt"] and a["ende"] < diese:
             liste.append({"art": "endtermin", "stufe": "warnung", "aufgabe_id": a["id"],

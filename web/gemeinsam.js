@@ -140,6 +140,14 @@ const T = {
     vor: 'M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
     laden: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
     bild: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4M21 15l-3.09-3.09a2 2 0 0 0-2.82 0L6 21',
+    // Formatleiste (Lucide-Formen, ISC-Lizenz)
+    md_fett: 'M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8',
+    md_kursiv: 'M19 4h-9M14 20H5M15 4 9 20',
+    md_durch: 'M16 4H9a3 3 0 0 0-2.83 4M14 12a4 4 0 0 1 0 8H6M4 12h16',
+    md_punkte: 'M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13',
+    md_nummern: 'M10 12h11M10 18h11M10 6h11M4 10h2M4 6h1v4M6 18H4c0-1 2-2 2-3s-1-1.5-2-1',
+    md_liste: 'M3 17l2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8',
+    auge: 'M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
     // Sticker
     st_idee: 'M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4',
     st_problem: 'M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01',
@@ -231,7 +239,195 @@ const T = {
   },
 
   feld(beschriftung, eingabe, hilfe) {
+    if (eingabe && eingabe.mdHuelle) {   // Textfeld mit Formatleiste: kein <label> (sonst gehoerte es zum ersten Knopf der Leiste)
+      eingabe.setAttribute('aria-label', beschriftung);
+      return T.el('div', { class: 'feld', role: 'group', 'aria-label': beschriftung }, T.el('span', { text: beschriftung }), eingabe.mdHuelle,
+        hilfe ? T.el('span', { class: 'hilfe', text: hilfe }) : null);
+    }
     return T.el('label', { class: 'feld' }, beschriftung, eingabe, hilfe ? T.el('span', { class: 'hilfe', text: hilfe }) : null);
+  },
+
+  // --- Formatierter Text (kleine Markdown-Teilmenge, gleich wie app/md.py) ---
+  // Zeilen: "- Punkt", "1. Schritt", "- [ ] offen" / "- [x] erledigt", Leerzeile = Absatz. In der Zeile: **fett**, *kursiv*,
+  // ~~durchgestrichen~~, ==markiert==; \* zeigt ein Sternchen. Alles wird als DOM gebaut (kein innerHTML).
+  mdBloecke(text) {
+    const bloecke = [];
+    for (const zeile of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
+      let m;
+      if ((m = /^\s*[-*•]\s+\[( |x|X)\]\s?(.*)$/.exec(zeile))) bloecke.push({ art: 'haken', an: m[1] !== ' ', text: m[2] });
+      else if ((m = /^\s*[-*•]\s+(.*)$/.exec(zeile))) bloecke.push({ art: 'punkt', text: m[1] });
+      else if ((m = /^\s*(\d{1,3})[.)]\s+(.*)$/.exec(zeile))) bloecke.push({ art: 'nummer', nr: Number(m[1]), text: m[2] });
+      else if (!zeile.trim()) bloecke.push({ art: 'leer', text: '' });
+      else bloecke.push({ art: 'zeile', text: zeile });
+    }
+    while (bloecke.length && bloecke[bloecke.length - 1].art === 'leer') bloecke.pop();
+    while (bloecke.length && bloecke[0].art === 'leer') bloecke.shift();
+    return bloecke;
+  },
+  // Text einer Zeile in Stuecke mit Auszeichnung: [{t, f: {b, i, s, m}}]
+  mdTeile(text, f = {}) {
+    const ZEICHEN = [['**', 'b'], ['~~', 's'], ['==', 'm'], ['*', 'i']];
+    const aus = [];
+    let puffer = '', i = 0;
+    const leeren = () => { if (puffer) aus.push({ t: puffer, f }); puffer = ''; };
+    while (i < text.length) {
+      if (text[i] === '\\' && '*~=\\-'.includes(text[i + 1] || 'x')) { puffer += text[i + 1]; i += 2; continue; }
+      let treffer = false;
+      for (const [z, k] of ZEICHEN) {
+        if (!text.startsWith(z, i) || f[k]) continue;
+        const innen = i + z.length;
+        if (innen >= text.length || text[innen] === ' ') continue;
+        let j = text.indexOf(z, innen + 1);
+        if (z === '**') while (j > 0 && text[j + 2] === '*') j += 1;   // "***" am Ende: das letzte Paar schliesst fett
+        if (z === '*') while (j > 0 && (text[j + 1] === '*' || text[j - 1] === '*')) j = text.indexOf(z, j + 2);
+        if (j < 0 || text[j - 1] === ' ') continue;
+        leeren();
+        aus.push(...T.mdTeile(text.slice(innen, j), Object.assign({}, f, { [k]: true })));
+        i = j + z.length;
+        treffer = true;
+        break;
+      }
+      if (!treffer) { puffer += text[i]; i += 1; }
+    }
+    leeren();
+    return aus;
+  },
+  mdZeile(text) {
+    return T.mdTeile(text).map(s => {
+      let k = document.createTextNode(s.t);
+      if (s.f.m) k = T.el('mark', {}, k);
+      if (s.f.s) k = T.el('s', {}, k);
+      if (s.f.i) k = T.el('em', {}, k);
+      if (s.f.b) k = T.el('strong', {}, k);
+      return k;
+    });
+  },
+  // Formatierter Text als Element (div.md + klasse); leer -> leeres div
+  md(text, klasse) {
+    const aus = T.el('div', { class: 'md' + (klasse ? ' ' + klasse : '') });
+    let liste = null;
+    for (const b of T.mdBloecke(text)) {
+      const listenArt = b.art === 'punkt' ? 'ul' : b.art === 'nummer' ? 'ol' : b.art === 'haken' ? 'ul.haken' : null;
+      if (!listenArt) liste = null;
+      if (b.art === 'leer') { aus.appendChild(T.el('div', { class: 'md-abstand' })); continue; }
+      if (b.art === 'zeile') { aus.appendChild(T.el('div', { class: 'md-z' }, T.mdZeile(b.text))); continue; }
+      if (!liste || liste.dataset.art !== listenArt) {
+        liste = T.el(listenArt === 'ol' ? 'ol' : 'ul', { class: listenArt === 'ul.haken' ? 'md-haken' : null, 'data-art': listenArt,
+          start: b.art === 'nummer' && b.nr !== 1 ? String(b.nr) : null });
+        aus.appendChild(liste);
+      }
+      liste.appendChild(b.art === 'haken'
+        ? T.el('li', { class: b.an ? 'an' : '' }, T.el('span', { class: 'md-kasten', 'aria-hidden': 'true', text: b.an ? '✓' : '' }),
+          T.el('span', { class: 'versteckt', text: b.an ? 'erledigt: ' : 'offen: ' }), T.mdZeile(b.text))
+        : T.el('li', {}, T.mdZeile(b.text)));
+    }
+    return aus;
+  },
+  // Einzeiliger Klartext ohne Zeichen (Titel, Meldungen, Verlauf): Zeilen mit " · " verbunden
+  mdKlar(text) {
+    return T.mdBloecke(text).filter(b => b.art !== 'leer').map(b => (b.art === 'nummer' ? b.nr + '. ' : '') +
+      T.mdTeile(b.text).map(s => s.t).join('')).join(' · ');
+  },
+
+  // Mehrzeiliges Textfeld mit kleiner Formatleiste und Vorschau. Gibt das <textarea> zurueck (value wie gewohnt);
+  // eingabe.mdHuelle ist das, was in die Seite kommt (T.feld erkennt es). Strg+B/I formatieren, Strg+Enter schickt
+  // das Formular ab (bzw. ruft absenden()), Enter in einer Liste setzt sie fort.
+  mdText({ value = '', maxlength = '500', rows = '3', placeholder = '', required = false, klasse = '', absenden = null,
+    hinweis = 'Enter: neue Zeile · Strg+Enter: speichern' } = {}) {
+    const ta = T.el('textarea', { class: 'md-eingabe ' + klasse, rows, maxlength, placeholder, required, value });
+    const vorschau = T.el('div', { class: 'md-vorschau', 'aria-live': 'off' });
+    const zaehler = T.el('span', { class: 'md-zaehler' });
+    const SPEICHER = 'tdrs-md-vorschau';
+    let zeigen = true;
+    try { zeigen = localStorage.getItem(SPEICHER) !== 'aus'; } catch (e) { /* Vorgabe: an */ }
+    const auffrischen = () => {
+      const hat = ta.value.trim() !== '';
+      T.setzen(vorschau, hat ? T.md(ta.value) : null);
+      vorschau.hidden = !zeigen || !hat;
+      zaehler.textContent = ta.value.length + ' / ' + maxlength;
+    };
+    const geaendert = () => { ta.dispatchEvent(new Event('input', { bubbles: true })); };
+
+    // markierten Text in Zeichen einschliessen (oder wieder herausnehmen)
+    function umschliessen(z) {
+      const a = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
+      const sel = v.slice(a, e);
+      if (sel.startsWith(z) && sel.endsWith(z) && sel.length >= 2 * z.length) {
+        ta.setRangeText(sel.slice(z.length, sel.length - z.length), a, e, 'select');
+      } else if (v.slice(a - z.length, a) === z && v.slice(e, e + z.length) === z) {
+        ta.setRangeText(sel, a - z.length, e + z.length, 'select');
+      } else {
+        ta.setRangeText(z + (sel || '') + z, a, e, 'end');
+        if (!sel) ta.setSelectionRange(a + z.length, a + z.length);
+        else ta.setSelectionRange(a + z.length, e + z.length);
+      }
+      ta.focus();
+      geaendert();
+    }
+    // Zeilen der Markierung zu einer Liste machen (oder die Liste aufheben)
+    function liste(art) {
+      const v = ta.value;
+      const a = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+      let e = v.indexOf('\n', Math.max(ta.selectionEnd - (ta.selectionEnd > ta.selectionStart ? 1 : 0), ta.selectionStart));
+      if (e < 0) e = v.length;
+      const zeilen = v.slice(a, e).split('\n');
+      const muster = { punkt: /^\s*[-*•]\s+(?!\[[ xX]\])/, nummer: /^\s*\d{1,3}[.)]\s+/, haken: /^\s*[-*•]\s+\[[ xX]\]\s?/ };
+      const alle = /^\s*(?:[-*•]\s+\[[ xX]\]\s?|[-*•]\s+|\d{1,3}[.)]\s+)/;
+      const schon = zeilen.every(z => !z.trim() || muster[art].test(z));
+      const neu = zeilen.map((z, i) => {
+        const rein = z.replace(alle, '');
+        if (schon) return rein;
+        if (!z.trim() && zeilen.length > 1) return z;
+        return (art === 'punkt' ? '- ' : art === 'nummer' ? (i + 1) + '. ' : '- [ ] ') + rein;
+      }).join('\n');
+      ta.setRangeText(neu, a, e, 'end');
+      ta.focus();
+      geaendert();
+    }
+    const KNOEPFE = [
+      ['fett', 'Fett (Strg+B)', () => umschliessen('**')], ['kursiv', 'Kursiv (Strg+I)', () => umschliessen('*')],
+      ['durch', 'Durchgestrichen', () => umschliessen('~~')], ['marker', 'Textmarker', () => umschliessen('==')], null,
+      ['punkte', 'Aufzählung', () => liste('punkt')], ['nummern', 'Nummerierte Liste', () => liste('nummer')],
+      ['liste', 'Abhakliste', () => liste('haken')]];
+    const vorschauKnopf = T.el('button', { type: 'button', class: 'md-vk', 'aria-pressed': String(zeigen), title: 'Vorschau ein- oder ausblenden',
+      onclick: () => {
+        zeigen = !zeigen;
+        vorschauKnopf.setAttribute('aria-pressed', String(zeigen));
+        try { localStorage.setItem(SPEICHER, zeigen ? 'an' : 'aus'); } catch (e) { /* gilt bis zum Neuladen */ }
+        auffrischen();
+      } }, T.symbol('auge'), T.el('span', { text: 'Vorschau' }));
+    const leiste = T.el('div', { class: 'md-leiste', role: 'toolbar', 'aria-label': 'Text formatieren' },
+      KNOEPFE.map(k => k ? T.el('button', { type: 'button', class: 'md-k' + (k[0] === 'marker' ? ' marker' : ''), title: k[1], 'aria-label': k[1],
+        onmousedown: ev => ev.preventDefault(), onclick: k[2] }, T.symbol(k[0] === 'marker' ? 'marker' : 'md_' + k[0]))
+        : T.el('span', { class: 'md-trenner', 'aria-hidden': 'true' })),
+      vorschauKnopf);
+
+    ta.addEventListener('input', auffrischen);
+    ta.addEventListener('keydown', ev => {
+      const strg = ev.ctrlKey || ev.metaKey;
+      if (strg && (ev.key === 'b' || ev.key === 'B')) { ev.preventDefault(); umschliessen('**'); return; }
+      if (strg && (ev.key === 'i' || ev.key === 'I')) { ev.preventDefault(); umschliessen('*'); return; }
+      if (strg && ev.key === 'Enter') {
+        ev.preventDefault();
+        if (absenden) absenden(); else if (ta.form) ta.form.requestSubmit();
+        return;
+      }
+      if (ev.key === 'Enter' && !ev.shiftKey && ta.selectionStart === ta.selectionEnd) {   // Liste fortsetzen
+        const v = ta.value, p = ta.selectionStart, anfang = v.lastIndexOf('\n', p - 1) + 1;
+        const zeile = v.slice(anfang, p);
+        const m = /^(\s*)(?:([-*•])\s+(\[[ xX]\]\s?)?|(\d{1,3})([.)])\s+)/.exec(zeile);
+        if (!m) return;
+        ev.preventDefault();
+        if (zeile.trim() === m[0].trim()) { ta.setRangeText('', anfang, p, 'end'); geaendert(); return; }   // leerer Punkt beendet die Liste
+        const weiter = m[4] ? m[1] + (Number(m[4]) + 1) + m[5] + ' ' : m[1] + m[2] + ' ' + (m[3] ? '[ ] ' : '');
+        ta.setRangeText('\n' + weiter, p, p, 'end');
+        geaendert();
+      }
+    });
+    ta.mdHuelle = T.el('div', { class: 'md-huelle' }, leiste, ta,
+      T.el('div', { class: 'md-fuss' }, T.el('span', { text: hinweis }), zaehler), vorschau);
+    auffrischen();
+    return ta;
   },
 
   // ISO-Kalenderwoche
@@ -343,11 +539,11 @@ const T = {
       termin_entfallen: () => 'Termin ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' entfällt: ' + d.grund,
       vorbereitung: () => 'Stand für die Besprechung ' + T.kwText(d.woche) + ' eingetragen',
       eintrag_neu: () => ({ frage: 'Frage', thema: 'Thema', idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart] +
-        ': „' + d.text + '“' + (d.frist ? ' bis ' + d.frist.slice(8, 10) + '.' + d.frist.slice(5, 7) + '.' : ''),
-      eintrag_erledigt: () => (d.eintragsart === 'auftrag' ? 'Auftrag erledigt' : 'Geklärt') + ': „' + d.text + '“',
-      eintrag_offen: () => 'Wieder offen: „' + d.text + '“',
-      eintrag_verworfen: () => 'Verworfen: „' + d.text + '“',
-      eintrag_umgewandelt: () => '„' + d.text + '“ an der Tafel: ' + ({ idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart],
+        ': „' + T.mdKlar(d.text) + '“' + (d.frist ? ' bis ' + d.frist.slice(8, 10) + '.' + d.frist.slice(5, 7) + '.' : ''),
+      eintrag_erledigt: () => (d.eintragsart === 'auftrag' ? 'Auftrag erledigt' : 'Geklärt') + ': „' + T.mdKlar(d.text) + '“',
+      eintrag_offen: () => 'Wieder offen: „' + T.mdKlar(d.text) + '“',
+      eintrag_verworfen: () => 'Verworfen: „' + T.mdKlar(d.text) + '“',
+      eintrag_umgewandelt: () => '„' + T.mdKlar(d.text) + '“ an der Tafel: ' + ({ idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart],
       besprechung_abgeschlossen: () => 'Besprechung ' + T.kwText(d.woche) + ' abgeschlossen (' + d.ergebnisse + ' Ergebnisse)',
       besprechung_wieder_aufgenommen: () => 'Besprechung ' + T.kwText(d.woche) + ' wieder aufgenommen',
       besprechung_nachgetragen: () => 'Protokoll ' + T.kwText(d.woche) + ' nachträglich ergänzt (' + d.ergebnisse + ' Ergebnisse)',
@@ -356,8 +552,8 @@ const T = {
         zurueck: 'zurückgegeben', abgelehnt: 'abgelehnt', freigegeben: 'freigegeben', nachbessern: 'nachbessern', zurueckgezogen: 'zurückgezogen',
         neu: 'erneut angefragt' })[d.status] + (d.antwort ? ' – ' + d.antwort : ''),
       anfrage_nachricht: () => ({ rueckfrage: 'Rückfrage', ausleihe: 'Ausleihe', abnahme: 'Abnahme', bestellung: 'Bestellliste' })[d.anfrageart] +
-        ' „' + d.titel + '“: ' + d.text,
-      anfrage_wieder: () => '„' + d.titel + '“ wieder geöffnet: ' + d.text,
+        ' „' + d.titel + '“: ' + T.mdKlar(d.text),
+      anfrage_wieder: () => '„' + d.titel + '“ wieder geöffnet: ' + T.mdKlar(d.text),
       phase_umbenannt: () => 'Oberpunkt „' + d.alt + '“ heißt jetzt „' + d.name + '“',
       phase_neu: () => 'Neuer Oberpunkt „' + d.name + '“',
       phase_verschoben: () => 'Oberpunkt „' + d.name + '“ an Stelle ' + d.pos + ' verschoben',

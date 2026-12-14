@@ -8,13 +8,25 @@ die es dort nicht gibt, werden ersetzt.
 import datetime
 import json
 import os
+import re
 import struct
 
-from . import db
+from . import db, md
 from .projekte import ProjektFehler
 
 BREITE, HOEHE = 842, 595   # A4 quer in Punkt
 RAND = 36
+# Breiten der Grundschrift Helvetica (1/1000 der Schriftgroesse) fuer ASCII 32..126; fett etwa 6 % breiter
+_BREITEN = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278] + [556] * 10 + [
+    278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778,
+    722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222,
+    222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584]
+SCHRIFTEN = {(False, False): "F1", (True, False): "F2", (False, True): "F3", (True, True): "F4"}
+
+
+def textbreite(text, groesse, fett=False):
+    w = sum(_BREITEN[ord(c) - 32] if 32 <= ord(c) <= 126 else 556 for c in str(text))
+    return w * groesse / 1000 * (1.06 if fett else 1)
 ERSATZ = {"✓": "OK", "✕": "x", "◆": "*", "→": "->", "↺": "", "…": "...", " ": " ", " ": " "}
 
 
@@ -81,6 +93,76 @@ class Dokument:
                 self.zeile(z, groesse, fett, RAND + einzug)
                 self.y -= groesse * abstand
 
+    def md_absatz(self, text, groesse=10, einzug=0, marke=None, anhang="", abstand=1.35):
+        """Formatierten Text setzen (fett, kursiv, markiert, durchgestrichen, Listen, Kaestchen). marke: Zeichen vor dem
+        ersten Block (z. B. "-" fuer einen Eintrag), anhang: grauer Klartext am Ende (Frist, Kuerzel)."""
+        links = RAND + einzug + (10 if marke else 0)
+        rechts = BREITE - RAND
+        bl = md.bloecke(text) or [{"art": "zeile", "text": ""}]
+        for nr, b in enumerate(bl):
+            if b["art"] == "leer":
+                self.y -= groesse * 0.5
+                continue
+            liste = b["art"] in ("punkt", "nummer", "haken")
+            x0 = links + (12 if liste else 0)
+            woerter = []
+            for t, f in md.teile(b["text"]):
+                woerter += [(w, f) for w in re.split(r"(\s+)", t) if w]
+            if nr == len(bl) - 1 and anhang:
+                woerter.append((anhang, {"grau": True}))
+            zeilen, z, breite = [], [], 0
+            for w, f in woerter:
+                if not w:
+                    continue
+                wb = textbreite(w, groesse, f.get("b"))
+                if z and w.strip() and x0 + breite + wb > rechts:
+                    while z and not z[-1][0].strip():
+                        breite -= z.pop()[2]
+                    zeilen.append(z)
+                    z, breite = [], 0
+                if not z and not w.strip():
+                    continue
+                z.append((w, f, wb))
+                breite += wb
+            zeilen.append(z)
+            for i, z in enumerate(zeilen):
+                self.platz(groesse * abstand)
+                if i == 0 and nr == 0 and marke:
+                    self.zeile(marke, groesse, False, RAND + einzug)
+                if i == 0 and liste:
+                    if b["art"] == "punkt":
+                        self.zeile("•", groesse, True, links, farbe=(0, 0.39, 0.61))
+                    elif b["art"] == "nummer":
+                        self.zeile("%d." % b["nr"], groesse, True, links, farbe=(0, 0.39, 0.61))
+                    else:   # Kaestchen, abgehakt gruen mit weissem Haken
+                        k = groesse * 0.75
+                        self._schreiben("0.6 w %s %.1f %.1f %.1f %.1f re %s\n" % (
+                            "0.24 0.55 0 RG 0.24 0.55 0 rg" if b["an"] else "0.36 0.4 0.47 RG", links, self.y - 1, k, k, "B" if b["an"] else "S"))
+                        if b["an"]:
+                            self._schreiben("1 1 1 RG 1 w %.1f %.1f m %.1f %.1f l %.1f %.1f l S\n" % (
+                                links + k * .2, self.y + k * .4, links + k * .42, self.y + k * .12, links + k * .82, self.y + k * .72))
+                laeufe = []   # gleich ausgezeichnete Woerter zu einem Lauf (ein Tj, im PDF durchsuchbar)
+                for w, f, wb in z:
+                    art = tuple(bool(f.get(k)) for k in ("b", "i", "s", "m", "grau"))
+                    if laeufe and laeufe[-1][3] == art:
+                        laeufe[-1] = (laeufe[-1][0] + w, f, laeufe[-1][2] + wb, art)
+                    else:
+                        laeufe.append((w, f, wb, art))
+                x = x0
+                for w, f, wb, _ in laeufe:
+                    if f.get("m"):
+                        self._schreiben("0.97 0.82 0.52 rg %.1f %.1f %.1f %.1f re f\n" % (x, self.y - groesse * 0.25, wb, groesse * 1.15))
+                    grau = f.get("grau") or f.get("s") or (b["art"] == "haken" and b["an"])
+                    farbe = (0.36, 0.4, 0.47) if grau else (0.11, 0.14, 0.2)
+                    self._schreiben("%.3f %.3f %.3f rg BT /%s %d Tf %.1f %.1f Td (" % (
+                        farbe + (SCHRIFTEN[(bool(f.get("b")), bool(f.get("i")))], groesse, x, self.y)))
+                    self._schreiben(_text(w))
+                    self._schreiben(") Tj ET\n")
+                    if f.get("s"):
+                        self._schreiben("0.36 0.4 0.47 RG 0.7 w %.1f %.1f m %.1f %.1f l S\n" % (x, self.y + groesse * 0.3, x + wb, self.y + groesse * 0.3))
+                    x += wb
+                self.y -= groesse * abstand
+
     def platz(self, hoehe):
         if self.y - hoehe < RAND:
             self.neue_seite()
@@ -112,6 +194,8 @@ class Dokument:
         seitenbaum = neu(None)
         f1 = neu(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
         f2 = neu(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+        f3 = neu(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>")
+        f4 = neu(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>")
         bildnr = {}
         for name, w, h, kanaele, daten in self.bilder:
             kopf = ("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8 "
@@ -122,7 +206,7 @@ class Dokument:
             strom = neu(b"<< /Length %d >>\nstream\n" % len(inhalt) + bytes(inhalt) + b"\nendstream")
             xo = " ".join("/%s %d 0 R" % (n, bildnr[n]) for n in namen)
             seiten.append(neu(("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %d %d] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R "
-                               "/F2 %d 0 R >> /XObject << %s >> >> >>" % (seitenbaum, BREITE, HOEHE, strom, f1, f2, xo)).encode("latin-1")))
+                               "/F2 %d 0 R /F3 %d 0 R /F4 %d 0 R >> /XObject << %s >> >> >>" % (seitenbaum, BREITE, HOEHE, strom, f1, f2, f3, f4, xo)).encode("latin-1")))
         objekte[katalog - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % seitenbaum
         objekte[seitenbaum - 1] = ("<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join("%d 0 R" % s for s in seiten), len(seiten))).encode("latin-1")
         aus = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
@@ -207,33 +291,32 @@ def besprechung_pdf(con, daten_dir, pid, bid):
     d.y -= 22
     ergebnis = p.get("ergebnis") or []
 
-    def teil(titel, eintraege, zeile):
+    def teil(titel, eintraege, anhang):
         if not eintraege:
             return
         d.platz(40)
         d.zeile(titel, 11, True, farbe=(0, 0.39, 0.61))
         d.y -= 15
         for e in eintraege:
-            d.absatz(zeile(e), 10, einzug=10)
+            d.md_absatz(e["text"], 10, einzug=10, marke="-", anhang=anhang(e))
             skizze = _jpeg(daten_dir, e.get("bild"))
             if skizze:
                 d.bild(skizze, 260, 170, RAND + 10)
         d.y -= 6
 
-    teil("Absprachen", [e for e in ergebnis if e["art"] == "absprache"], lambda e: "- " + e["text"])
+    teil("Absprachen", [e for e in ergebnis if e["art"] == "absprache"], lambda e: "")
     teil("Aufträge", [e for e in ergebnis if e["art"] == "auftrag"],
-         lambda e: "- " + e["text"] + (" · bis " + _datum(e["frist"]) if e.get("frist") else "") +
-         (" · " + e["verantwortlich"] if e.get("verantwortlich") else ""))
+         lambda e: (" · bis " + _datum(e["frist"]) if e.get("frist") else "") + (" · " + e["verantwortlich"] if e.get("verantwortlich") else ""))
     teil("Meilensteine", [e for e in ergebnis if e["art"] == "meilenstein"],
-         lambda e: "- " + e["text"] + (" · " + _kw(e["frist"]) if e.get("frist") else ""))
-    teil("Geklärt", p.get("geklaert") or [], lambda e: "- " + e["text"])
+         lambda e: " · " + _kw(e["frist"]) if e.get("frist") else "")
+    teil("Geklärt", p.get("geklaert") or [], lambda e: "")
     if not ergebnis and not p.get("geklaert"):
         d.absatz("In dieser Besprechung wurde kein Ergebnis festgehalten.", 10)
     if p.get("vorbereitung"):
         d.platz(40)
         d.zeile("Stand des Teams", 11, True, farbe=(0, 0.39, 0.61))
         d.y -= 15
-        d.absatz(p["vorbereitung"], 10, einzug=10)
+        d.md_absatz(p["vorbereitung"], 10, einzug=10)
         d.y -= 6
     zus = p.get("zusammenfassung")
     if zus:
@@ -249,5 +332,5 @@ def besprechung_pdf(con, daten_dir, pid, bid):
             d.absatz("- Problem (%s): %s%s" % (pr.get("aufgabe", ""), pr.get("problem", ""),
                                                " -> " + pr["massnahme"] if pr.get("massnahme") else ""), 9, einzug=10)
         for a in zus.get("auftraege") or []:
-            d.absatz("- Auftrag: %s%s" % (a["text"], " (erledigt)" if a.get("erledigt") else " (offen)"), 9, einzug=10)
+            d.absatz("- Auftrag: %s%s" % (md.klartext(a["text"]), " (erledigt)" if a.get("erledigt") else " (offen)"), 9, einzug=10)
     return d.bytes()

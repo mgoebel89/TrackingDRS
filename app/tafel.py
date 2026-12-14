@@ -18,7 +18,7 @@ import secrets
 import threading
 import time
 
-from . import besprechung, db
+from . import besprechung, db, md
 from .projekte import ProjektFehler
 
 BREITE, HOEHE = 1600, 900
@@ -392,7 +392,8 @@ def aendern(con, pid, wer, d):
                 if e["art"] == "meilenstein":
                     return {}
                 text = text or e["text"]
-            bespr(aktion="meilenstein", titel=text, meilenstein_woche=d.get("meilenstein_woche"))
+            # Meilenstein-Titel im Sheet: eine Zeile ohne Formatierung, hoechstens 120 Zeichen
+            bespr(aktion="meilenstein", titel=md.klartext(text)[:120], meilenstein_woche=d.get("meilenstein_woche"))
             neu = con.execute("SELECT MAX(id) FROM eintrag WHERE projekt_id = ? AND art = 'meilenstein'", (pid,)).fetchone()[0]
             if eid is not None:   # die Vorlage ist damit erledigt
                 bespr(aktion="erledigt" if e["art"] in ("frage", "thema", "auftrag") else "verwerfen", eintrag_id=eid)

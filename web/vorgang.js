@@ -48,14 +48,14 @@ const Vorgang = (() => {
       el('div', { class: 'vg-blase' },
         el('b', { text: v.titel }),
         v.art === 'ausleihe' ? el('div', { class: 'leise', text: v.menge + ' · ' + datum(v.von) + ' bis ' + datum(v.bis) }) : null,
-        v.text ? el('div', { class: 'vortext', text: v.text }) : null,
+        v.text ? T.md(v.text) : null,
         v.aufgabe ? el('div', { class: 'leise klein-text', text: 'Tätigkeit: ' + v.aufgabe }) : null,
         v.bild ? el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + v.bild, alt: 'Foto', onclick: () => gross(bildBasis + '/bild/' + v.bild) }) : null));
     return el('div', { class: 'vg-verlauf' }, eroeffnung, v.verlauf.map(n => n.art === 'ereignis'
       ? el('div', { class: 'vg-ereignis' }, el('span', { text: ereignisText(n) }), el('span', { class: 'leise', text: ' · ' + wann(n.zeit) }))
       : el('div', { class: 'vg-n ' + (n.art === 'intern' ? 'intern' : n.wer_art === 'team' ? 'team' : 'lehrkraft') + (rolle === n.wer_art ? ' ich' : '') },
         el('div', { class: 'vg-kopf' }, el('b', { text: wer(n) }), n.art === 'intern' ? el('span', { class: 'chip', text: 'intern' }) : null, ' · ' + wann(n.zeit)),
-        el('div', { class: 'vg-blase' }, n.text ? el('div', { class: 'vortext', text: n.text }) : null,
+        el('div', { class: 'vg-blase' }, n.text ? T.md(n.text) : null,
           n.bild ? el('button', { type: 'button', class: 'vg-bild-knopf', 'aria-label': 'Foto groß anzeigen', onclick: () => gross(bildBasis + '/bild/' + n.bild) },
             el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + n.bild, alt: 'Foto zur Nachricht' })) : null))));
   }
@@ -64,8 +64,9 @@ const Vorgang = (() => {
 
   // Antwortfeld. senden({text, intern, bild}, erledigt) -> Promise<bool>
   function antwortfeld(rolle, senden) {
-    const text = el('textarea', { rows: '3', maxlength: '4000', placeholder: rolle === 'lehrkraft' ? 'Antwort an das Team …' : 'Nachricht an die Lehrkraft …',
-      'aria-label': 'Nachricht' });
+    const text = T.mdText({ rows: '3', maxlength: '4000', placeholder: rolle === 'lehrkraft' ? 'Antwort an das Team …' : 'Nachricht an die Lehrkraft …',
+      hinweis: 'Enter: neue Zeile · Strg+Enter: senden', absenden: () => los(false) });
+    text.setAttribute('aria-label', 'Nachricht');
     const intern = el('input', { type: 'checkbox' });
     const foto = el('input', { type: 'file', accept: 'image/*', hidden: true });
     const knopf = el('button', { type: 'button', class: 'haupt' }, 'Senden');
@@ -74,23 +75,23 @@ const Vorgang = (() => {
     const los = async (erledigt, bild) => {
       if (!text.value.trim() && !bild) { text.focus(); return; }
       knopf.disabled = true;
-      if (await senden({ text: text.value, intern: intern.checked, bild }, erledigt)) { text.value = ''; intern.checked = false; markieren(); }
+      if (await senden({ text: text.value, intern: intern.checked, bild }, erledigt)) {
+        text.value = ''; text.dispatchEvent(new Event('input')); intern.checked = false; markieren();
+      }
       knopf.disabled = false;
     };
     knopf.addEventListener('click', () => los(false));
-    text.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); los(false); } });
     foto.addEventListener('change', async () => {
       if (!foto.files.length) return;
       try { await los(false, await Besprechung.verkleinern(foto.files[0])); } catch (e) { T.meldung('Das Foto konnte nicht gelesen werden.', true); }
       foto.value = '';
     });
-    return el('div', { class: 'vg-antwort' }, text,
+    return el('div', { class: 'vg-antwort' }, text.mdHuelle,
       el('div', { class: 'zeile' },
         rolle === 'lehrkraft' ? el('label', { class: 'haken' }, intern, 'Interne Notiz (nur Lehrkräfte)') : null,
         el('button', { type: 'button', class: 'leicht', onclick: () => foto.click() }, '📷 Foto'), foto,
         el('span', { class: 'rechts' },
-          rolle === 'lehrkraft' ? el('button', { type: 'button', onclick: () => los(true) }, 'Senden & erledigt') : null, knopf)),
-      el('div', { class: 'leise klein-text', text: 'Strg + Enter sendet.' }));
+          rolle === 'lehrkraft' ? el('button', { type: 'button', onclick: () => los(true) }, 'Senden & erledigt') : null, knopf)));
   }
 
   function standChip(v) {
@@ -122,8 +123,8 @@ const Vorgang = (() => {
 
   function vorschau(v, rolle) {
     const l = v.letzte;
-    if (!l) return v.art === 'bestellung' ? (v.positionen ? v.positionen + ' Positionen' : 'eingereicht') : 'Team: ' + (v.text || v.titel);
-    return (l.wer_art === 'team' ? 'Team' : l.wer.toUpperCase()) + (l.intern && rolle === 'lehrkraft' ? ' (intern)' : '') + ': ' + (l.text || 'Foto');
+    if (!l) return v.art === 'bestellung' ? (v.positionen ? v.positionen + ' Positionen' : 'eingereicht') : 'Team: ' + T.mdKlar(v.text || v.titel);
+    return (l.wer_art === 'team' ? 'Team' : l.wer.toUpperCase()) + (l.intern && rolle === 'lehrkraft' ? ' (intern)' : '') + ': ' + (T.mdKlar(l.text) || 'Foto');
   }
 
   // --- Lehrkraft: Eingang ---
@@ -213,7 +214,7 @@ const Vorgang = (() => {
     async function schritt(v, status, frage) {
       let text = '';
       if (frage) {
-        const feld = el('textarea', { rows: '4', maxlength: '4000', required: true });
+        const feld = T.mdText({ rows: '4', maxlength: '4000', required: true });
         const ok = await T.dialog({ titel: v.titel, knopf: frage, inhalt: el('div', { class: 'felder' }, T.feld('Hinweis für das Team', feld)),
           speichern: () => { text = feld.value; return true; } });
         if (!ok) return;
@@ -325,11 +326,11 @@ const Vorgang = (() => {
   }
 
   function melden(v) {
-    const text = v.projekt + ': ' + v.text;
+    const text = v.projekt + ': ' + T.mdKlar(v.text);
     T.meldung('Neu bei Anfragen – ' + text, false, '#anfragen/v/' + v.id);
     if (!benachrichtigungAn() || (document.visibilityState === 'visible' && document.hasFocus())) return;
     try {
-      const n = new Notification(T.NAME + ' · ' + v.projekt, { body: v.titel + '\n' + v.text, tag: 'tdrs-' + v.id });
+      const n = new Notification(T.NAME + ' · ' + v.projekt, { body: v.titel + '\n' + T.mdKlar(v.text), tag: 'tdrs-' + v.id });
       n.onclick = () => { window.focus(); location.hash = '#anfragen/v/' + v.id; n.close(); };
     } catch (e) { /* manche Browser erlauben das nur ueber einen Service Worker */ }
   }
@@ -408,7 +409,7 @@ const Vorgang = (() => {
     }
     // J7: erledigte Anfrage mit Grund wieder oeffnen
     async function wiederOeffnen(v) {
-      const grund = el('textarea', { rows: '3', maxlength: '4000', required: true, placeholder: 'z. B. Welche Sicherung sollen wir nehmen?' });
+      const grund = T.mdText({ rows: '3', maxlength: '4000', required: true, placeholder: 'z. B. Welche Sicherung sollen wir nehmen?' });
       const name = v.zustaendig && !v.zustaendig.ehemalig ? v.zustaendig.name : null;
       const ok = await T.dialog({ titel: 'Anfrage wieder öffnen', knopf: 'Wieder öffnen',
         inhalt: el('div', { class: 'felder' }, T.feld('Was ist noch offen?', grund,

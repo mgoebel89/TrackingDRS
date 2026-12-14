@@ -20,7 +20,7 @@ const Besprechung = (() => {
     return el('div', { class: 'ez' + (e.erledigt ? ' erl' : '') },
       abhaken ? el('input', { type: 'checkbox', checked: !!e.erledigt, 'aria-label': 'erledigt', onchange: ev => abhaken(e, ev.target.checked) })
         : el('span', { class: 'ez-m', text: e.erledigt ? '✓' : '•' }),
-      el('span', { class: 'ez-text' }, e.text, e.verantwortlich ? el('span', { class: 'chip', text: e.verantwortlich }) : null), status);
+      el('div', { class: 'ez-text' }, T.md(e.text), e.verantwortlich ? el('span', { class: 'chip', text: e.verantwortlich }) : null), status);
   }
 
   // Inhalt der Kurzzusammenfassung. abhaken: Fragen lassen sich als geklärt markieren (laufende Besprechung); ohne: nur lesen.
@@ -33,11 +33,11 @@ const Besprechung = (() => {
         el('b', { text: z.ampel ? 'Gesamtstatus ' + T.kwText(z.ampel.woche) + ': ' + AMPEL[z.ampel.ampel] : 'Noch keine Ampel' }),
         (z.verlauf || []).length ? el('span', { class: 'leise' }, ' · letzte Besprechungen ', el('span', { class: 'punkte' },
           z.verlauf.map(v => el('span', { class: 'punkt ' + (v.ampel || 'ohne'), title: T.kwText(v.woche) + ': ' + (AMPEL[v.ampel] || 'keine Ampel') })))) : null),
-      abschnitt('Stand des Teams', z.vorbereitung ? [el('p', { class: 'vortext', text: z.vorbereitung }),
+      abschnitt('Stand des Teams', z.vorbereitung ? [T.md(z.vorbereitung),
         el('div', { class: 'leise klein-text', text: 'eingetragen ' + T.zeitText(z.vorbereitet) })] : null, 'Das Team hat nichts vorbereitet.'),
       abschnitt('Fragen und Themen des Teams', (z.fragen || []).map(e => el(abhaken ? 'label' : 'div', { class: 'ez' },
         abhaken ? el('input', { type: 'checkbox', onchange: ev => abhaken(e, ev.target.checked) }) : el('span', { class: 'ez-m', text: '?' }),
-        el('span', { class: 'chip', text: ARTEN[e.art] }), el('span', { class: 'ez-text', text: e.text }),
+        el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text'),
         el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }))),
         'Keine offenen Fragen.'),
       abschnitt('Probleme', (z.probleme || []).map(p => el('div', { class: 'ez' },
@@ -64,13 +64,13 @@ const Besprechung = (() => {
         el('summary', {}, el('b', { text: T.kwText(p.woche) }), ' · ' + (p.termin ? T.kurzTag(p.termin.datum) + ', ' + p.termin.uhrzeit : 'ohne Termin') +
           ' · ' + (p.ergebnis || []).length + ((p.ergebnis || []).length === 1 ? ' Ergebnis' : ' Ergebnisse')),
         el('div', { class: 'stapel-eng' },
-          teil('Absprachen', nach('absprache'), e => el('div', { class: 'ez' }, el('span', { class: 'ez-m', text: '•' }), el('span', { text: e.text }))),
+          teil('Absprachen', nach('absprache'), e => el('div', { class: 'ez' }, el('span', { class: 'ez-m', text: '•' }), T.md(e.text, 'ez-text'))),
           teil('Aufträge', nach('auftrag'), e => auftragZeile(e)),
           teil('Meilensteine', nach('meilenstein'), e => el('div', { class: 'ez' }, el('span', { class: 'ez-m ms', text: '◆' }),
-            el('span', { text: e.text + (e.frist ? ' · ' + T.kwText(e.frist) : '') }))),
+            T.md(e.text, 'ez-text'), e.frist ? el('span', { class: 'leise klein-text', text: T.kwText(e.frist) }) : null)),
           teil('Geklärt', p.geklaert || [], e => el('div', { class: 'ez' }, el('span', { class: 'ez-m', text: '✓' }),
-            el('span', { text: ARTEN[e.art] + ': ' + e.text }))),
-          p.vorbereitung ? el('div', {}, el('div', { class: 'etikett', text: 'Stand des Teams' }), el('p', { class: 'vortext', text: p.vorbereitung })) : null,
+            el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text'))),
+          p.vorbereitung ? el('div', {}, el('div', { class: 'etikett', text: 'Stand des Teams' }), T.md(p.vorbereitung)) : null,
           lehrkraft && p.notizen ? el('div', { class: 'notiz-alt' }, el('div', { class: 'etikett', text: 'Lehrernotizen (nur Lehrkräfte)' }),
             el('p', { class: 'vortext', text: p.notizen })) : null,
           lehrkraft && p.zusammenfassung ? el('details', { class: 'kurz-alt' },
@@ -137,7 +137,7 @@ const Besprechung = (() => {
           el('button', { type: 'button', onclick: meilensteinDialog }, '+ Meilenstein')),
         B.ergebnis.length ? B.ergebnis.map(e => el('div', { class: 'ez' },
           el('span', { class: 'chip' + (e.art === 'auftrag' ? ' blau' : ''), text: ARTEN[e.art] }),
-          el('span', { class: 'ez-text', text: e.text }),
+          T.md(e.text, 'ez-text'),
           el('span', { class: 'leise klein-text', text: e.art === 'auftrag' ? 'bis ' + datumText(e.frist) + (e.verantwortlich ? ' · ' + e.verantwortlich : '')
             : e.art === 'meilenstein' && e.frist ? T.kwText(e.frist) : '' }),
           e.art !== 'meilenstein' ? el('button', { type: 'button', class: 'leicht', title: 'verwerfen', 'aria-label': 'verwerfen',
@@ -148,7 +148,7 @@ const Besprechung = (() => {
     async function eintragDialog(art) {
       const naechste = new Date(); naechste.setDate(naechste.getDate() + 7);
       const f = {
-        text: el('input', { required: true, maxlength: '500', placeholder: art === 'auftrag' ? 'z. B. 2 Lüfter vergleichen' : 'z. B. 24 V ist freigegeben' }),
+        text: T.mdText({ required: true, maxlength: '500', placeholder: art === 'auftrag' ? 'z. B. 2 Lüfter vergleichen' : 'z. B. 24 V ist freigegeben' }),
         frist: el('input', { type: 'date', required: true, value: T.isoDatum(naechste) }),
         wer: el('select', {}, el('option', { value: '', text: 'ganzes Team' }), B.mitglieder.map(m => el('option', { value: String(m.id), text: m.name }))),
       };
@@ -365,7 +365,7 @@ const Besprechung = (() => {
       const zu = () => { if (vorschau) URL.revokeObjectURL(vorschau); d.close(); d.remove(); };
       const gueltig = s => s.feld === 'wahl' ? !!w[s.name] : s.feld === 'foto' ? !!w.bild
         : (s.feld === 'text' || s.feld === 'zeile') ? (s.frei || !!(w[s.name] || '').trim()) : true;
-      const pruefZeile = (etikett, text) => el('div', {}, el('div', { class: 'etikett', text: etikett }), el('div', { class: 'vortext', text }));
+      const pruefZeile = (etikett, text) => el('div', {}, el('div', { class: 'etikett', text: etikett }), T.md(text));
 
       function zeigenSchritt() {
         const s = a.schritte[nr];
@@ -377,11 +377,12 @@ const Besprechung = (() => {
             class: w[s.name] === wert ? 'an' : '', 'aria-pressed': w[s.name] === wert ? 'true' : 'false',
             onclick: () => { w[s.name] = wert; nr++; zeigenSchritt(); } }, T.symbol(symbol), el('b', { text: titel }), el('small', { text })))));
         } else if (s.feld === 'text' || s.feld === 'zeile') {
-          const f = el(s.feld === 'text' ? 'textarea' : 'input', { class: 'schritt-eingabe', maxlength: String(s.max || 2000),
-            rows: s.feld === 'text' ? '4' : null, value: w[s.name] || '', placeholder: s.name === 'text' ? BEISPIEL[w.art] || '' : '' });
+          // Mehrzeilig mit Formatleiste; Strg+Enter geht weiter
+          const f = T.mdText({ klasse: 'schritt-eingabe', maxlength: String(s.max || 2000), rows: s.feld === 'text' ? '4' : '3',
+            value: w[s.name] || '', placeholder: s.name === 'text' ? BEISPIEL[w.art] || '' : '', absenden: () => { if (gueltig(s)) weiter.click(); } });
+          f.setAttribute('aria-label', s.frage);
           f.addEventListener('input', () => { w[s.name] = f.value; weiter.disabled = !gueltig(s); });
-          f.addEventListener('keydown', ev => { if (ev.key === 'Enter' && s.feld === 'zeile' && gueltig(s)) { ev.preventDefault(); weiter.click(); } });
-          teile.push(f);
+          teile.push(f.mdHuelle);
           if (s.schnell) teile.push(el('div', { class: 'zeile' }, el('button', { type: 'button', class: 'schnell',
             onclick: () => { w[s.name] = s.schnell; nr++; zeigenSchritt(); } }, s.schnell)));
           setTimeout(() => f.focus(), 30);
@@ -402,10 +403,10 @@ const Besprechung = (() => {
         } else if (s.feld === 'pruefen') {
           teile.push(el('div', { class: 'schritt-pruefen stapel-eng' },
             name === 'stand' ? [pruefZeile('Geschafft', w.geschafft), pruefZeile('Hakt', w.hakt)]
-              : name === 'foto' ? [el('img', { class: 'schritt-foto', src: vorschau, alt: 'Vorschau' }), (w.text || '').trim() ? el('div', { text: w.text }) : null]
+              : name === 'foto' ? [el('img', { class: 'schritt-foto', src: vorschau, alt: 'Vorschau' }), (w.text || '').trim() ? T.md(w.text) : null]
                 : pruefZeile(w.art === 'thema' ? 'Thema' : 'Frage', w.text)));
         } else if (s.feld === 'postit') {
-          teile.push(el('div', { class: 'schritt-postit' + (w.art === 'frage' ? ' frage' : ''), text: w.text }),
+          teile.push(el('div', { class: 'schritt-postit' + (w.art === 'frage' ? ' frage' : '') }, T.md(w.text)),
             el('div', { class: 'leise klein-text', text: 'Läuft gerade keine Besprechung, wartet das Post-it bis zur nächsten.' }));
         }
         T.setzen(inhaltOrt, teile);
@@ -473,18 +474,18 @@ const Besprechung = (() => {
             B.vorbereitet ? el('span', { class: 'leise klein-text', text: T.zeitText(B.vorbereitet) }) : null,
             B.vorbereitung ? el('span', { class: 'rechts' }, el('button', { type: 'button', class: 'leicht', onclick: () => ablauf('stand') }, 'Ändern')) : null),
           B.vorbereitung ? el('div', { class: 'b-stand' },
-            el('div', {}, el('div', { class: 'etikett', text: 'Geschafft' }), el('div', { class: 'vortext', text: st.geschafft || '–' })),
-            st.hakt ? el('div', {}, el('div', { class: 'etikett', text: 'Hakt' }), el('div', { class: 'vortext', text: st.hakt })) : null)
+            el('div', {}, el('div', { class: 'etikett', text: 'Geschafft' }), T.md(st.geschafft || '–')),
+            st.hakt ? el('div', {}, el('div', { class: 'etikett', text: 'Hakt' }), T.md(st.hakt)) : null)
             : el('div', { class: 'leise klein-text', text: 'Noch nicht eingetragen.' })),
         el('section', { class: 'karte stapel-eng' },
           el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Für die Besprechung' }), themen.length ? el('span', { class: 'chip', text: String(themen.length) }) : null),
-          themen.length ? themen.map(e => el('div', { class: 'ez' }, el('span', { class: 'chip', text: ARTEN[e.art] }), el('span', { class: 'ez-text', text: e.text }), weg(e)))
+          themen.length ? themen.map(e => el('div', { class: 'ez' }, el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text'), weg(e)))
             : el('div', { class: 'leise klein-text', text: 'Noch nichts notiert.' })),
         el('section', { class: 'karte stapel-eng' },
           el('h2', { class: 'dreieck', text: 'An die Tafel geschickt' }),
           tafel.length ? tafel.map(e => el('div', { class: 'ez' },
             e.bild ? el('img', { class: 'ez-bild', src: basis + '/bild/' + e.bild, alt: 'Foto', loading: 'lazy' }) : el('span', { class: 'chip', text: 'Idee' }),
-            el('span', { class: 'ez-text', text: e.bild && e.text === 'Foto' ? 'Foto' : e.text }), weg(e)))
+            T.md(e.bild && e.text === 'Foto' ? 'Foto' : e.text, 'ez-text'), weg(e)))
             : el('div', { class: 'leise klein-text', text: 'Noch nichts. Post-its und Fotos landen in der nächsten Besprechung bei den Ideen.' })),
         el('section', { class: 'karte stapel-eng' },
           el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Aufträge' }), offenAuftraege ? el('span', { class: 'chip', text: offenAuftraege + ' offen' }) : null),

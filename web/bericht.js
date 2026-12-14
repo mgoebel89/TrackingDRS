@@ -58,13 +58,13 @@
   const protokolle = B.protokolle.slice().reverse().map(pr => {
     const rahmen = pr.tafel_daten ? el('div', { class: 'b-tafel tafel-rahmen' }) : null;
     const teil = abschnitt('Besprechung ' + T.kwText(pr.woche) + (pr.termin ? ' · ' + T.kurzTag(pr.termin.datum) + ', ' + pr.termin.uhrzeit : ''),
-      pr.vorbereitung ? [el('h3', { text: 'Stand des Teams' }), el('p', { class: 'vortext', text: pr.vorbereitung })] : null,
+      pr.vorbereitung ? [el('h3', { text: 'Stand des Teams' }), T.md(pr.vorbereitung)] : null,
       el('h3', { text: 'Ergebnis' }),
-      liste((pr.ergebnis || []), e => e.art === 'absprache' ? 'Absprache: ' + e.text
-        : e.art === 'auftrag' ? 'Auftrag: ' + e.text + ' (bis ' + datum(e.frist) + (e.verantwortlich ? ', ' + e.verantwortlich : '') + ')' +
-          (e.erledigt ? ' – erledigt ' + T.zeitText(e.erledigt) : '')
-          : 'Meilenstein: ' + e.text + (e.frist ? ' (' + T.kwText(e.frist) + ')' : '')),
-      (pr.geklaert || []).length ? [el('h3', { text: 'Geklärt' }), liste(pr.geklaert, e => e.text)] : null,
+      liste((pr.ergebnis || []), e => e.art === 'absprache' ? [el('b', { text: 'Absprache: ' }), T.md(e.text)]
+        : e.art === 'auftrag' ? [el('b', { text: 'Auftrag: ' }), T.md(e.text), el('span', { class: 'leise', text: '(bis ' + datum(e.frist) +
+          (e.verantwortlich ? ', ' + e.verantwortlich : '') + ')' + (e.erledigt ? ' – erledigt ' + T.zeitText(e.erledigt) : '') })]
+          : [el('b', { text: 'Meilenstein: ' }), T.md(e.text), e.frist ? el('span', { class: 'leise', text: '(' + T.kwText(e.frist) + ')' }) : null]),
+      (pr.geklaert || []).length ? [el('h3', { text: 'Geklärt' }), liste(pr.geklaert, e => T.md(e.text))] : null,
       rahmen ? [el('h3', { text: 'Tafel' }), rahmen] : null,
       mitNotizen && pr.notizen ? [el('h3', { text: 'Lehrernotizen' }), el('p', { class: 'vortext', text: pr.notizen })] : null,
       el('p', { class: 'leise', text: 'abgeschlossen ' + T.zeitText(pr.abgeschlossen) + (pr.von ? ' von ' + pr.von.toUpperCase() : '') }));

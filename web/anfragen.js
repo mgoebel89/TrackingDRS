@@ -108,7 +108,7 @@ const Anfragen = (() => {
       const f = {
         titel: el('input', { required: true, maxlength: '200', placeholder: { rueckfrage: 'z. B. Dürfen wir 24 V nehmen?',
           ausleihe: 'z. B. Anemometer und Labornetzgerät', abnahme: 'z. B. Netzteil-Verdrahtung prüfen' }[art] }),
-        text: el('textarea', { rows: '3', maxlength: '2000' }),
+        text: T.mdText({ rows: '3', maxlength: '2000' }),
         aufgabe: el('select', {}, el('option', { value: '', text: 'keine' }), D.bestellung.aufgaben.map(a => el('option', { value: String(a.id), text: a.titel }))),
         tafel: el('input', { type: 'checkbox' }),
         menge: el('input', { maxlength: '40', value: '1' }),
@@ -161,7 +161,7 @@ const Anfragen = (() => {
     return el('details', { class: 'alter-verlauf klein-text' }, el('summary', { text: 'Nachrichten zur Liste (' + zeilen.length + ')' }),
       zeilen.map(n => el('div', { class: 'vg-n ' + (n.wer_art === 'team' ? 'team' : 'lehrkraft') + (n.art === 'intern' ? ' intern' : '') },
         el('div', { class: 'leise', text: (n.wer_art === 'team' ? 'Team' : (n.wer || '').toUpperCase()) + ' · ' + T.zeitText(n.zeit) +
-          (n.art === 'intern' ? ' · intern' : '') }), el('div', { class: 'vortext', text: n.text }))));
+          (n.art === 'intern' ? ' · intern' : '') }), T.md(n.text))));
   }
 
   // --- Team: Reiter "Bestellung" ---

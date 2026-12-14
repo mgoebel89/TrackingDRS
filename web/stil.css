@@ -453,6 +453,43 @@ table.matrix tr.achtung td:first-child { box-shadow: inset 3px 0 0 var(--rot); }
 .ez.erl .ez-text { color: var(--leise); text-decoration: line-through; }
 .ez button.leicht { min-height: 26px; padding: 0 8px; }
 .vortext { white-space: pre-wrap; margin: 0; }
+
+/* Formatierter Text (Markdown-Teilmenge): Anzeige */
+.md { min-width: 0; overflow-wrap: anywhere; }
+.md-z { min-height: 1em; }
+.md-abstand { height: .45em; }
+.md ul, .md ol { margin: 0; padding-left: 1.3em; }
+.md li { margin: 0; }
+.md li::marker { color: var(--blau); }
+.md ul.md-haken { list-style: none; padding-left: 0; }
+.md ul.md-haken li { display: flex; gap: .4em; align-items: baseline; }
+.md-kasten { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; transform: translateY(.12em);
+  border: 1.5px solid var(--leise); border-radius: 3px; font-size: .9em; line-height: 1; font-weight: 700; color: #fff; }
+.md ul.md-haken li.an .md-kasten { background: #3d8b00; border-color: #3d8b00; }
+.md ul.md-haken li.an { color: var(--leise); }
+.md mark { background: rgba(248, 180, 66, .55); color: inherit; padding: 0 .12em; border-radius: 2px; }
+.md s { color: var(--leise); }
+.md strong { font-weight: 700; }
+/* Eingabe mit Formatleiste */
+div.feld { display: grid; gap: 4px; color: var(--leise); font-size: .85em; font-weight: 600; }
+div.feld > .md-huelle { font-size: 1.15em; font-weight: 400; color: var(--text); }
+.md-huelle { display: grid; gap: 0; min-width: 0; }
+.md-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; background: var(--knopf); border: 1px solid var(--linie-stark);
+  border-bottom: none; border-radius: var(--r) var(--r) 0 0; }
+.md-leiste button { min-height: 32px; padding: 0; border-color: transparent; background: transparent; color: var(--blau); }
+.md-leiste .md-k { width: 34px; }
+.md-leiste .md-k.marker { color: #9a6400; }
+.md-leiste button:hover { background: var(--blau-hell); border-color: transparent; }
+.md-leiste .symbol { width: 18px; height: 18px; stroke-width: 2.2; }
+.md-trenner { width: 1px; height: 20px; background: var(--linie-stark); margin: 0 4px; }
+.md-leiste .md-vk { margin-left: auto; padding: 0 8px; font-size: .8em; font-weight: 600; color: var(--leise); gap: 5px; }
+.md-leiste .md-vk[aria-pressed="true"] { color: var(--blau); }
+.md-huelle textarea.md-eingabe { border-radius: 0 0 var(--r) var(--r); min-height: 70px; }
+.md-fuss { display: flex; justify-content: space-between; gap: 8px; font-size: .78em; font-weight: 400; color: var(--leise); padding: 3px 2px 0; }
+.md-vorschau { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--blau-mittel); border-radius: var(--ecke) 6px 6px 6px; background: var(--blau-hell);
+  color: var(--text); font-weight: 400; font-size: .95em; }
+.md-vorschau::before { content: "Vorschau"; display: block; font-size: .72em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--blau); margin-bottom: 2px; }
 .protokoll { border: 1px solid var(--linie); border-radius: 10px 4px 4px 4px; padding: 8px 12px; }
 .protokoll summary { cursor: pointer; }
 .protokoll[open] summary { margin-bottom: 8px; }
@@ -486,7 +523,10 @@ body.tafel-seite { background: #e9edf2; overflow: hidden; }
   font-size: 15px; line-height: 1.25; display: grid; gap: 2px; align-content: start; cursor: grab; background: #fff7c2; touch-action: none; }
 .pi.zieht { cursor: grabbing; box-shadow: 0 10px 24px rgba(16,24,40,.3); z-index: 5; }
 .pi-art { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: rgba(29,36,51,.6); }
-.pi-text { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.pi-text { font-weight: 600; overflow: hidden; max-height: calc(6 * 1.25em); }   /* hoechstens 6 Zeilen, Rest ueber "mehr" */
+.pi-text .md-abstand { height: .25em; }
+.pi-mehr { justify-self: start; font-size: 12px; font-weight: 700; color: var(--blau); cursor: pointer; }
+.md-ganz { font-size: 1.05rem; line-height: 1.45; max-height: 60vh; overflow: auto; }
 .pi-unter { font-size: 12px; color: rgba(29,36,51,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pi-bild { width: 100%; max-height: 110px; object-fit: cover; border-radius: 2px; pointer-events: none; }
 .pi.auftrag { background: #fff3b0; } .pi.auftrag.ueber { box-shadow: inset 0 0 0 2px var(--rot), 0 2px 6px rgba(16,24,40,.18); }
@@ -494,6 +534,7 @@ body.tafel-seite { background: #e9edf2; overflow: hidden; }
 .pi.frage { background: #dbeefa; } .pi.thema { background: #e6e9fb; } .pi.idee { background: #e7f4c8; }
 .pi.aenderung { background: #eef0f3; } .pi.absprache { background: #d6f0cf; } .pi.meilenstein { background: #fff; box-shadow: inset 0 0 0 2px var(--blau), 0 2px 6px rgba(16,24,40,.18); }
 .pi.erl { opacity: .6; } .pi.erl .pi-text { text-decoration: line-through; }
+.pi.erl .pi-text .md-z, .pi.erl .pi-text li { text-decoration: line-through; }
 .pi-menue { position: absolute; z-index: 6; display: flex; gap: 6px; background: var(--karte); padding: 6px; border-radius: 10px; box-shadow: var(--schatten-3); }
 .pi-menue button { font-size: 16px; min-height: 44px; padding: 6px 14px; }
 /* Werkzeugleiste der Tafel (I5): schwebend unten in der Mitte, nur Symbole ohne Knopfrahmen, aktives Werkzeug blau */
