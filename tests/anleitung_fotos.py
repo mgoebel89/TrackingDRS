@@ -5,6 +5,7 @@ und Pillow sowie einen laufenden Testserver mit Beispieldaten (tests/dev_server.
   TRACKINGDRS_FOTO_URL      Adresse des Testservers (Vorgabe http://127.0.0.1:8461)
   TRACKINGDRS_FOTO_TEAM     Pfad eines Team-Links mit Beispieldaten, z. B. /t/abc...
   TRACKINGDRS_FOTO_KUERZEL, TRACKINGDRS_FOTO_PASSWORT   Testkonto fuer den Lehrerbereich (Projekt 1 muss es geben)
+  oder statt dessen TRACKINGDRS_FOTO_SITZUNG   Wert eines Sitzungs-Cookies (tdrs), z. B. aus konten.sitzung_erzeugen
 Jede Erklaerung mit data-wo nennt das Element: css=<Selektor>[|n] (n-tes Vorkommen, ab 0) oder text=<Text>[|knopf].
 Der Punkt sitzt mittig, bei breiten Elementen links.
 """
@@ -18,15 +19,17 @@ BASIS = os.environ.get("TRACKINGDRS_FOTO_URL", "http://127.0.0.1:8461").rstrip("
 TEAM = BASIS + os.environ.get("TRACKINGDRS_FOTO_TEAM", "")
 KUERZEL = os.environ.get("TRACKINGDRS_FOTO_KUERZEL", "")
 PW = os.environ.get("TRACKINGDRS_FOTO_PASSWORT", "")
+SITZUNG = os.environ.get("TRACKINGDRS_FOTO_SITZUNG", "")
 PC = {"width": 1280, "height": 820}
+PC_HOCH = {"width": 1280, "height": 960}   # Seiten mit Balken und Warnungen oben (0.26.1)
 
 FOTOS = [   # (Datei, Name in data-bild, Seite (html), Adresse, Lehrkraft?, Viewport, Skalierung)
-    ("anl-uebersicht.png", "uebersicht", "anleitung.html", TEAM + "#uebersicht", False, PC, 1.25),
-    ("anl-sheet.png", "sheet", "anleitung.html", TEAM + "#sheet", False, PC, 1.25),
+    ("anl-uebersicht.png", "uebersicht", "anleitung.html", TEAM + "#uebersicht", False, PC_HOCH, 1.25),
+    ("anl-sheet.png", "sheet", "anleitung.html", TEAM + "#sheet", False, PC_HOCH, 1.25),
     ("anl-besprechung.png", "besprechung", "anleitung.html", TEAM + "#besprechung", False, PC, 1.25),
     ("anl-anfragen.png", "anfragen", "anleitung.html", TEAM + "#anfragen", False, PC, 1.25),
     ("anl-bestellung.png", "bestellung", "anleitung.html", TEAM + "#bestellung", False, PC, 1.25),
-    ("anl-handy.png", "handy", "anleitung.html", TEAM + "#uebersicht", False, {"width": 390, "height": 844}, 2),
+    ("anl-handy.png", "handy", "anleitung.html", TEAM + "#uebersicht", False, {"width": 390, "height": 1000}, 2),
     ("anl-lk-cockpit.png", "lk-cockpit", "anleitung-lehrkraft.html", BASIS + "/lehrer#cockpit", True, PC, 1.25),
     ("anl-lk-projekt.png", "lk-projekt", "anleitung-lehrkraft.html", BASIS + "/lehrer#projekt/1", True, PC, 1.25),
     ("anl-lk-termine.png", "lk-termine", "anleitung-lehrkraft.html", BASIS + "/lehrer#termine", True, PC, 1.25),
@@ -68,7 +71,9 @@ def main():
             schluessel = (lehrkraft, vp["width"], skala)
             if schluessel not in kontexte:
                 k = b.new_context(viewport=vp, device_scale_factor=skala, locale="de-DE")
-                if lehrkraft:
+                if lehrkraft and SITZUNG:
+                    k.add_cookies([{"name": "tdrs", "value": SITZUNG, "url": BASIS}])
+                elif lehrkraft:
                     s = k.new_page()
                     s.goto(BASIS + "/anmelden")
                     st = s.evaluate("""async ([k, p]) => (await fetch('/api/anmelden', {method: 'POST', headers: {'Content-Type':
