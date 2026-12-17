@@ -51,7 +51,7 @@ const Cockpit = (() => {
   function eintragText(e) {
     if (e.art === 'dienst') return (e.zeit ? e.zeit + ' ' : '') + e.titel;
     if (e.art === 'meilenstein') return '◆ ' + e.projekt + ': ' + e.titel;
-    if (e.art === 'besprechung') return e.zeit + (e.online ? ' Online-Besprechung ' : ' Besprechung ') + e.titel;
+    if (e.art === 'besprechung') return e.zeit + (e.online ? ' Zusatzbesprechung ' : ' Besprechung ') + e.titel;
     if (e.art === 'projekttag') return 'Projekttag ' + e.titel + (e.fehlen.length ? ' · Termine fehlen: ' + e.fehlen.join(', ') : '');
     if (e.art === 'ausfall') return 'Ausfall: ' + e.titel;
     return e.titel;
@@ -141,8 +141,8 @@ const Cockpit = (() => {
 
   function projektkarte(k) {
     const termin = !k.termin ? el('span', { class: 'fehlertext', text: 'nicht gebucht' })
-      : k.termin.datum === heuteIso() ? el('b', { text: 'heute ' + k.termin.uhrzeit + (k.termin.online ? ' online' : '') })
-      : T.kurzTag(k.termin.datum) + ' ' + k.termin.uhrzeit + (k.termin.online ? ' online' : '');
+      : k.termin.datum === heuteIso() ? el('b', { text: 'heute ' + k.termin.uhrzeit + (k.termin.online ? ' Zusatz' : '') })
+      : T.kurzTag(k.termin.datum) + ' ' + k.termin.uhrzeit + (k.termin.online ? ' Zusatz' : '');
     const prozent = k.aufgaben ? Math.round(100 * k.erledigt / k.aufgaben) : 0;
     const chips = T.projektChips(k, k.betreuende, S.konto.id);
     return el('a', { class: 'karte projektkarte pk' + (k.warnungen.length ? ' achtung' : '') + (k.test ? ' ist-test' : ''), href: '#projekt/' + k.id },

@@ -1,7 +1,7 @@
 // Besprechungstermine eines Projekts buchen: Team (Uebersicht, Buchungsfenster "Termin buchen") und Lehrkraft (Projektseite).
 // Je Woche ein Termin. Das Team bucht und bucht um bis zum Buchungsschluss des Tages und sieht fremde Termine nur als
 // "belegt"; die Lehrkraft sieht, wer gebucht hat, und darf jederzeit aendern.
-// Online-Besprechungen (0.27.0): die Lehrkraft legt zusaetzlich jederzeit Termine an, auch ausserhalb der Projekttage, wahlweise
+// Zusatzbesprechungen (0.27.0, intern "online"): die Lehrkraft legt zusaetzlich jederzeit Termine an, auch ausserhalb der Projekttage, wahlweise
 // mit Link; das Team sieht sie mit dem Knopf "Zur Online-Besprechung", buchen kann es sie nicht.
 'use strict';
 
@@ -168,12 +168,12 @@ const Termine = (() => {
         link: el('input', { type: 'url', maxlength: '1000', placeholder: 'https://teams.microsoft.com/…', value: o ? o.link : '' }),
       };
       await T.dialog({
-        titel: o ? 'Online-Besprechung ändern' : 'Online-Besprechung anlegen', knopf: o ? 'Speichern' : 'Anlegen',
+        titel: o ? 'Zusatzbesprechung ändern' : 'Zusatzbesprechung anlegen', knopf: o ? 'Speichern' : 'Anlegen',
         inhalt: el('div', { class: 'felder' },
           el('p', { class: 'leise', text: 'Zusätzlich zur Wochenbesprechung, an jedem Tag, auch außerhalb der Projekttage. Sie hat eine eigene Tafel ' +
-            'und ein eigenes Protokoll. Das Team sieht den Termin, buchen kann es weiter nur zu den Projektzeiten.' }),
+            'und ein eigenes Protokoll. Das Team sieht den Termin, buchen kann es weiter nur zu den Projektzeiten. Für eine Online-Besprechung den Link eintragen.' }),
           el('div', { class: 'zeile' }, T.feld('Tag', f.datum), T.feld('Uhrzeit', f.uhrzeit)),
-          T.feld('Link zur Online-Besprechung (freiwillig)', f.link, 'z. B. die Teams-Besprechung. Das Team öffnet ihn über „Zur Online-Besprechung“.')),
+          T.feld('Link zur Online-Besprechung (freiwillig, z. B. Teams)', f.link, 'Das Team öffnet ihn über „Zur Online-Besprechung“. Leer lassen, wenn ihr euch vor Ort trefft.')),
         speichern: () => onlineSenden(Object.assign({ aktion: o ? 'aendern' : 'neu', datum: f.datum.value, uhrzeit: f.uhrzeit.value,
           link: f.link.value }, o ? { id: o.id } : {}), (o ? 'Geändert: ' : 'Angelegt: ') + T.kurzTag(f.datum.value) + ', ' + f.uhrzeit.value),
       });
@@ -181,24 +181,24 @@ const Termine = (() => {
 
     async function onlineAbsagen(o) {
       const ok = await T.dialog({
-        titel: 'Online-Besprechung absagen?', knopf: 'Absagen', gefaehrlich: true,
+        titel: 'Zusatzbesprechung absagen?', knopf: 'Absagen', gefaehrlich: true,
         inhalt: el('p', { text: onlineZeit(o) + ' entfällt. Fragen und Ideen, die das Team dafür geschickt hat, stehen in der nächsten Besprechung.' }),
       });
       if (ok) {
-        try { await onlineSenden({ aktion: 'absagen', id: o.id }, 'Online-Besprechung abgesagt.'); } catch (e) { T.meldung(e.message, true); }
+        try { await onlineSenden({ aktion: 'absagen', id: o.id }, 'Zusatzbesprechung abgesagt.'); } catch (e) { T.meldung(e.message, true); }
       }
     }
 
     function onlineTeam(o) {
-      return el('div', { class: 'banner termin-banner online-banner' }, 'Online-Besprechung: ', el('b', { text: onlineZeit(o) }),
+      return el('div', { class: 'banner termin-banner online-banner' }, 'Zusatzbesprechung: ', el('b', { text: onlineZeit(o) }),
         o.abgeschlossen ? el('span', { class: 'leise', text: ' · abgeschlossen' })
           : T.onlineKnopf(o) ? el('span', { class: 'rechts' }, T.onlineKnopf(o))
-          : el('span', { class: 'leise', text: ' · den Link bekommt ihr von der Lehrkraft' }));
+          : el('span', { class: 'leise', text: ' · Ort oder Link nennt euch die Lehrkraft' }));
     }
 
     function onlineLehrkraft(liste) {
       return el('div', { class: 'karte stapel-eng termin-online' },
-        el('div', { class: 'zeile' }, el('h3', { text: 'Online-Besprechungen' }),
+        el('div', { class: 'zeile' }, el('h3', { text: 'Zusatzbesprechungen' }),
           el('span', { class: 'rechts' }, el('button', { type: 'button', onclick: () => onlineDialog(null) }, '+ Zusatzbesprechung'))),
         liste.length ? liste.map(o => el('div', { class: 'zeile online-zeile' },
           el('b', { text: onlineZeit(o) }),
@@ -209,8 +209,8 @@ const Termine = (() => {
             : el('span', { class: 'rechts' },
               el('button', { type: 'button', class: 'leicht', onclick: () => onlineDialog(o) }, 'Ändern'),
               el('button', { type: 'button', class: 'leicht', onclick: () => onlineAbsagen(o) }, 'Absagen'))))
-          : el('div', { class: 'leise klein-text', text: 'Zusätzlich zur Wochenbesprechung, z. B. online in den Ferien oder zwischen den Projekttagen. ' +
-            'Mit eigener Tafel und eigenem Protokoll; das Team sieht Termin und Link.' }));
+          : el('div', { class: 'leise klein-text', text: 'Zusätzlich zur Wochenbesprechung, z. B. online in den Ferien oder vor Ort zwischen den Projekttagen. ' +
+            'Mit eigener Tafel und eigenem Protokoll; das Team sieht Termin und, falls eingetragen, den Link.' }));
     }
 
     function zeichnen() {
@@ -227,7 +227,7 @@ const Termine = (() => {
           el('div', { class: 'leer', text: 'In den nächsten Wochen gibt es keine Projekttage (Ferien oder Projektende).' })));
       }
       // Team: aktuelle Woche, Buchen im Fenster; faellt ihre Besprechung aus, dazu die naechste Woche
-      if (!lehrkraft) {   // Team: Online-Besprechungen und Wochentermine nach dem Datum
+      if (!lehrkraft) {   // Team: Zusatzbesprechungen und Wochentermine nach dem Datum
         const zeile = (zeit, element) => ({ zeit, element });
         const alle = online.filter(o => !o.abgeschlossen).map(o => zeile(o.datum + 'T' + o.uhrzeit, onlineTeam(o)))
           .concat(d.wochen.map(w => zeile(w.buchung ? w.buchung.datum + 'T' + w.buchung.uhrzeit : w.woche + 'T99', teamKompakt(w))));

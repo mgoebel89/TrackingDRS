@@ -10,7 +10,7 @@ const Besprechung = (() => {
   const ARTEN = { frage: 'Frage', thema: 'Thema', idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache', meilenstein: 'Meilenstein' };
 
   const datumText = text => text.slice(8, 10) + '.' + text.slice(5, 7) + '.';
-  const terminText = b => b.termin ? (b.termin.online ? 'Online · ' : '') + T.kurzTag(b.termin.datum) + ', ' + b.termin.uhrzeit
+  const terminText = b => b.termin ? (b.termin.online ? 'Zusatzbesprechung · ' : '') + T.kurzTag(b.termin.datum) + ', ' + b.termin.uhrzeit
     : T.kwText(b.woche) + ' · kein Termin gebucht';
   const fokusInEingabe = ort => ort.contains(document.activeElement) && document.activeElement.matches('input, textarea, select');
 
@@ -145,7 +145,7 @@ const Besprechung = (() => {
       const nach = art => (p.ergebnis || []).filter(e => e.art === art);
       const teil = (titel, eintraege, f) => eintraege.length ? el('div', {}, el('div', { class: 'etikett', text: titel }), eintraege.map(f)) : null;
       return el('details', { class: 'protokoll' },
-        el('summary', {}, el('b', { text: T.istOnline(p.woche) ? 'Online' : T.kwText(p.woche) }),
+        el('summary', {}, el('b', { text: T.istOnline(p.woche) ? 'Zusatzbesprechung' : T.kwText(p.woche) }),
           ' · ' + (p.termin ? T.kurzTag(p.termin.datum) + ', ' + p.termin.uhrzeit : 'ohne Termin') +
           ' · ' + (p.ergebnis || []).length + ((p.ergebnis || []).length === 1 ? ' Ergebnis' : ' Ergebnisse')),
         el('div', { class: 'stapel-eng' },
@@ -304,7 +304,7 @@ const Besprechung = (() => {
       const ok = await T.dialog({
         titel: nach ? 'Besprechung erneut abschließen?' : 'Besprechung abschließen?', knopf: nach ? 'Erneut abschließen' : 'Abschließen',
         inhalt: el('p', { text: nach
-          ? 'Das Protokoll ' + (T.istOnline(B.woche) ? 'der Online-Besprechung' : T.kwText(B.woche)) + ' wird ersetzt: ' + B.ergebnis.length + (B.ergebnis.length === 1 ? ' Ergebnis' : ' Ergebnisse') +
+          ? 'Das Protokoll ' + (T.istOnline(B.woche) ? 'der Zusatzbesprechung' : T.kwText(B.woche)) + ' wird ersetzt: ' + B.ergebnis.length + (B.ergebnis.length === 1 ? ' Ergebnis' : ' Ergebnisse') +
             ', geklärte Fragen und die Tafel, wie sie jetzt sind. Die Kurzzusammenfassung bleibt so, wie sie in der Besprechung war. Das Team sieht den Vermerk „nachträglich ergänzt“.'
           : B.ergebnis.length + (B.ergebnis.length === 1 ? ' Ergebnis geht' : ' Ergebnisse gehen') + ' ins Protokoll, das auch das Team sieht (ohne Lehrernotizen). ' +
           'Offene Aufträge, Fragen und Ideen wandern zur nächsten Besprechung.' }),
@@ -555,7 +555,7 @@ const Besprechung = (() => {
       T.setzen(ort, el('div', { class: 'stapel' },
         el('section', { class: 'karte b-termin' },
           T.symbol('kalender'),
-          el('div', {}, el('div', { class: 'leise klein-text', text: B.termin && B.termin.online ? 'Nächste Besprechung (online)' : 'Nächste Besprechung' }),
+          el('div', {}, el('div', { class: 'leise klein-text', text: B.termin && B.termin.online ? 'Nächste Besprechung (Zusatzbesprechung)' : 'Nächste Besprechung' }),
             el('b', { text: terminText(B) }),
             B.termin ? null : el('span', { class: 'leise klein-text', text: ' · Termin in der Übersicht buchen' }),
             T.onlineKnopf(B.termin) ? el('div', { style: 'margin-top:6px' }, T.onlineKnopf(B.termin)) : null,

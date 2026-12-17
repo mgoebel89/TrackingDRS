@@ -96,9 +96,9 @@ def kw_text(woche):
 
 
 def besprechung_text(woche):
-    """'Besprechung KW 51' oder fuer eine Online-Besprechung 'Online-Besprechung Di 15.12., 16:00'."""
+    """'Besprechung KW 51' oder fuer eine Zusatzbesprechung 'Zusatzbesprechung Di 15.12., 16:00'."""
     if ist_sonder(woche):
-        return "Online-Besprechung %s, %s" % (tag_text(woche), woche[11:16])
+        return "Zusatzbesprechung %s, %s" % (tag_text(woche), woche[11:16])
     return "Besprechung " + kw_text(woche)
 
 
@@ -383,7 +383,7 @@ def _sonder_felder(con, pid, d, ohne=None):
     doppelt = con.execute("SELECT id FROM sondertermin WHERE projekt_id = ? AND aktiv = 1 AND datum = ? AND uhrzeit = ? AND id IS NOT ?",
                           (pid, datum, uhrzeit, ohne)).fetchone()
     if doppelt is not None:
-        raise ProjektFehler("Zu dieser Zeit gibt es für das Team schon eine Online-Besprechung.")
+        raise ProjektFehler("Zu dieser Zeit gibt es für das Team schon eine Zusatzbesprechung.")
     return datum, uhrzeit, _link(d.get("link"))
 
 
@@ -399,10 +399,10 @@ def _offener_sondertermin(con, pid, sid):
         raise ProjektFehler("Das Projekt ist archiviert.")
     z = con.execute("SELECT * FROM sondertermin WHERE id = ? AND projekt_id = ? AND aktiv = 1", (sid, pid)).fetchone()
     if z is None:
-        raise ProjektFehler("Diese Online-Besprechung gibt es nicht (mehr).")
+        raise ProjektFehler("Diese Zusatzbesprechung gibt es nicht (mehr).")
     b = _sonder_besprechung(con, pid, z)
     if b is not None and b["abgeschlossen"]:
-        raise ProjektFehler("Diese Online-Besprechung ist schon abgeschlossen.")
+        raise ProjektFehler("Diese Zusatzbesprechung ist schon abgeschlossen.")
     return z, b
 
 
@@ -439,7 +439,7 @@ def sondertermin_absagen(con, pid, wer, sid):
     alt, b = _offener_sondertermin(con, pid, sid)
     if b is not None and con.execute("SELECT 1 FROM eintrag WHERE besprechung_id = ? AND art IN ('absprache', 'auftrag', "
                                      "'meilenstein') AND verworfen = 0", (b["id"],)).fetchone():
-        raise ProjektFehler("Diese Online-Besprechung hat schon Ergebnisse. Bitte abschließen oder verschieben.")
+        raise ProjektFehler("Diese Zusatzbesprechung hat schon Ergebnisse. Bitte abschließen oder verschieben.")
     with db.transaktion(con):
         con.execute("UPDATE sondertermin SET aktiv = 0, geaendert = ? WHERE id = ?", (db.jetzt(), alt["id"]))
         db.ereignis(con, pid, "lehrkraft", wer, "online_abgesagt", datum=alt["datum"], uhrzeit=alt["uhrzeit"])

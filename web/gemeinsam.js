@@ -464,9 +464,9 @@ const T = {
   },
   datum(text) { return new Date(text.slice(0, 10) + 'T12:00:00'); },
   kwText(text) { return 'KW ' + T.kw(T.datum(text)); },
-  // Besprechungsschluessel: eine Woche ('2026-11-02') oder eine Online-Besprechung ('2026-11-05T16:00', 0.27.0)
+  // Besprechungsschluessel: eine Woche ('2026-11-02') oder eine Zusatzbesprechung ('2026-11-05T16:00', 0.27.0)
   istOnline(w) { return typeof w === 'string' && w.length > 10 && w[10] === 'T'; },
-  besprechungName(w) { return T.istOnline(w) ? 'Online-Besprechung ' + T.kurzTag(w) + ', ' + w.slice(11, 16) : 'Besprechung ' + T.kwText(w); },
+  besprechungName(w) { return T.istOnline(w) ? 'Zusatzbesprechung ' + T.kurzTag(w) + ', ' + w.slice(11, 16) : 'Besprechung ' + T.kwText(w); },
   wocheVon(text) {   // Montag der Woche als ISO-Datum
     const d = T.datum(text);
     d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
@@ -579,9 +579,9 @@ const T = {
       termin_storniert: () => 'Termin ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' abgesagt',
       termin_entfallen: () => 'Termin ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' entfällt: ' + d.grund,
       vorbereitung: () => 'Stand für die ' + T.besprechungName(d.woche) + ' eingetragen',
-      online_angelegt: () => 'Online-Besprechung angelegt: ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit,
-      online_verschoben: () => 'Online-Besprechung verschoben: ' + T.kurzTag(d.alt_datum) + ' ' + d.alt_uhrzeit + ' → ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit,
-      online_abgesagt: () => 'Online-Besprechung ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' abgesagt',
+      online_angelegt: () => 'Zusatzbesprechung angelegt: ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit,
+      online_verschoben: () => 'Zusatzbesprechung verschoben: ' + T.kurzTag(d.alt_datum) + ' ' + d.alt_uhrzeit + ' → ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit,
+      online_abgesagt: () => 'Zusatzbesprechung ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' abgesagt',
       eintrag_neu: () => ({ frage: 'Frage', thema: 'Thema', idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart] +
         ': „' + T.mdKlar(d.text) + '“' + (d.frist ? ' bis ' + d.frist.slice(8, 10) + '.' + d.frist.slice(5, 7) + '.' : ''),
       eintrag_erledigt: () => (d.eintragsart === 'auftrag' ? 'Auftrag erledigt' : 'Geklärt') + ': „' + T.mdKlar(d.text) + '“' +

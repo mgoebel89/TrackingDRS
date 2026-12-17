@@ -100,7 +100,7 @@ def schluessel_von(con, pid, wert):
         return montag(wert).isoformat()
     s = termine.sonder_schluessel(termine._datum(wert).isoformat(), termine._uhrzeit(str(wert)[11:16]))
     if termine.sondertermin_zu(con, pid, s) is None and _zeile(con, pid, s) is None:
-        raise ProjektFehler("Diese Online-Besprechung gibt es nicht mehr. Bitte die Seite neu laden.")
+        raise ProjektFehler("Diese Zusatzbesprechung gibt es nicht mehr. Bitte die Seite neu laden.")
     return s
 
 

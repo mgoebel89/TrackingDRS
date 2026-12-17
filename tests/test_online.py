@@ -99,7 +99,7 @@ class Online(unittest.TestCase):
         self.assertEqual(d["zusammenfassung"]["seit"], "2026-11-05T16:20:00")
         # PDF und Dateiname nennen die Online-Besprechung
         bid = p[0]["id"]
-        self.assertEqual(pdf.dateiname(self.con, self.pid, bid), "Online-Besprechung 2026-11-05 1600 - Klimaanlage.pdf")
+        self.assertEqual(pdf.dateiname(self.con, self.pid, bid), "Zusatzbesprechung 2026-11-05 1600 - Klimaanlage.pdf")
         self.assertTrue(pdf.besprechung_pdf(self.con, self.ordner, self.pid, bid).startswith(b"%PDF"))
 
     def test_online_vor_der_wochenbesprechung_derselben_woche(self):
