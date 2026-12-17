@@ -385,7 +385,7 @@ const Tafel = (() => {
     const schliessen = () => { huelle.remove(); window.removeEventListener('keydown', taste); };
     const taste = ev => { if (ev.key === 'Escape') schliessen(); };
     const huelle = el('div', { class: 'tafel-ansicht', role: 'dialog', 'aria-label': 'Tafel' },
-      el('div', { class: 'tafel-leiste' }, el('b', { text: 'Tafel ' + T.kwText(d.woche) }),
+      el('div', { class: 'tafel-leiste' }, el('b', { text: 'Tafel ' + (T.istOnline(d.woche) ? 'online' : T.kwText(d.woche)) }),
         el('span', { class: 'leise', text: (d.termin ? T.kurzTag(d.termin.datum) + ', ' + d.termin.uhrzeit + ' · ' : '') +
           'eingefroren ' + T.zeitText(d.abgeschlossen) }),
         el('button', { type: 'button', class: 'rechts-btn', onclick: schliessen }, 'Schließen')), rahmen);
@@ -484,7 +484,9 @@ const Tafel = (() => {
     T.setzen(ort,
       el('div', { class: 'tafel-leiste' },
         el('b', { text: D.projekt.titel }),
-        el('span', { class: 'leise', text: D.termin ? T.kurzTag(D.termin.datum) + ' · ' + D.termin.uhrzeit : T.kwText(D.woche) }),
+        el('span', { class: 'leise', text: D.termin ? (D.termin.online ? 'online · ' : '') + T.kurzTag(D.termin.datum) + ' · ' + D.termin.uhrzeit
+          : T.kwText(D.woche) }),
+        T.onlineKnopf(D.termin, 'leicht'),
         anwesendText,
         el('span', { class: 'rechts' },
           el('button', { type: 'button', onclick: rasterZeigen }, 'Raster'),
@@ -1130,7 +1132,7 @@ const Tafel = (() => {
 
   // p: Protokoll (id, woche, tafel_bild), basis: /api/projekte/<id> oder /api/t/<link>, titel: Projekt
   async function alsPng(basis, p, titel) {
-    try { herunterladen(await eingefrorenesBild(basis + '/tafel/' + p.id, 'image/png'), 'Tafel ' + T.kwText(p.woche) + ' – ' + titel + '.png'); }
+    try { herunterladen(await eingefrorenesBild(basis + '/tafel/' + p.id, 'image/png'), 'Tafel ' + (T.istOnline(p.woche) ? 'online ' + p.woche.slice(0, 10) : T.kwText(p.woche)) + ' – ' + titel + '.png'); }
     catch (e) { T.meldung(e.message, true); }
   }
 

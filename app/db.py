@@ -638,6 +638,22 @@ MIGRATIONEN = [
     ALTER TABLE anfrage ADD COLUMN bestaetigt TEXT;
     CREATE INDEX anfrage_gruppe ON anfrage (gruppe)
     """,
+    # 29: Online-Besprechungen (0.27.0): die Lehrkraft legt fuer ein Team jederzeit einen Termin an, auch ausserhalb der
+    # Projekttage, wahlweise mit Link. Er ist eine eigene Besprechung (besprechung.woche = 'JJJJ-MM-TTTHH:MM') mit eigener
+    # Tafel und eigenem Protokoll; die Wochenbesprechung bleibt. Nichts wird geloescht, abgesagt heisst aktiv = 0.
+    """
+    CREATE TABLE sondertermin (
+        id INTEGER PRIMARY KEY,
+        projekt_id INTEGER NOT NULL REFERENCES projekt(id) ON DELETE CASCADE,
+        datum TEXT NOT NULL,
+        uhrzeit TEXT NOT NULL,
+        link TEXT NOT NULL DEFAULT '',
+        aktiv INTEGER NOT NULL DEFAULT 1,
+        zeit TEXT NOT NULL,
+        wer TEXT NOT NULL,
+        geaendert TEXT);
+    CREATE INDEX sondertermin_projekt ON sondertermin (projekt_id, datum)
+    """,
 ]
 
 

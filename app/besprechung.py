@@ -6,6 +6,10 @@ sechs Tagen), deren Besprechung noch nicht abgeschlossen ist; ohne Buchung die l
 Besprechung ausfaellt, werden uebersprungen: was das Team dann eintraegt, gehoert in die naechste). Die Zeile entsteht beim
 ersten Eintrag. Eintraege (Post-its) haengen am Projekt: offene Auftraege, Fragen und Ideen wandern so von selbst in die
 naechste Besprechung. Lehrernotizen sieht das Team nie, auch nicht im Protokoll. Nichts wird geloescht, nur verworfen.
+
+Online-Besprechungen (0.27.0) legt die Lehrkraft zusaetzlich an, auch ausserhalb der Projekttage. Ihr Schluessel steht statt
+der Woche in besprechung.woche ('JJJJ-MM-TTTHH:MM'). Sie zaehlen wie gebuchte Termine: aktuell ist der frueheste Termin
+(gebucht oder online), dessen Besprechung offen ist. Geordnet wird nach dem tatsaechlichen Zeitpunkt (zeitpunkt()).
 """
 import datetime
 import json
@@ -68,11 +72,14 @@ def aktuelle_woche(con, pid, lehrkraft=True):
         if z is not None:
             return z["woche"]
     heute = _heute()
-    for b in con.execute("SELECT woche FROM buchung WHERE projekt_id = ? AND aktiv = 1 AND datum >= ? ORDER BY datum, uhrzeit",
-                         (pid, (heute - 6 * TAG).isoformat())).fetchall():
-        z = _zeile(con, pid, b["woche"])
+    ab = (heute - 6 * TAG).isoformat()
+    kandidaten = [(b["datum"] + "T" + b["uhrzeit"], b["woche"]) for b in con.execute(
+        "SELECT datum, uhrzeit, woche FROM buchung WHERE projekt_id = ? AND aktiv = 1 AND datum >= ?", (pid, ab))]
+    kandidaten += [(s["schluessel"], s["schluessel"]) for s in termine.sondertermine(con, pid, ab)]   # online (0.27.0)
+    for _zp, woche in sorted(kandidaten):
+        z = _zeile(con, pid, woche)
         if z is None or not z["abgeschlossen"]:
-            return b["woche"]
+            return woche
     diese = montag(heute)
     z = _zeile(con, pid, diese.isoformat())
     woche = diese if z is None or not z["abgeschlossen"] else diese + 7 * TAG
@@ -86,7 +93,42 @@ def aktuelle_woche(con, pid, lehrkraft=True):
     return woche.isoformat()
 
 
+def schluessel_von(con, pid, wert):
+    """Der Schluessel der Besprechung, die die Oberflaeche zeigt: eine Woche (auf den Montag gebracht) oder eine
+    Online-Besprechung, die es noch gibt (aktiv oder schon mit Besprechung)."""
+    if not termine.ist_sonder(wert):
+        return montag(wert).isoformat()
+    s = termine.sonder_schluessel(termine._datum(wert).isoformat(), termine._uhrzeit(str(wert)[11:16]))
+    if termine.sondertermin_zu(con, pid, s) is None and _zeile(con, pid, s) is None:
+        raise ProjektFehler("Diese Online-Besprechung gibt es nicht mehr. Bitte die Seite neu laden.")
+    return s
+
+
+def zeitpunkt(con, pid, woche, z=None):
+    """Wann eine Besprechung ist oder war, zum Ordnen: der Online-Termin; sonst der gebuchte Termin der Woche; sonst der
+    Abschluss, wenn er in die Woche faellt; sonst das Ende der Woche. Wochen bleiben so untereinander in ihrer Reihenfolge."""
+    if termine.ist_sonder(woche):
+        return woche
+    b = con.execute("SELECT datum, uhrzeit FROM buchung WHERE projekt_id = ? AND woche = ? AND aktiv = 1", (pid, woche)).fetchone()
+    if b is not None:
+        return b["datum"] + "T" + b["uhrzeit"]
+    ende = (montag(woche) + 6 * TAG).isoformat()
+    z = z if z is not None else _zeile(con, pid, woche)
+    if z is not None and z["abgeschlossen"] and woche <= z["abgeschlossen"][:10] <= ende:
+        return z["abgeschlossen"][:16]
+    return ende + "T23:59"
+
+
+def _abgeschlossene(con, pid):
+    """Die abgeschlossenen Besprechungen mit ihrem Zeitpunkt, die neueste zuerst."""
+    zeilen = con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL", (pid,)).fetchall()
+    return sorted(((zeitpunkt(con, pid, z["woche"], z), z) for z in zeilen), key=lambda x: (x[0], x[1]["woche"]), reverse=True)
+
+
 def _termin(con, pid, woche):
+    if termine.ist_sonder(woche):   # Online-Besprechung: Tag, Uhrzeit und Link
+        s = termine.sondertermin_zu(con, pid, woche)
+        return {"datum": woche[:10], "uhrzeit": woche[11:16], "online": True, "link": s["link"] if s else ""}
     b = con.execute("SELECT datum, uhrzeit FROM buchung WHERE projekt_id = ? AND woche = ? AND aktiv = 1", (pid, woche)).fetchone()
     return {"datum": b["datum"], "uhrzeit": b["uhrzeit"]} if b else None
 
@@ -105,9 +147,9 @@ def _eintrag(e, kuerzel):
 
 
 def _seit(con, pid, woche):
-    """Zeitpunkt der letzten abgeschlossenen Besprechung vor dieser Woche (sonst Projektbeginn)."""
-    z = con.execute("SELECT MAX(abgeschlossen) FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL AND woche < ?",
-                    (pid, woche)).fetchone()[0]
+    """Zeitpunkt der letzten abgeschlossenen Besprechung vor dieser (sonst Projektbeginn)."""
+    zp = zeitpunkt(con, pid, woche)
+    z = max((x["abgeschlossen"] for t, x in _abgeschlossene(con, pid) if x["woche"] != woche and t < zp), default=None)
     return z or _projekt(con, pid)["erstellt"]
 
 
@@ -163,8 +205,12 @@ def zusammenfassung(con, pid, woche):
     kuerzel = _kuerzel(con, pid)
     gesamt = cockpit.gesamt_je_woche(con, pid)
     bisher = sorted(w for w in gesamt if w <= diese)
-    frueher = [z["woche"] for z in con.execute("SELECT woche FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL "
-                                              "AND woche < ? ORDER BY woche DESC LIMIT 4", (pid, woche))]
+    zp = zeitpunkt(con, pid, woche)
+    frueher = []   # Wochen der letzten vier Besprechungen davor (fuer den Ampelverlauf; online zaehlt mit ihrer Woche)
+    for t, x in _abgeschlossene(con, pid):
+        w = montag(x["woche"]).isoformat()
+        if x["woche"] != woche and t < zp and w not in frueher and len(frueher) < 4:
+            frueher.append(w)
     z = _zeile(con, pid, woche)
     ms = con.execute("SELECT * FROM meilenstein WHERE projekt_id = ? AND verworfen = 0 AND woche >= ? ORDER BY woche, id LIMIT 1",
                      (pid, diese)).fetchone()
@@ -198,7 +244,7 @@ def _protokolle(con, pid, lehrkraft, ohne_offene=False):
     """Die abgeschlossenen Besprechungen, neueste zuerst. Eine wieder aufgenommene steht mit ihrem bisherigen Protokoll
     darin (fuers Team und den Bericht); die Lehrkraft, die sie gerade bearbeitet, bekommt sie mit ohne_offene=True nicht."""
     liste = []
-    zeilen = con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL ORDER BY woche DESC", (pid,)).fetchall()
+    zeilen = [z for _t, z in _abgeschlossene(con, pid)]
     offen = any(z["wieder_offen"] for z in zeilen)
     for i, z in enumerate(zeilen):
         if ohne_offene and z["wieder_offen"]:
@@ -391,7 +437,7 @@ def aendern(con, pid, wer_art, wer, d):
     aktion = d.get("aktion")
     # die Oberflaeche schickt die Woche mit, die sie zeigt: so landet nichts (z. B. ein doppeltes Abschliessen)
     # still in der naechsten Besprechung
-    woche = montag(d["woche"]).isoformat() if d.get("woche") else aktuelle_woche(con, pid, lehrkraft)
+    woche = schluessel_von(con, pid, d["woche"]) if d.get("woche") else aktuelle_woche(con, pid, lehrkraft)
     z = _zeile(con, pid, woche)
     if gesperrt(z) and aktion in ("vorbereitung", "eintrag_neu", "meilenstein", "abschliessen"):
         raise ProjektFehler("Diese Besprechung ist schon abgeschlossen. Bitte die Seite neu laden.")
@@ -404,8 +450,8 @@ def aendern(con, pid, wer_art, wer, d):
         if not lehrkraft:
             raise ProjektFehler("Eine Besprechung wieder aufnehmen kann nur die Lehrkraft.")
         with db.transaktion(con):
-            letzte = con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND abgeschlossen IS NOT NULL ORDER BY woche DESC LIMIT 1",
-                                 (pid,)).fetchone()
+            reihe = _abgeschlossene(con, pid)
+            letzte = reihe[0][1] if reihe else None
             if letzte is None or str(letzte["id"]) != str(d.get("besprechung_id")):
                 raise ProjektFehler("Wieder aufnehmen lässt sich nur die zuletzt abgeschlossene Besprechung.")
             if _wieder_offen(con, pid) is not None:

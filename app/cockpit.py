@@ -49,6 +49,9 @@ def karte(con, p, heute):
                      (pid, diese.isoformat())).fetchone()
     termin = con.execute("SELECT * FROM buchung WHERE projekt_id = ? AND aktiv = 1 AND datum >= ? ORDER BY datum, uhrzeit LIMIT 1",
                          (pid, heute.isoformat())).fetchone()
+    online = termine.sondertermine(con, pid, heute.isoformat())   # Online-Besprechung davor? (0.27.0)
+    if online and (termin is None or (online[0]["datum"], online[0]["uhrzeit"]) < (termin["datum"], termin["uhrzeit"])):
+        termin = dict(online[0], online=True)
     seit = dict(con.execute("SELECT art, COUNT(*) FROM ereignis WHERE projekt_id = ? AND wer_art = 'team' AND zeit >= ? GROUP BY art",
                             (pid, (heute - TAG).isoformat())).fetchall())
     warnungen = sorted((w for w in termine.warnungen(con, pid) if w["stufe"] != "hinweis"),
@@ -64,7 +67,8 @@ def karte(con, p, heute):
         "betreuende": con.execute("SELECT COUNT(*) FROM projekt_lehrkraft WHERE projekt_id = ?", (pid,)).fetchone()[0],
         "aufgaben": anzahl, "erledigt": erledigt,
         "meilenstein": {"titel": ms["titel"], "woche": ms["woche"]} if ms else None,
-        "termin": {"datum": termin["datum"], "uhrzeit": termin["uhrzeit"]} if termin else None,
+        "termin": dict({"datum": termin["datum"], "uhrzeit": termin["uhrzeit"]}, **({"online": True} if dict(termin).get("online") else {}))
+        if termin else None,
         "seit_gestern": sum(seit.values()), "warnungen": warnungen,
     }
 
@@ -138,7 +142,8 @@ def cockpit(con, konto, klasse=None, tag=None, haupt=False, mit_test=False):
 
 BEREICHE = {
     "raster": SHEET + ("version",),
-    "besprechung": ("termin_gebucht", "termin_storniert", "termin_entfallen", "vorbereitung", "eintrag_neu", "eintrag_erledigt",
+    "besprechung": ("termin_gebucht", "termin_storniert", "termin_entfallen", "online_angelegt", "online_verschoben",
+                    "online_abgesagt", "vorbereitung", "eintrag_neu", "eintrag_erledigt",
                     "eintrag_offen", "eintrag_verworfen", "eintrag_umgewandelt", "besprechung_abgeschlossen",
                     "besprechung_wieder_aufgenommen", "besprechung_nachgetragen"),
     "anfragen": ("anfrage_neu", "anfrage_status", "anfrage_nachricht", "anfrage_wieder", "sonderfenster", "position_neu", "position_geaendert",

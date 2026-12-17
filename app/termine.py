@@ -92,7 +92,14 @@ def tag_text(iso):
 
 
 def kw_text(woche):
-    return "KW %d" % datetime.date.fromisoformat(woche).isocalendar()[1]
+    return "KW %d" % datetime.date.fromisoformat(woche[:10]).isocalendar()[1]
+
+
+def besprechung_text(woche):
+    """'Besprechung KW 51' oder fuer eine Online-Besprechung 'Online-Besprechung Di 15.12., 16:00'."""
+    if ist_sonder(woche):
+        return "Online-Besprechung %s, %s" % (tag_text(woche), woche[11:16])
+    return "Besprechung " + kw_text(woche)
 
 
 def _heute():
@@ -314,6 +321,130 @@ def _kuerzel(con):
     return {z[0]: z[1].upper() for z in con.execute("SELECT id, kuerzel FROM lehrkraft")}
 
 
+# --- Online-Besprechungen (0.27.0) ---
+# Zusaetzlich zur Wochenbesprechung legt eine betreuende Lehrkraft jederzeit einen Termin an, auch ausserhalb der
+# Projekttage (z. B. online). Er ist eine eigene Besprechung mit eigener Tafel und eigenem Protokoll; ihr Schluessel in
+# besprechung.woche ist 'JJJJ-MM-TTTHH:MM'. Das Team sieht ihn, buchen kann es weiter nur zu den Projektzeiten.
+
+MAX_LINK = 1000
+LINK = re.compile(r"https://[^\s<>\"']+")
+
+
+def ist_sonder(woche):
+    """Ist der Besprechungsschluessel ein Sondertermin ('JJJJ-MM-TTTHH:MM') statt einer Woche?"""
+    return "T" in str(woche or "")
+
+
+def sonder_schluessel(datum, uhrzeit):
+    return "%sT%s" % (datum, uhrzeit)
+
+
+def _link(wert):
+    wert = str(wert or "").strip()
+    if not wert:
+        return ""
+    if len(wert) > MAX_LINK or not LINK.fullmatch(wert):
+        raise ProjektFehler("Bitte als Link eine Adresse angeben, die mit https:// beginnt (ohne Leerzeichen).")
+    return wert
+
+
+def _sonder_aus(z):
+    return {"id": z["id"], "datum": z["datum"], "uhrzeit": z["uhrzeit"], "link": z["link"], "wer": z["wer"],
+            "schluessel": sonder_schluessel(z["datum"], z["uhrzeit"])}
+
+
+def sondertermine(con, pid, ab=None):
+    """Die aktiven Online-Besprechungen eines Projekts ab einem Tag (Vorgabe: heute), mit ihrem Stand."""
+    ab = ab or _heute().isoformat()
+    liste = []
+    for z in con.execute("SELECT * FROM sondertermin WHERE projekt_id = ? AND aktiv = 1 AND datum >= ? ORDER BY datum, uhrzeit",
+                         (pid, ab)):
+        s = _sonder_aus(z)
+        b = con.execute("SELECT abgeschlossen FROM besprechung WHERE projekt_id = ? AND woche = ?", (pid, s["schluessel"])).fetchone()
+        s["abgeschlossen"] = b["abgeschlossen"] if b else None
+        liste.append(s)
+    return liste
+
+
+def sondertermin_zu(con, pid, schluessel):
+    """Der aktive Sondertermin zu einem Besprechungsschluessel (oder None)."""
+    if not ist_sonder(schluessel):
+        return None
+    z = con.execute("SELECT * FROM sondertermin WHERE projekt_id = ? AND aktiv = 1 AND datum = ? AND uhrzeit = ?",
+                    (pid, schluessel[:10], schluessel[11:16])).fetchone()
+    return _sonder_aus(z) if z else None
+
+
+def _sonder_felder(con, pid, d, ohne=None):
+    datum = _datum(d.get("datum"), "den Tag der Besprechung").isoformat()
+    uhrzeit = _uhrzeit(d.get("uhrzeit"), "die Uhrzeit der Besprechung")
+    if datum < _heute().isoformat():
+        raise ProjektFehler("Der Tag liegt in der Vergangenheit.")
+    doppelt = con.execute("SELECT id FROM sondertermin WHERE projekt_id = ? AND aktiv = 1 AND datum = ? AND uhrzeit = ? AND id IS NOT ?",
+                          (pid, datum, uhrzeit, ohne)).fetchone()
+    if doppelt is not None:
+        raise ProjektFehler("Zu dieser Zeit gibt es für das Team schon eine Online-Besprechung.")
+    return datum, uhrzeit, _link(d.get("link"))
+
+
+def _sonder_besprechung(con, pid, s):
+    return con.execute("SELECT * FROM besprechung WHERE projekt_id = ? AND woche = ?",
+                       (pid, sonder_schluessel(s["datum"], s["uhrzeit"]))).fetchone()
+
+
+def _offener_sondertermin(con, pid, sid):
+    """Ein aktiver Sondertermin des Projekts mit seiner Besprechung, die noch nicht abgeschlossen sein darf."""
+    p = _projekt(con, pid)
+    if p["archiviert"]:
+        raise ProjektFehler("Das Projekt ist archiviert.")
+    z = con.execute("SELECT * FROM sondertermin WHERE id = ? AND projekt_id = ? AND aktiv = 1", (sid, pid)).fetchone()
+    if z is None:
+        raise ProjektFehler("Diese Online-Besprechung gibt es nicht (mehr).")
+    b = _sonder_besprechung(con, pid, z)
+    if b is not None and b["abgeschlossen"]:
+        raise ProjektFehler("Diese Online-Besprechung ist schon abgeschlossen.")
+    return z, b
+
+
+def sondertermin_anlegen(con, pid, wer, d):
+    """Online-Besprechung fuer ein Team anlegen (nur Lehrkraft; jeder Tag ab heute, unabhaengig von den Projektzeiten)."""
+    if _projekt(con, pid)["archiviert"]:
+        raise ProjektFehler("Das Projekt ist archiviert.")
+    datum, uhrzeit, link = _sonder_felder(con, pid, d)
+    with db.transaktion(con):
+        sid = con.execute("INSERT INTO sondertermin (projekt_id, datum, uhrzeit, link, zeit, wer) VALUES (?, ?, ?, ?, ?, ?)",
+                          (pid, datum, uhrzeit, link, db.jetzt(), wer)).lastrowid
+        db.ereignis(con, pid, "lehrkraft", wer, "online_angelegt", datum=datum, uhrzeit=uhrzeit)
+    return sid
+
+
+def sondertermin_aendern(con, pid, wer, sid, d):
+    """Verschieben oder den Link aendern, solange die Besprechung nicht abgeschlossen ist. Was schon an ihrer Tafel steht,
+    zieht mit (der Schluessel der Besprechung wandert mit dem Termin)."""
+    alt, b = _offener_sondertermin(con, pid, sid)
+    datum, uhrzeit, link = _sonder_felder(con, pid, d, ohne=alt["id"])
+    with db.transaktion(con):
+        if b is not None:
+            con.execute("UPDATE besprechung SET woche = ? WHERE id = ?", (sonder_schluessel(datum, uhrzeit), b["id"]))
+        con.execute("UPDATE sondertermin SET datum = ?, uhrzeit = ?, link = ?, geaendert = ? WHERE id = ?",
+                    (datum, uhrzeit, link, db.jetzt(), alt["id"]))
+        if (datum, uhrzeit) != (alt["datum"], alt["uhrzeit"]):
+            db.ereignis(con, pid, "lehrkraft", wer, "online_verschoben", datum=datum, uhrzeit=uhrzeit,
+                        alt_datum=alt["datum"], alt_uhrzeit=alt["uhrzeit"])
+
+
+def sondertermin_absagen(con, pid, wer, sid):
+    """Absagen, solange die Besprechung kein Ergebnis hat. Fragen und Ideen des Teams haengen am Projekt und stehen in der
+    naechsten Besprechung."""
+    alt, b = _offener_sondertermin(con, pid, sid)
+    if b is not None and con.execute("SELECT 1 FROM eintrag WHERE besprechung_id = ? AND art IN ('absprache', 'auftrag', "
+                                     "'meilenstein') AND verworfen = 0", (b["id"],)).fetchone():
+        raise ProjektFehler("Diese Online-Besprechung hat schon Ergebnisse. Bitte abschließen oder verschieben.")
+    with db.transaktion(con):
+        con.execute("UPDATE sondertermin SET aktiv = 0, geaendert = ? WHERE id = ?", (db.jetzt(), alt["id"]))
+        db.ereignis(con, pid, "lehrkraft", wer, "online_abgesagt", datum=alt["datum"], uhrzeit=alt["uhrzeit"])
+
+
 # --- Sicht fuer Team und Lehrkraft auf die Termine eines Projekts ---
 
 def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False, fuer=None):
@@ -370,7 +501,7 @@ def termin_sicht(con, pid, lehrkraft=False, wochen=4, aktuell=False, fuer=None):
         kommend = [w for w in ergebnis if any(t["datum"] >= heute.isoformat() for t in w["tage"])]
         weiter = kommend and (kommend[0]["ohne_besprechung"] or (kommend[0]["freiwillig"] and not kommend[0]["buchung"]))
         ergebnis = kommend[:2] if weiter else kommend[:1]
-    return {"wochen": ergebnis, "regeln": bool(projekt_regeln(con, p)), "jetzt": jetzt}
+    return {"wochen": ergebnis, "regeln": bool(projekt_regeln(con, p)), "jetzt": jetzt, "online": sondertermine(con, pid)}
 
 
 # --- Buchen ---

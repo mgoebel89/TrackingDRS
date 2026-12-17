@@ -266,6 +266,10 @@ def eintraege(con, konto, von, bis, klasse=None, tag=None, haupt=False, mit_test
                              "AND b.datum BETWEEN ? AND ? AND b.projekt_id IN (%s) ORDER BY b.datum, b.uhrzeit" % frage, [v, b] + ids):
             liste.append({"art": "besprechung", "datum": z["datum"], "zeit": z["uhrzeit"], "titel": z["titel"],
                           "projekt_id": z["projekt_id"]})
+        for z in con.execute("SELECT s.*, p.titel FROM sondertermin s JOIN projekt p ON p.id = s.projekt_id WHERE s.aktiv = 1 "
+                             "AND s.datum BETWEEN ? AND ? AND s.projekt_id IN (%s) ORDER BY s.datum, s.uhrzeit" % frage, [v, b] + ids):
+            liste.append({"art": "besprechung", "datum": z["datum"], "zeit": z["uhrzeit"], "titel": z["titel"],
+                          "projekt_id": z["projekt_id"], "online": True, "link": z["link"]})   # Online-Besprechung (0.27.0)
         for p in projekte:
             tage = {}
             for t in termine.projekt_tage(con, p, montag(von), montag(bis) + 6 * TAG):

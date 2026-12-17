@@ -233,8 +233,12 @@ def _tafel_zeile(con, pid, woche):
 def _vortrag(con, pid, woche):
     """Was von der letzten abgeschlossenen Tafel auf die neue wandert: Rahmen, die nicht im Ergebnis gelandet sind, mit
     ihren Strichen, Stickern und Post-it-Positionen, dazu Pfeile, deren beide Enden zu diesen Rahmen gehoeren."""
-    z = con.execute("SELECT t.* FROM tafel t JOIN besprechung b ON b.id = t.besprechung_id WHERE b.projekt_id = ? AND b.woche < ? "
-                    "AND b.abgeschlossen IS NOT NULL ORDER BY b.woche DESC LIMIT 1", (pid, woche)).fetchone()
+    zp = besprechung.zeitpunkt(con, pid, woche)   # die zuletzt abgeschlossene davor, nach dem Zeitpunkt (online zaehlt mit)
+    z = None
+    for t, b in besprechung._abgeschlossene(con, pid):
+        if b["woche"] != woche and t < zp:
+            z = con.execute("SELECT * FROM tafel WHERE besprechung_id = ?", (b["id"],)).fetchone()
+            break
     leer = ([], {}, _objekte("{}"))
     if z is None:
         return leer
@@ -307,7 +311,7 @@ def _eintrag_id(schluessel):
 
 def aendern(con, pid, wer, d):
     """Aktionen der Lehrkraft an der Tafel. Ergebnisse laufen ueber besprechung.aendern (gleiche Regeln, gleiche Ereignisse)."""
-    woche = d.get("woche") or besprechung.aktuelle_woche(con, pid)
+    woche = besprechung.schluessel_von(con, pid, d["woche"]) if d.get("woche") else besprechung.aktuelle_woche(con, pid)
     aktion = d.get("aktion")
 
     def bespr(**daten):

@@ -11,7 +11,7 @@ import os
 import re
 import struct
 
-from . import db, md
+from . import db, md, termine
 from .projekte import ProjektFehler
 
 BREITE, HOEHE = 842, 595   # A4 quer in Punkt
@@ -261,6 +261,8 @@ def tafelbild_setzen(con, pid, bid, name):
 def dateiname(con, pid, bid):
     z = _besprechung(con, pid, bid)
     p = con.execute("SELECT titel FROM projekt WHERE id = ?", (pid,)).fetchone()
+    if termine.ist_sonder(z["woche"]):
+        return "Online-Besprechung %s %s - %s.pdf" % (z["woche"][:10], z["woche"][11:16].replace(":", ""), p["titel"])
     return "Besprechung %s - %s.pdf" % (_kw(z["woche"]), p["titel"])
 
 
@@ -270,7 +272,7 @@ def besprechung_pdf(con, daten_dir, pid, bid):
     proj = con.execute("SELECT titel, klasse FROM projekt WHERE id = ?", (pid,)).fetchone()
     d = Dokument()
     termin = p.get("termin")
-    kopf = "Besprechung %s · %s (%s)" % (_kw(z["woche"]), proj["titel"], proj["klasse"])
+    kopf = "%s · %s (%s)" % (termine.besprechung_text(z["woche"]), proj["titel"], proj["klasse"])
     unter = ((_datum(termin["datum"]) + ", " + termin["uhrzeit"] + " Uhr · ") if termin else "") + \
         "abgeschlossen %s %s" % (_datum(z["abgeschlossen"]), z["abgeschlossen"][11:16])
     if p.get("nachgetragen"):

@@ -167,7 +167,7 @@ async function letzteBesprechung(ort) {
     const B = (await T.api('GET', basis + '/besprechung')).besprechung;
     const p = B.protokolle[0];
     if (!p) { ort.closest('section').remove(); return; }
-    T.setzen(ort, el('p', { class: 'leise', text: T.kwText(p.woche) + (p.termin ? ' · ' + T.kurzTag(p.termin.datum) + ', ' + p.termin.uhrzeit : '') +
+    T.setzen(ort, el('p', { class: 'leise', text: (T.istOnline(p.woche) ? 'Online' : T.kwText(p.woche)) + (p.termin ? ' · ' + T.kurzTag(p.termin.datum) + ', ' + p.termin.uhrzeit : '') +
       ' · ' + (p.ergebnis || []).length + ((p.ergebnis || []).length === 1 ? ' Ergebnis' : ' Ergebnisse') }),
     Tafel.downloadKnoepfe(basis, p, B.projekt_titel));
   } catch (e) { ort.closest('section').remove(); }

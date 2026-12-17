@@ -57,7 +57,7 @@
 
   const protokolle = B.protokolle.slice().reverse().map(pr => {
     const rahmen = pr.tafel_daten ? el('div', { class: 'b-tafel tafel-rahmen' }) : null;
-    const teil = abschnitt('Besprechung ' + T.kwText(pr.woche) + (pr.termin ? ' · ' + T.kurzTag(pr.termin.datum) + ', ' + pr.termin.uhrzeit : ''),
+    const teil = abschnitt(T.besprechungName(pr.woche) + (pr.termin && !T.istOnline(pr.woche) ? ' · ' + T.kurzTag(pr.termin.datum) + ', ' + pr.termin.uhrzeit : ''),
       pr.vorbereitung ? [el('h3', { text: 'Stand des Teams' }), T.md(pr.vorbereitung)] : null,
       el('h3', { text: 'Ergebnis' }),
       liste((pr.ergebnis || []), e => e.art === 'absprache' ? [el('b', { text: 'Absprache: ' }), T.md(e.text)]

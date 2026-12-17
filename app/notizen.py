@@ -8,7 +8,7 @@ Dringende Notizen, die eine Lehrkraft noch nicht aufgeklappt hat, zaehlen fuer d
 """
 import datetime
 
-from . import db
+from . import db, termine
 from .projekte import ProjektFehler
 
 MAX_UEBERSCHRIFT = 120
@@ -105,10 +105,10 @@ def liste(con, konto):
         p = projekte.get(b["projekt_id"])
         if p is None:
             continue
-        kw = datetime.date.fromisoformat(b["woche"]).isocalendar()[1]
-        eintraege.append({"id": None, "art": "besprechung", "ueberschrift": "Notizen zur Besprechung %s, KW %d" % (p["titel"], kw),
+        name = termine.besprechung_text(b["woche"]).split(" ", 1)   # ["Besprechung", "KW 51"] bzw. Online-Besprechung
+        eintraege.append({"id": None, "art": "besprechung", "ueberschrift": "Notizen zur %s %s, %s" % (name[0], p["titel"], name[1]),
                           "text": b["notizen"], "dringend": False, "projekt_id": p["id"], "projekt": p["titel"],
-                          "erstellt": b["abgeschlossen"] or b["woche"] + "T00:00:00", "geaendert": None, "wer": "",
+                          "erstellt": b["abgeschlossen"] or b["woche"][:10] + "T00:00:00", "geaendert": None, "wer": "",
                           "eigen": False, "gelesen": True, "woche": b["woche"]})
     eintraege.sort(key=lambda e: e["erstellt"], reverse=True)
     return {"notizen": eintraege,
@@ -130,7 +130,7 @@ def fuer_projekt(con, pid):
                "wer": n["wer"], "dringend": bool(n["dringend"]), "art": "notiz"}
               for n in con.execute("SELECT * FROM lehrernotiz WHERE projekt_id = ? AND verworfen = 0 ORDER BY erstellt DESC, id DESC", (pid,))]
     for b in con.execute("SELECT woche, notizen, abgeschlossen FROM besprechung WHERE projekt_id = ? AND notizen != '' ORDER BY woche DESC", (pid,)):
-        liste_.append({"id": None, "text": b["notizen"], "erstellt": b["abgeschlossen"] or b["woche"] + "T00:00:00", "wer": "",
+        liste_.append({"id": None, "text": b["notizen"], "erstellt": b["abgeschlossen"] or b["woche"][:10] + "T00:00:00", "wer": "",
                        "art": "besprechung", "woche": b["woche"]})
     liste_.sort(key=lambda n: n["erstellt"], reverse=True)
     return liste_

@@ -464,6 +464,19 @@ const T = {
   },
   datum(text) { return new Date(text.slice(0, 10) + 'T12:00:00'); },
   kwText(text) { return 'KW ' + T.kw(T.datum(text)); },
+  // Besprechungsschluessel: eine Woche ('2026-11-02') oder eine Online-Besprechung ('2026-11-05T16:00', 0.27.0)
+  istOnline(w) { return typeof w === 'string' && w.length > 10 && w[10] === 'T'; },
+  besprechungName(w) { return T.istOnline(w) ? 'Online-Besprechung ' + T.kurzTag(w) + ', ' + w.slice(11, 16) : 'Besprechung ' + T.kwText(w); },
+  wocheVon(text) {   // Montag der Woche als ISO-Datum
+    const d = T.datum(text);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return T.isoDatum(d);
+  },
+  // Knopf zum Link einer Online-Besprechung (oeffnet in einem neuen Tab); ohne Link nichts
+  onlineKnopf(termin, klasse) {
+    return termin && termin.link ? T.el('a', { class: 'knopf ' + (klasse || 'haupt'), href: termin.link, target: '_blank',
+      rel: 'noopener noreferrer' }, '▶ Zur Online-Besprechung') : null;
+  },
   zeitraum(start, ende) {
     const s = T.datum(start), e = T.datum(ende);
     return 'KW ' + T.kw(s) + '/' + s.getFullYear() + ' bis KW ' + T.kw(e) + '/' + e.getFullYear();
@@ -565,7 +578,10 @@ const T = {
         : 'Termin gebucht: ') + T.kurzTag(d.datum) + ' ' + d.uhrzeit,
       termin_storniert: () => 'Termin ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' abgesagt',
       termin_entfallen: () => 'Termin ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' entfällt: ' + d.grund,
-      vorbereitung: () => 'Stand für die Besprechung ' + T.kwText(d.woche) + ' eingetragen',
+      vorbereitung: () => 'Stand für die ' + T.besprechungName(d.woche) + ' eingetragen',
+      online_angelegt: () => 'Online-Besprechung angelegt: ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit,
+      online_verschoben: () => 'Online-Besprechung verschoben: ' + T.kurzTag(d.alt_datum) + ' ' + d.alt_uhrzeit + ' → ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit,
+      online_abgesagt: () => 'Online-Besprechung ' + T.kurzTag(d.datum) + ' ' + d.uhrzeit + ' abgesagt',
       eintrag_neu: () => ({ frage: 'Frage', thema: 'Thema', idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart] +
         ': „' + T.mdKlar(d.text) + '“' + (d.frist ? ' bis ' + d.frist.slice(8, 10) + '.' + d.frist.slice(5, 7) + '.' : ''),
       eintrag_erledigt: () => (d.eintragsart === 'auftrag' ? 'Auftrag erledigt' : 'Geklärt') + ': „' + T.mdKlar(d.text) + '“' +
@@ -580,9 +596,9 @@ const T = {
         (d.text ? ': ' + T.mdKlar(d.text) : '') + (d.text_alt ? ' (vorher: ' + T.mdKlar(d.text_alt) + ')' : ''),
       eintrag_verworfen: () => 'Verworfen: „' + T.mdKlar(d.text) + '“',
       eintrag_umgewandelt: () => '„' + T.mdKlar(d.text) + '“ an der Tafel: ' + ({ idee: 'Idee', auftrag: 'Auftrag', absprache: 'Absprache' })[d.eintragsart],
-      besprechung_abgeschlossen: () => 'Besprechung ' + T.kwText(d.woche) + ' abgeschlossen (' + d.ergebnisse + ' Ergebnisse)',
-      besprechung_wieder_aufgenommen: () => 'Besprechung ' + T.kwText(d.woche) + ' wieder aufgenommen',
-      besprechung_nachgetragen: () => 'Protokoll ' + T.kwText(d.woche) + ' nachträglich ergänzt (' + d.ergebnisse + ' Ergebnisse)',
+      besprechung_abgeschlossen: () => T.besprechungName(d.woche) + ' abgeschlossen (' + d.ergebnisse + ' Ergebnisse)',
+      besprechung_wieder_aufgenommen: () => T.besprechungName(d.woche) + ' wieder aufgenommen',
+      besprechung_nachgetragen: () => 'Protokoll ' + T.besprechungName(d.woche).replace(/^Besprechung /, '') + ' nachträglich ergänzt (' + d.ergebnisse + ' Ergebnisse)',
       anfrage_neu: () => ({ rueckfrage: 'Rückfrage', ausleihe: 'Ausleihe', abnahme: 'Abnahme' })[d.anfrageart] + ': „' + d.titel + '“' +
         (d.herkunft ? ' (aus einem Post-it)' : ''),
       anfrage_status: () => '„' + d.titel + '“: ' + ({ beantwortet: 'beantwortet', bereitgelegt: 'bereitgelegt', ausgegeben: 'ausgegeben',

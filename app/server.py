@@ -1513,6 +1513,22 @@ def api_projekt_termin(h, con, daten, pid):
     _termin_aendern(h, con, pid, "lehrkraft", k["kuerzel"], daten)
 
 
+def api_projekt_online(h, con, daten, pid):
+    """Online-Besprechung anlegen, verschieben (Link aendern) oder absagen; nur betreuende Lehrkraefte (0.27.0)."""
+    k, pid = _projekt(h, con, pid)
+    aktion = daten.get("aktion")
+    if aktion == "neu":
+        termine.sondertermin_anlegen(con, pid, k["kuerzel"], daten)
+    elif aktion == "aendern":
+        termine.sondertermin_aendern(con, pid, k["kuerzel"], _ganzzahl(daten.get("id")), daten)
+    elif aktion == "absagen":
+        termine.sondertermin_absagen(con, pid, k["kuerzel"], _ganzzahl(daten.get("id")))
+    else:
+        raise Fehler(400, "Unbekannte Aktion.")
+    h.antwort(200, {"termine": termine.termin_sicht(con, pid, lehrkraft=True, wochen=6, fuer=k["id"]),
+                    "warnungen": termine.warnungen(con, pid)})
+
+
 def api_termine(h, con, daten):
     k = h.konto(con)
     wochen = min(max(_ganzzahl(_abfrage(h, "wochen", "4")), 1), 12)
@@ -1670,6 +1686,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/projekte/(\d+)/tafel/(\d+)", api_tafel_alt),
     ("GET", r"/api/projekte/(\d+)/bild/([0-9a-f]{24})", api_bild),
     ("POST", r"/api/projekte/(\d+)/termin", api_projekt_termin),
+    ("POST", r"/api/projekte/(\d+)/online", api_projekt_online),
     ("GET", r"/api/termine", api_termine),
     ("POST", r"/api/termine/regeln", api_regel_anlegen),
     ("POST", r"/api/termine/regeln/(\d+)", api_regel_aendern),
