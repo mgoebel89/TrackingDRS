@@ -199,7 +199,7 @@ const Termine = (() => {
     function onlineLehrkraft(liste) {
       return el('div', { class: 'karte stapel-eng termin-online' },
         el('div', { class: 'zeile' }, el('h3', { text: 'Online-Besprechungen' }),
-          el('span', { class: 'rechts' }, el('button', { type: 'button', onclick: () => onlineDialog(null) }, '+ Online-Besprechung'))),
+          el('span', { class: 'rechts' }, el('button', { type: 'button', onclick: () => onlineDialog(null) }, '+ Zusatzbesprechung'))),
         liste.length ? liste.map(o => el('div', { class: 'zeile online-zeile' },
           el('b', { text: onlineZeit(o) }),
           o.link ? el('a', { href: o.link, target: '_blank', rel: 'noopener noreferrer', class: 'klein-text', text: 'Link öffnen' })
