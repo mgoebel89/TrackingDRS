@@ -88,6 +88,8 @@ nav.seite a { display: flex; gap: 10px; align-items: center; padding: 9px 12px; 
   text-decoration: none; font-weight: 600; font-size: .95em; }
 nav.seite a:hover { background: var(--knopf); }
 nav.seite a.an { background: var(--blau-hell); color: var(--blau); }
+/* Admin-Abschnitt im Menue wie im Lehrerkalender (0.28.0) */
+nav.seite .nav-gruppe { padding: 14px 12px 4px; }
 nav.seite svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 main.inhalt { padding: 20px max(16px, env(safe-area-inset-right)) 40px 24px; min-width: 0; display: grid; gap: 16px; align-content: start; }
 .werkzeug { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -900,6 +902,7 @@ nav.seite { scrollbar-width: thin; }
   .marke { font-size: 1rem; }
   nav.seite { border-right: none; border-bottom: 1px solid var(--linie); display: flex; overflow-x: auto; padding: 6px 10px; gap: 4px; }
   nav.seite a { padding: 7px 10px; white-space: nowrap; }
+  nav.seite .nav-gruppe { padding: 0 0 0 10px; margin-left: 6px; border-left: 1px solid var(--linie); align-self: center; }
   main.inhalt { padding: 16px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); }
   .kopf .unter { display: none; }
   .verlauf div { grid-template-columns: 1fr; gap: 0; }
