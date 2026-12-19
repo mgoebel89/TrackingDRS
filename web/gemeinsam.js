@@ -214,23 +214,35 @@ const T = {
       'aria-label': 'Seite neu laden', onclick: () => T.neuLaden() }, T.symbol('refresh'));
   },
 
-  // PDF in einem eigenen Fenster zeigen (0.30.1): dort drucken, speichern und wieder schliessen – auch aus der
-  // installierten App heraus, die sonst das PDF ohne Zurueck-Knopf im App-Fenster zeigt. Blockt der Browser das
-  // Fenster, wird heruntergeladen.
-  async pdfOeffnen(url) {
-    const w = window.open(url + (url.includes('?') ? '&' : '?') + 'ansehen=1', '_blank');
-    if (w) { try { w.opener = null; } catch (e) { /* egal */ } return; }
-    const antwort = await fetch(url, { credentials: 'same-origin', headers: { 'X-TrackingDRS': '1' } });
-    if (!antwort.ok) {
-      let text = 'Fehler ' + antwort.status;
-      try { text = (await antwort.json()).fehler || text; } catch (e) { /* leer */ }
-      throw new Error(text);
-    }
-    const name = decodeURIComponent(((antwort.headers.get('Content-Disposition') || '').match(/filename\*=UTF-8''(.+)$/) || [])[1] || 'datei.pdf');
-    const a = T.el('a', { href: URL.createObjectURL(await antwort.blob()), download: name });
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  // PDF in einem eigenen Fenster zeigen (0.30.2): dort drucken, speichern und wieder schliessen – auch aus der
+  // installierten App heraus, die das PDF sonst ohne Zurueck-Knopf im App-Fenster zeigt.
+  // MUSS direkt im Tippen/Klicken aufgerufen werden (nicht nach einem await): Safari (iPhone, iPad, Mac) laesst ein
+  // Fenster nur dann zu. ziel: Adresse oder async-Funktion, die nach einer Vorarbeit die Adresse liefert – dann geht
+  // das Fenster sofort leer auf und bekommt das PDF, sobald es da ist. Sperrt der Browser trotzdem, erscheint ein
+  // Knopf "PDF öffnen" (ein echter Link, den jeder Browser zulaesst) statt eines Downloads, der in der App festsitzt.
+  pdfOeffnen(ziel) {
+    const mitAnsehen = url => url + (url.includes('?') ? '&' : '?') + 'ansehen=1';
+    const sofort = typeof ziel === 'string';
+    const w = window.open(sofort ? mitAnsehen(ziel) : '', '_blank');
+    if (sofort) { if (!w) T.pdfLink(mitAnsehen(ziel)); return Promise.resolve(); }
+    return (async () => {
+      try {
+        const url = mitAnsehen(await ziel());
+        if (w && !w.closed) w.location.href = url; else T.pdfLink(url);
+      } catch (e) {
+        if (w && !w.closed) w.close();
+        T.meldung(e.message, true);
+      }
+    })();
+  },
+
+  // Rueckfall, wenn der Browser das Fenster gesperrt hat: kleiner Dialog mit einem Link ins neue Fenster
+  pdfLink(url) {
+    let zu = null;
+    const link = T.el('a', { class: 'knopf haupt', href: url, target: '_blank', rel: 'noopener', onclick: () => setTimeout(() => zu && zu.click(), 300) }, 'PDF öffnen');
+    T.dialog({ titel: 'PDF ist fertig', knopf: 'Schließen', abbrechen: null,
+      inhalt: T.el('div', { class: 'felder' }, T.el('p', { text: 'Das PDF öffnet in einem eigenen Fenster. Dort drucken oder speichern und das Fenster wieder schließen.' }), T.el('p', {}, link)) });
+    zu = document.querySelector('dialog[open] .knoepfe button');
   },
 
   symbol(name) {

@@ -1136,19 +1136,20 @@ const Tafel = (() => {
     catch (e) { T.meldung(e.message, true); }
   }
 
-  async function alsPdf(basis, p) {
-    try {
-      if (!p.tafel_bild && p.tafel) {   // Besprechungen von vor 0.10.6: Bild der Tafel einmal nachtragen
-        const bild = (await eingefrorenesBild(basis + '/tafel/' + p.id, 'image/jpeg')).split(',')[1];
-        p.tafel_bild = (await T.api('POST', basis + '/besprechung/' + p.id + '/tafelbild', { bild })).tafel_bild;
-      }
-      await T.pdfOeffnen(basis + '/besprechung/' + p.id + '/pdf');
-    } catch (e) { T.meldung(e.message, true); }
+  // direkt im Tippen aufrufen (Safari), siehe T.pdfOeffnen
+  function alsPdf(basis, p) {
+    const url = basis + '/besprechung/' + p.id + '/pdf';
+    if (p.tafel_bild || !p.tafel) return T.pdfOeffnen(url);
+    return T.pdfOeffnen(async () => {   // Besprechungen von vor 0.10.6: Bild der Tafel einmal nachtragen
+      const bild = (await eingefrorenesBild(basis + '/tafel/' + p.id, 'image/jpeg')).split(',')[1];
+      p.tafel_bild = (await T.api('POST', basis + '/besprechung/' + p.id + '/tafelbild', { bild })).tafel_bild;
+      return url;
+    });
   }
 
   function downloadKnoepfe(basis, p, titel) {
     return el('div', { class: 'zeile download-knoepfe' },
-      el('button', { type: 'button', class: 'haupt', onclick: () => alsPdf(basis, p) }, T.symbol('laden'), 'PDF herunterladen'),
+      el('button', { type: 'button', class: 'haupt', onclick: () => alsPdf(basis, p) }, T.symbol('laden'), 'PDF öffnen'),
       p.tafel ? el('button', { type: 'button', onclick: () => alsPng(basis, p, titel) }, T.symbol('bild'), 'Tafel als Bild (PNG)') : null);
   }
 
