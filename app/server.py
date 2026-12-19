@@ -916,12 +916,17 @@ def api_besprechung_aendern(h, con, daten, pid):
 
 # --- Nach der Besprechung: PDF (Tafel und Ergebnis) ---
 
-def _pdf_antwort(h, con, pid, bid):
-    inhalt = pdf.besprechung_pdf(con, _daten_dir(h), pid, bid)
-    name = pdf.dateiname(con, pid, bid)
+def _pdf_senden(h, inhalt, name):
+    """PDF ausliefern: mit ?ansehen=1 zeigt der Browser es im eigenen Fenster (0.30.1, zum Drucken und Schliessen),
+    sonst Download."""
     einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in name)
-    h.antwort(200, inhalt, "application/pdf", extra=[("Content-Disposition", "attachment; filename=\"%s\"; filename*=UTF-8''%s"
-                                                     % (einfach, urllib.parse.quote(name)))])
+    art = "inline" if _abfrage(h, "ansehen") == "1" else "attachment"
+    h.antwort(200, inhalt, "application/pdf", extra=[("Content-Disposition", "%s; filename=\"%s\"; filename*=UTF-8''%s"
+                                                     % (art, einfach, urllib.parse.quote(name)))])
+
+
+def _pdf_antwort(h, con, pid, bid):
+    _pdf_senden(h, pdf.besprechung_pdf(con, _daten_dir(h), pid, bid), pdf.dateiname(con, pid, bid))
 
 
 def _tafelbild(h, con, pid, bid, daten):
@@ -1391,11 +1396,7 @@ def api_verlauf_wochen(h, con, daten, pid):
 
 def api_verlauf_pdf(h, con, daten, pid):
     _k, pid = _projekt(h, con, pid)
-    inhalt = verlauf.pdf(con, pid, _abfrage(h, "alle") == "1")
-    name = verlauf.dateiname(con, pid)
-    einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in name)
-    h.antwort(200, inhalt, "application/pdf", extra=[("Content-Disposition", "attachment; filename=\"%s\"; filename*=UTF-8''%s"
-                                                     % (einfach, urllib.parse.quote(name)))])
+    _pdf_senden(h, verlauf.pdf(con, pid, _abfrage(h, "alle") == "1"), verlauf.dateiname(con, pid))
 
 
 def api_bericht(h, con, daten, pid):

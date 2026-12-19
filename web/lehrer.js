@@ -48,6 +48,7 @@ async function start() {
   document.getElementById('wer').textContent = S.konto.name + ' · ' + S.konto.kuerzel.toUpperCase();
   document.querySelectorAll('[data-admin]').forEach(e => { e.hidden = S.konto.rolle !== 'admin'; });
   updateMarke();
+  document.getElementById('abmelden').before(T.neuLadenKnopf('leicht'));
   document.getElementById('abmelden').addEventListener('click', async () => {
     try { await T.api('POST', '/api/abmelden', {}); } finally { location.href = '/anmelden'; }
   });
@@ -373,10 +374,11 @@ function verlaufKarte(p) {
   const ort = el('div', { class: 'vw-liste' }, el('div', { class: 'leise', text: 'Lädt …' }));
   const pdfKnopf = el('button', { type: 'button', onclick: async () => {
     const alle = el('input', { type: 'checkbox' });
-    const ok = await T.dialog({ titel: 'Verlauf als PDF', knopf: 'Herunterladen', inhalt: el('div', { class: 'felder' },
-      el('p', { text: 'Je Woche die Zusammenfassung, oben Projekt, Klasse, Team und Zeitraum.' }),
+    const ok = await T.dialog({ titel: 'Verlauf als PDF', knopf: 'PDF öffnen', inhalt: el('div', { class: 'felder' },
+      el('p', { text: 'Je Woche die Zusammenfassung, oben Projekt, Klasse, Team und Zeitraum. Das PDF öffnet in einem eigenen ' +
+        'Fenster: dort drucken oder speichern und das Fenster wieder schließen.' }),
       el('label', { class: 'haken' }, alle, 'mit allen Einzelereignissen (als Anhang hinten)')), speichern: () => true });
-    if (ok) location.href = '/api/projekte/' + p.id + '/verlauf.pdf' + (alle.checked ? '?alle=1' : '');
+    if (ok) T.pdfOeffnen('/api/projekte/' + p.id + '/verlauf.pdf' + (alle.checked ? '?alle=1' : '')).catch(e => T.meldung(e.message, true));
   } }, 'Verlauf (PDF)');
   (async () => {
     try {

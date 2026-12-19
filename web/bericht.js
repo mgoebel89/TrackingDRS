@@ -76,7 +76,9 @@
     el('div', { class: 'b-leiste' },
       el('label', { class: 'haken' }, el('input', { type: 'checkbox', checked: mitNotizen, onchange: ev => {
         such.set('notizen', ev.target.checked ? '1' : '0'); location.search = such.toString(); } }), 'mit Lehrernotizen (nicht für Moodle)'),
-      el('button', { type: 'button', class: 'haupt', onclick: () => window.print() }, 'Drucken / Als PDF speichern')),
+      el('button', { type: 'button', class: 'haupt', onclick: () => window.print() }, 'Drucken / Als PDF speichern'),
+      // Schliessen (0.30.1): der Bericht oeffnet in einem eigenen Fenster; laesst es sich nicht schliessen, zurueck ins Projekt
+      el('button', { type: 'button', onclick: () => { window.close(); setTimeout(() => { location.href = '/lehrer#projekt/' + pid; }, 300); } }, 'Schließen')),
     el('header', { class: 'b-kopf' },
       el('img', { class: 'b-logo', src: '/logo', alt: '', onerror: ev => ev.target.remove() }),
       el('div', {}, el('h1', { text: 'Projektbericht · ' + p.titel }),

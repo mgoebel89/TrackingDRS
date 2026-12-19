@@ -109,6 +109,7 @@ const T = {
 
   // Strichsymbole (24er Raster) fuer die Team-Reiter
   SYMBOLE: {
+    refresh: 'M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5',
     start: 'M3 11.5 12 4l9 7.5M5.5 9.5V20h4.5v-6h4v6h4.5V9.5',
     sheet: 'M3.5 4.5h17v15h-17zM3.5 9.5h17M3.5 14.5h17M9 4.5v15',
     bespr: 'M4 5h16v10.5H10L5.5 19.5v-4H4zM8 9.5h8M8 12.5h5',
@@ -197,6 +198,39 @@ const T = {
     const wurzel = document.documentElement.style;
     if (kopf) wurzel.setProperty('--kopf-h', kopf.offsetHeight + 'px');
     if (leiste) wurzel.setProperty('--reiter-h', leiste.offsetHeight + 'px');
+  },
+
+  // Seite neu laden (0.30.1, wie im Lehrerkalender): Knopf in der installierten App, dort fehlt die Browserleiste.
+  // Erst das gerade bearbeitete Feld verlassen, damit es wie gewohnt beim Verlassen speichert.
+  async neuLaden() {
+    const feld = document.activeElement;
+    if (feld && feld !== document.body && typeof feld.blur === 'function') feld.blur();
+    await new Promise(r => setTimeout(r, 400));
+    location.reload();
+  },
+  // per CSS (Klasse nur-app) nur sichtbar, wenn die Seite als App im eigenen Fenster laeuft
+  neuLadenKnopf(klasse) {
+    return T.el('button', { type: 'button', class: (klasse ? klasse + ' ' : '') + 'nur-app neu-laden', title: 'Seite neu laden (F5)',
+      'aria-label': 'Seite neu laden', onclick: () => T.neuLaden() }, T.symbol('refresh'));
+  },
+
+  // PDF in einem eigenen Fenster zeigen (0.30.1): dort drucken, speichern und wieder schliessen – auch aus der
+  // installierten App heraus, die sonst das PDF ohne Zurueck-Knopf im App-Fenster zeigt. Blockt der Browser das
+  // Fenster, wird heruntergeladen.
+  async pdfOeffnen(url) {
+    const w = window.open(url + (url.includes('?') ? '&' : '?') + 'ansehen=1', '_blank');
+    if (w) { try { w.opener = null; } catch (e) { /* egal */ } return; }
+    const antwort = await fetch(url, { credentials: 'same-origin', headers: { 'X-TrackingDRS': '1' } });
+    if (!antwort.ok) {
+      let text = 'Fehler ' + antwort.status;
+      try { text = (await antwort.json()).fehler || text; } catch (e) { /* leer */ }
+      throw new Error(text);
+    }
+    const name = decodeURIComponent(((antwort.headers.get('Content-Disposition') || '').match(/filename\*=UTF-8''(.+)$/) || [])[1] || 'datei.pdf');
+    const a = T.el('a', { href: URL.createObjectURL(await antwort.blob()), download: name });
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   },
 
   symbol(name) {

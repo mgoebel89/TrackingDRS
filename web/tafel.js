@@ -1142,7 +1142,7 @@ const Tafel = (() => {
         const bild = (await eingefrorenesBild(basis + '/tafel/' + p.id, 'image/jpeg')).split(',')[1];
         p.tafel_bild = (await T.api('POST', basis + '/besprechung/' + p.id + '/tafelbild', { bild })).tafel_bild;
       }
-      location.href = basis + '/besprechung/' + p.id + '/pdf';
+      await T.pdfOeffnen(basis + '/besprechung/' + p.id + '/pdf');
     } catch (e) { T.meldung(e.message, true); }
   }
 
