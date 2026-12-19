@@ -182,6 +182,8 @@ def loeschen(con, pid, daten_dir, wer, bestaetigung):
         con.execute("UPDATE eintrag SET anfrage_id = NULL WHERE projekt_id = ?", (pid,))
         con.execute("DELETE FROM projekt WHERE id = ?", (pid,))
     for name in namen:
+        if con.execute("SELECT 1 FROM nachricht WHERE bild = ? UNION SELECT 1 FROM anfrage WHERE bild = ?", (name, name)).fetchone():
+            continue   # Foto einer Nachricht an mehrere Teams: die anderen Teams behalten es
         for endung in (".jpg", ".png", ".pdf"):
             pfad = os.path.join(daten_dir, "bilder", name + endung)
             if os.path.exists(pfad):
@@ -192,6 +194,8 @@ def loeschen(con, pid, daten_dir, wer, bestaetigung):
             os.remove(pfad)
     from . import dokumente   # Dokumente, die nur dieses Projekt hatte
     dokumente.verwaiste_entfernen(con, daten_dir)
+    from . import anhaenge   # Anhaenge der Anfragen, auf die nichts mehr verweist
+    anhaenge.verwaiste_entfernen(con, daten_dir)
     print("Projekt %d (%s, %s) endgueltig geloescht von %s" % (pid, p["titel"], p["schuljahr"], wer), flush=True)
 
 

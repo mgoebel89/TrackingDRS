@@ -27,7 +27,7 @@ let leiste = null;
 const anleitung = el('a', { class: 'reiter-hilfe', href: '/anleitung' });
 
 function mitteilungenZeigen(liste) {
-  const stand = JSON.stringify((liste || []).map(m => [m.id, m.titel, m.text]));
+  const stand = JSON.stringify((liste || []).map(m => [m.id, m.titel, m.text, m.bild, m.anhang && m.anhang.id]));
   if (stand === mittStand) return;
   mittStand = stand;
   const M = Vorgang.MITT;
@@ -35,7 +35,10 @@ function mitteilungenZeigen(liste) {
     el('span', { class: 'mitt-sym ' + m.art, 'aria-hidden': 'true', text: M[m.art].zeichen }),
     el('div', { class: 'mitt-inhalt' },
       el('div', { class: 'mitt-kopf', text: M[m.art].name + ' von ' + (m.name ? m.name + ' (' + m.von + ')' : m.von) + ' · ' + T.zeitText(m.zeit) }),
-      el('h2', { text: m.titel }), T.md(m.text)),
+      el('h2', { text: m.titel }), T.md(m.text),
+      m.bild ? el('button', { type: 'button', class: 'vg-bild-knopf', 'aria-label': 'Foto groß anzeigen', onclick: () => T.bildGross(basis + '/bild/' + m.bild, m.titel) },
+        el('img', { class: 'vg-bild', src: basis + '/bild/' + m.bild, alt: 'Foto zur Nachricht' })) : null,
+      m.anhang ? Vorgang.anhangLink(m.anhang, basis) : null),
     el('div', { class: 'mitt-aktionen' },
       M[m.art].ok ? el('button', { type: 'button', class: 'haupt', onclick: () => mitteilungBestaetigen(m) }, '✓ ' + M[m.art].ok)
         : el('button', { type: 'button', class: 'haupt', onclick: () => mitteilungAntworten(m) }, 'Antworten'),

@@ -69,7 +69,8 @@ const Vorgang = (() => {
         v.art === 'ausleihe' ? el('div', { class: 'leise', text: v.menge + ' · ' + datum(v.von) + ' bis ' + datum(v.bis) }) : null,
         v.text ? T.md(v.text) : null,
         v.aufgabe ? el('div', { class: 'leise klein-text', text: 'Tätigkeit: ' + v.aufgabe }) : null,
-        v.bild ? el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + v.bild, alt: 'Foto', onclick: () => gross(bildBasis + '/bild/' + v.bild) }) : null));
+        v.bild ? el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + v.bild, alt: 'Foto', onclick: () => gross(bildBasis + '/bild/' + v.bild) }) : null,
+        v.anhang ? anhangLink(v.anhang, bildBasis) : null));
     return el('div', { class: 'vg-verlauf' }, eroeffnung, v.verlauf.map(n => eintragElement(n, bildBasis, rolle)));
   }
 
@@ -80,7 +81,8 @@ const Vorgang = (() => {
         el('div', { class: 'vg-kopf' }, el('b', { text: wer(n) }), n.art === 'intern' ? el('span', { class: 'chip', text: 'intern' }) : null, ' · ' + wann(n.zeit)),
         el('div', { class: 'vg-blase' }, n.text ? T.md(n.text) : null,
           n.bild ? el('button', { type: 'button', class: 'vg-bild-knopf', 'aria-label': 'Foto groß anzeigen', onclick: () => gross(bildBasis + '/bild/' + n.bild) },
-            el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + n.bild, alt: 'Foto zur Nachricht' })) : null));
+            el('img', { class: 'vg-bild', src: bildBasis + '/bild/' + n.bild, alt: 'Foto zur Nachricht' })) : null,
+          n.anhang ? anhangLink(n.anhang, bildBasis) : null));
   }
 
   // --- Nachricht der Lehrkraft an Teams (0.26.0) ---
@@ -112,14 +114,18 @@ const Vorgang = (() => {
     }));
     const titel = el('input', { required: true, maxlength: '200', placeholder: 'z. B. Werkstatt morgen geschlossen' });
     const text = T.mdText({ required: true, maxlength: '4000', rows: '4', placeholder: 'Was sollen die Teams wissen?' });
+    const anh = anhangWahl({ text: 'Foto oder Datei wählen' });
     let anzahl = 0;
     const ok = await T.dialog({ titel: 'Nachricht an Teams', knopf: 'Senden', inhalt: el('div', { class: 'felder' },
       artKnoepfe, T.feld('An', wahl, 'Jedes Team bekommt ein eigenes Gespräch; die anderen Teams sehen es nicht.'),
-      T.feld('Betreff', titel), T.feld('Nachricht', text)),
+      T.feld('Betreff', titel), T.feld('Nachricht', text),
+      T.feld('Anhang (optional)', el('div', { class: 'zeile' }, anh.knopf, anh.eingabe, anh.chip),
+        'Ein Foto oder eine Datei (PDF, Word, Excel …, bis 20 MB). Jedes gewählte Team bekommt sie.')),
     speichern: async () => {
       const ids = [...haken].filter(([, c]) => c.checked).map(([id]) => id);
       if (!ids.length) throw new Error('Bitte mindestens ein Team wählen.');   // Fehler bleiben im Fenster, der Text auch
-      anzahl = (await T.api('POST', '/api/mitteilungen', { art, titel: titel.value, text: text.value, projekt_ids: ids })).anfrage_ids.length;
+      const mit = await anh.daten();
+      anzahl = (await T.api('POST', '/api/mitteilungen', Object.assign({ art, titel: titel.value, text: text.value, projekt_ids: ids }, mit))).anfrage_ids.length;
       return true;
     } });
     if (ok) T.meldung(anzahl === 1 ? 'An 1 Team gesendet.' : 'An ' + anzahl + ' Teams gesendet.');
@@ -143,34 +149,82 @@ const Vorgang = (() => {
 
   function gross(url) { T.bildGross(url, 'Foto zur Nachricht'); }
 
-  // Antwortfeld. senden({text, intern, bild}, erledigt) -> Promise<bool>
+  // --- Anhang (0.29.0): ein Foto (wird verkleinert, erscheint im Verlauf) oder eine Datei (PDF, Word, Excel …, bis
+  // 20 MB, im Verlauf zum Herunterladen). Typen wie bei den Dokumenten (app/dokumente.py). ---
+  const ENDUNGEN = '.pdf,.docx,.xlsx,.pptx,.doc,.xls,.ppt,.odt,.ods,.odp,.zip,.txt,.csv,.step,.stp,.stl,.dxf,.igs,.iges';
+  const MAX_DATEI = 20 * 1024 * 1024;
+  const istFoto = f => /^image\//i.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name);
+
+  function anhangWahl(opt = {}) {
+    let datei = null;
+    const eingabe = el('input', { type: 'file', accept: 'image/*,' + ENDUNGEN, hidden: true });
+    const chip = el('span', { class: 'anhang-chip', hidden: true });
+    const zeigen = () => {
+      chip.hidden = !datei;
+      T.setzen(chip, datei ? [el('span', { class: 'anhang-name', text: (istFoto(datei) ? '📷 ' : '📎 ') + datei.name }),
+        el('button', { type: 'button', class: 'anhang-weg', 'aria-label': 'Anhang entfernen', title: 'Anhang entfernen',
+          onclick: () => { datei = null; zeigen(); } }, '×')] : []);
+    };
+    eingabe.addEventListener('change', () => {
+      const f = eingabe.files[0];
+      eingabe.value = '';
+      if (!f) return;
+      if (!istFoto(f) && f.size > MAX_DATEI) { T.meldung('Die Datei ist zu groß (höchstens 20 MB).', true); return; }
+      datei = f;
+      zeigen();
+    });
+    const knopf = el('button', { type: 'button', class: opt.klasse || 'leicht', title: 'Foto oder Datei anhängen (PDF, Word, Excel …)',
+      onclick: () => eingabe.click() }, '📎 ' + (opt.text || 'Anhang'));
+    return {
+      knopf, chip, eingabe,
+      gewaehlt: () => !!datei,
+      // {bild} (Base64 des verkleinerten Fotos), {datei: {dateiname, inhalt}} oder {}
+      async daten() {
+        if (!datei) return {};
+        if (istFoto(datei)) {
+          try { return { bild: await Besprechung.verkleinern(datei) }; } catch (e) { throw new Error('Das Foto konnte nicht gelesen werden.'); }
+        }
+        return { datei: { dateiname: datei.name, inhalt: await Extras.dateiLesen(datei) } };
+      },
+      leeren() { datei = null; zeigen(); },
+    };
+  }
+
+  function groesse(n) {
+    return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+
+  function anhangLink(a, basis) {
+    return el('a', { class: 'anhang-link', href: basis + '/anhang/' + a.id, download: a.dateiname, title: 'Herunterladen' },
+      el('span', { class: 'anhang-art', text: a.art }), el('span', { class: 'anhang-name', text: a.dateiname }),
+      el('span', { class: 'leise klein-text', text: groesse(a.groesse) }));
+  }
+
+  // Antwortfeld. senden({text, intern, bild, datei}, erledigt) -> Promise<bool>
   function antwortfeld(rolle, senden) {
     const text = T.mdText({ rows: '3', maxlength: '4000', placeholder: rolle === 'lehrkraft' ? 'Antwort an das Team …' : 'Nachricht an die Lehrkraft …',
       hinweis: 'Enter: neue Zeile · Strg+Enter: senden', absenden: () => los(false) });
     text.setAttribute('aria-label', 'Nachricht');
     const intern = el('input', { type: 'checkbox' });
-    const foto = el('input', { type: 'file', accept: 'image/*', hidden: true });
+    const anh = anhangWahl();
     const knopf = el('button', { type: 'button', class: 'haupt' }, 'Senden');
     const markieren = () => { knopf.textContent = intern.checked ? 'Notiz speichern' : 'Senden'; text.classList.toggle('intern', intern.checked); };
     intern.addEventListener('change', markieren);
-    const los = async (erledigt, bild) => {
-      if (!text.value.trim() && !bild) { text.focus(); return; }
+    const los = async erledigt => {
+      if (!text.value.trim() && !anh.gewaehlt()) { text.focus(); return; }
       knopf.disabled = true;
-      if (await senden({ text: text.value, intern: intern.checked, bild }, erledigt)) {
-        text.value = ''; text.dispatchEvent(new Event('input')); intern.checked = false; markieren();
+      let mit;
+      try { mit = await anh.daten(); } catch (e) { T.meldung(e.message, true); knopf.disabled = false; return; }
+      if (await senden(Object.assign({ text: text.value, intern: intern.checked }, mit), erledigt)) {
+        text.value = ''; text.dispatchEvent(new Event('input')); intern.checked = false; markieren(); anh.leeren();
       }
       knopf.disabled = false;
     };
     knopf.addEventListener('click', () => los(false));
-    foto.addEventListener('change', async () => {
-      if (!foto.files.length) return;
-      try { await los(false, await Besprechung.verkleinern(foto.files[0])); } catch (e) { T.meldung('Das Foto konnte nicht gelesen werden.', true); }
-      foto.value = '';
-    });
     return el('div', { class: 'vg-antwort' }, text.mdHuelle,
       el('div', { class: 'zeile' },
         rolle === 'lehrkraft' ? el('label', { class: 'haken' }, intern, 'Interne Notiz (nur Lehrkräfte)') : null,
-        el('button', { type: 'button', class: 'leicht', onclick: () => foto.click() }, '📷 Foto'), foto,
+        anh.knopf, anh.eingabe, anh.chip,
         el('span', { class: 'rechts' },
           rolle === 'lehrkraft' ? el('button', { type: 'button', onclick: () => los(true) }, 'Senden & erledigt') : null, knopf)));
   }
@@ -334,7 +388,7 @@ const Vorgang = (() => {
         return;
       }
       T.setzen(detail, detailKopf(v), verlaufOrt,
-        antwortfeld('lehrkraft', (d, erledigt) => aktion({ aktion: 'nachricht', text: d.text, intern: d.intern, bild: d.bild })
+        antwortfeld('lehrkraft', (d, erledigt) => aktion({ aktion: 'nachricht', text: d.text, intern: d.intern, bild: d.bild, datei: d.datei })
           .then(ok => ok && erledigt ? aktion({ aktion: 'stand', stand: 'erledigt' }, 'Gesendet und erledigt.') : ok)));
       verlaufOrt.scrollTop = verlaufOrt.scrollHeight;
     }
@@ -517,7 +571,7 @@ const Vorgang = (() => {
           el('button', { type: 'button', class: 'haupt', onclick: () => senden({ aktion: 'bestaetigen' }, 'Danke!') }, '✓ ' + MITT[v.mitteilung].ok)) : null,
         v.stand === 'erledigt' ? el('div', { class: 'wieder-oeffnen' }, el('span', { text: 'Ist noch etwas offen?' }),
           el('button', { type: 'button', class: 'haupt', onclick: () => wiederOeffnen(v) }, T.symbol('zurueck'), 'Wieder öffnen')) : null,
-        antwortfeld('team', d => senden({ aktion: 'nachricht', text: d.text, bild: d.bild }, 'Gesendet.'))));
+        antwortfeld('team', d => senden({ aktion: 'nachricht', text: d.text, bild: d.bild, datei: d.datei }, 'Gesendet.'))));
       verlaufOrt.scrollTop = verlaufOrt.scrollHeight;
     }
     (async () => {
@@ -526,6 +580,6 @@ const Vorgang = (() => {
     })();
   }
 
-  return { eingang, zaehlerLaden: () => zaehlerLaden(), zaehlerZeigen, beobachten, glocke, projektZahl, teamListe, teamDetail, windowsHinweis,
+  return { eingang, anhangWahl, anhangLink, zaehlerLaden: () => zaehlerLaden(), zaehlerZeigen, beobachten, glocke, projektZahl, teamListe, teamDetail, windowsHinweis,
     mitteilungDialog, MITT };
 })();

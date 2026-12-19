@@ -31,7 +31,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (VERSION, anfragen, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, lastenheft, notizen, pdf,
+from . import (VERSION, anfragen, anhaenge, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, lastenheft, notizen, pdf,
                projekte, qr, sheet, tafel, teamzugang, termine, updates, vpn, wiederherstellung, zweifaktor)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -663,6 +663,12 @@ def _projekt(h, con, pid):
     return k, pid
 
 
+def api_warnung_erledigen(h, con, daten, pid):
+    k, pid = _projekt(h, con, pid)
+    termine.warnung_erledigen(con, pid, k["kuerzel"], str(daten.get("schluessel") or ""))
+    h.antwort(200, {"warnungen": termine.warnungen(con, pid)})
+
+
 def api_projekt(h, con, daten, pid):
     _k, pid = _projekt(h, con, pid)
     p = projekte.details(con, pid)
@@ -1067,11 +1073,40 @@ def api_team_zaehler(h, con, daten, token):
     h.antwort(200, anfragen.team_zaehler(con, _team_projekt(h, con, token)))
 
 
+def _mit_anhang(h, daten, tun):
+    """Foto (daten['bild']) und Datei (daten['datei'] = {dateiname, inhalt}) ablegen, dann tun(daten mit bild = Dateiname
+    des Fotos, anhang = abgelegte Datei). Schlaegt tun fehl, verschwindet die Datei wieder."""
+    bild = tafel.bild_speichern(_daten_dir(h), daten["bild"]) if daten.get("bild") else None
+    info = anhaenge.schreiben(_daten_dir(h), daten["datei"]) if daten.get("datei") else None
+    try:
+        return tun(dict(daten, bild=bild, anhang=info))
+    except Exception:
+        anhaenge.verwerfen(info)
+        raise
+
+
+def _anhang_laden(h, con, pid, aid, team):
+    pfad, typ, name = anhaenge.datei(con, _daten_dir(h), pid, aid, team)
+    with open(pfad, "rb") as f:
+        inhalt = f.read()
+    einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in name)
+    h.antwort(200, inhalt, typ, extra=[("Content-Disposition", "attachment; filename=\"%s\"; filename*=UTF-8''%s"
+                                        % (einfach, urllib.parse.quote(name)))])
+
+
+def api_anhang(h, con, daten, pid, aid):
+    _k, pid = _projekt(h, con, pid)
+    _anhang_laden(h, con, pid, aid, False)
+
+
+def api_team_anhang(h, con, daten, token, aid):
+    _anhang_laden(h, con, _team_projekt(h, con, token), aid, True)
+
+
 def api_team_anfragen_aendern(h, con, daten, token):
     pid = _team_projekt(h, con, token)
     if daten.get("aktion") == "neu":
-        bild = tafel.bild_speichern(_daten_dir(h), daten["bild"]) if daten.get("bild") else None
-        anfragen.anlegen(con, pid, daten, bild)
+        _mit_anhang(h, daten, lambda d: anfragen.anlegen(con, pid, d, d["bild"]))
     else:
         anfragen.team_aendern(con, pid, daten)
     h.antwort(200, _team_anfragen(con, pid))
@@ -1113,7 +1148,8 @@ def api_mitteilung_empfaenger(h, con, daten):
 
 
 def api_mitteilung_senden(h, con, daten):
-    h.antwort(200, anfragen.mitteilung_senden(con, h.konto(con), daten))
+    k = h.konto(con)
+    h.antwort(200, _mit_anhang(h, daten, lambda d: anfragen.mitteilung_senden(con, k, d)))
 
 
 def api_vorgaenge_zaehler(h, con, daten):
@@ -1144,8 +1180,7 @@ def api_vorgang_aendern(h, con, daten, pid, aid):
     k, pid = _projekt(h, con, pid)
     aid = _ganzzahl(aid)
     if daten.get("aktion") == "nachricht":
-        bild = tafel.bild_speichern(_daten_dir(h), daten["bild"]) if daten.get("bild") else None
-        anfragen.nachricht(con, pid, aid, "lehrkraft", dict(daten, bild=bild), k)
+        _mit_anhang(h, daten, lambda d: anfragen.nachricht(con, pid, aid, "lehrkraft", d, k))
     else:
         anfragen.bearbeiten(con, pid, k, dict(daten, anfrage_id=aid))
     h.antwort(200, {"vorgang": anfragen.vorgang(con, pid, aid, k)})
@@ -1165,8 +1200,7 @@ def api_team_vorgang_aendern(h, con, daten, token, aid):
     pid = _team_projekt(h, con, token)
     aid = _ganzzahl(aid)
     if daten.get("aktion") == "nachricht":
-        bild = tafel.bild_speichern(_daten_dir(h), daten["bild"]) if daten.get("bild") else None
-        anfragen.nachricht(con, pid, aid, "team", dict(daten, bild=bild))
+        _mit_anhang(h, daten, lambda d: anfragen.nachricht(con, pid, aid, "team", d))
     else:
         anfragen.team_aendern(con, pid, dict(daten, anfrage_id=aid))
     h.antwort(200, {"vorgang": anfragen.vorgang(con, pid, aid)})
@@ -1628,6 +1662,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/projekte/(\d+)/aufgabe/(\d+)/verlauf", api_verlauf),
     ("POST", r"/api/projekte/(\d+)/basisplan", api_basisplan),
     ("GET", r"/api/projekte/(\d+)/termine", api_projekt_termine),
+    ("POST", r"/api/projekte/(\d+)/warnungen", api_warnung_erledigen),
     ("POST", r"/api/projekte/(\d+)/anfragen", api_anfrage_bearbeiten),
     ("GET", r"/api/projekte/(\d+)/extras", api_extras),
     ("POST", r"/api/projekte/(\d+)/lastenheft", api_lastenheft_neu),
@@ -1685,6 +1720,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/projekte/(\d+)/tafel", api_tafel_aendern),
     ("GET", r"/api/projekte/(\d+)/tafel/(\d+)", api_tafel_alt),
     ("GET", r"/api/projekte/(\d+)/bild/([0-9a-f]{24})", api_bild),
+    ("GET", r"/api/projekte/(\d+)/anhang/(\d+)", api_anhang),
     ("POST", r"/api/projekte/(\d+)/termin", api_projekt_termin),
     ("POST", r"/api/projekte/(\d+)/online", api_projekt_online),
     ("GET", r"/api/termine", api_termine),
@@ -1730,6 +1766,7 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/tafel", api_team_tafel_senden),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/tafel/(\d+)", api_team_tafel_alt),
     ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/bild/([0-9a-f]{24})", api_team_bild),
+    ("GET", r"/api/t/([A-Za-z0-9_-]{20,64})/anhang/(\d+)", api_team_anhang),
     ("POST", r"/api/t/([A-Za-z0-9_-]{20,64})/termin", api_team_termin),
 ]]
 ROH_ROUTEN = {"/api/wiederherstellung/teil": api_wiederherstellung_teil}   # POST mit Datei als Inhalt (kein JSON)

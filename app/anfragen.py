@@ -17,7 +17,7 @@ import datetime
 import json
 import secrets
 
-from . import besprechung, db, md
+from . import anhaenge, besprechung, db, md
 from .projekte import ProjektFehler
 
 STATUS = {
@@ -93,11 +93,12 @@ def liste(con, pid):
 
 # --- Verlauf schreiben (in der Transaktion des Aufrufers) ---
 
-def notieren(con, aid, wer_art, wer, art="ereignis", text="", bild=None, **daten):
+def notieren(con, aid, wer_art, wer, art="ereignis", text="", bild=None, anhang_id=None, **daten):
     """Einen Eintrag an den Verlauf haengen: Nachricht, interne Notiz oder Ereignis (daten: was = Art des Ereignisses)."""
     jetzt = db.jetzt()
-    nid = con.execute("INSERT INTO nachricht (anfrage_id, art, text, bild, daten, zeit, wer_art, wer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                      (aid, art, text, bild, json.dumps(daten, ensure_ascii=False), jetzt, wer_art, wer)).lastrowid
+    nid = con.execute("INSERT INTO nachricht (anfrage_id, art, text, bild, anhang_id, daten, zeit, wer_art, wer) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      (aid, art, text, bild, anhang_id, json.dumps(daten, ensure_ascii=False), jetzt, wer_art, wer)).lastrowid
     con.execute("UPDATE anfrage SET geaendert = ?, geaendert_von = ? WHERE id = ?", (jetzt, wer, aid))
     return nid
 
@@ -143,7 +144,8 @@ def betreuer(con, pid):
 # --- Team ---
 
 def anlegen(con, pid, d, bild=None):
-    """Neuer Vorgang des Teams. bild: Dateiname eines schon gespeicherten Fotos (Abnahme)."""
+    """Neuer Vorgang des Teams. bild: Dateiname eines schon gespeicherten Fotos. d['anhang']: schon abgelegte Datei
+    (anhaenge.schreiben)."""
     art = d.get("art")
     if art not in STATUS or art == "bestellung":
         raise ProjektFehler("Unbekannte Art der Anfrage.")
@@ -160,9 +162,11 @@ def anlegen(con, pid, d, bild=None):
     in_besprechung = art == "rueckfrage" and bool(d.get("in_besprechung"))
     jetzt = db.jetzt()
     with db.transaktion(con):
+        anhang_id = anhaenge.eintragen(con, d["anhang"], "Team") if d.get("anhang") else None
         aid = con.execute("INSERT INTO anfrage (projekt_id, art, titel, text, aufgabe_id, menge, von, bis, bild, in_besprechung, "
-                          "status, erstellt, geaendert, geaendert_von) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'neu', ?, ?, 'Team')",
-                          (pid, art, titel, text, aufgabe_id, menge, von, bis, bild, 1 if in_besprechung else 0, jetzt, jetzt)).lastrowid
+                          "status, erstellt, geaendert, geaendert_von, anhang_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'neu', ?, ?, 'Team', ?)",
+                          (pid, art, titel, text, aufgabe_id, menge, von, bis, bild, 1 if in_besprechung else 0, jetzt, jetzt,
+                           anhang_id)).lastrowid
         db.ereignis(con, pid, "team", "Team", "anfrage_neu", anfrage_id=aid, anfrageart=art, titel=titel, aufgabe_id=aufgabe_id)
     if in_besprechung:   # als Frage auf die Tafel der naechsten Besprechung
         eid = besprechung.aendern(con, pid, "team", "Team", {"aktion": "eintrag_neu", "art": "frage", "text": titel})["eintrag_id"]
@@ -284,14 +288,16 @@ def team_aendern(con, pid, d):
 
 def nachricht(con, pid, aid, wer_art, d, konto=None):
     """Nachricht in den Verlauf. konto: die schreibende Lehrkraft (sonst schreibt das Team). Interne Notizen nur von
-    Lehrkraeften. bild: Dateiname eines schon gespeicherten Fotos."""
+    Lehrkraeften. bild: Dateiname eines schon gespeicherten Fotos, anhang: schon abgelegte Datei (anhaenge.schreiben)."""
     a = _holen(con, pid, aid)
     lehrkraft = wer_art == "lehrkraft"
     intern = lehrkraft and bool(d.get("intern"))
-    text = _text(d.get("text"), "einen Text", MAX_NACHRICHT, pflicht=not d.get("bild"))
+    text = _text(d.get("text"), "einen Text", MAX_NACHRICHT, pflicht=not d.get("bild") and not d.get("anhang"))
     wer = konto["kuerzel"] if lehrkraft else "Team"
     with db.transaktion(con):
-        nid = notieren(con, a["id"], wer_art, wer, art="intern" if intern else "nachricht", text=text, bild=d.get("bild"))
+        anhang_id = anhaenge.eintragen(con, d["anhang"], wer) if d.get("anhang") else None
+        nid = notieren(con, a["id"], wer_art, wer, art="intern" if intern else "nachricht", text=text, bild=d.get("bild"),
+                       anhang_id=anhang_id)
         if not intern:
             if lehrkraft:
                 if a["zustaendig_id"] is None:
@@ -382,6 +388,7 @@ def mitteilung_senden(con, konto, d):
         raise ProjektFehler("Bitte wählen: Hinweis, Frage oder Wichtig.")
     titel = _text(d.get("titel"), "einen Betreff", 200)
     text = _text(d.get("text"), "den Text der Nachricht", MAX_NACHRICHT)
+    bild = d.get("bild")   # Foto (schon gespeichert) und Anhang (schon abgelegt): einmal fuer alle Teams
     erlaubt = _meine_projekte(con, konto)
     try:
         ziele = sorted({int(x) for x in d.get("projekt_ids") or []})
@@ -393,12 +400,13 @@ def mitteilung_senden(con, konto, d):
         raise ProjektFehler("Schreiben geht nur an Teams, die du betreust.")
     gruppe, jetzt, wer, ids = secrets.token_hex(8), db.jetzt(), konto["kuerzel"], []
     with db.transaktion(con):
+        anhang_id = anhaenge.eintragen(con, d["anhang"], wer) if d.get("anhang") else None
         for pid in ziele:
             aid = con.execute("INSERT INTO anfrage (projekt_id, art, titel, text, status, stand, zustaendig_id, erstellt, geaendert, "
                               "geaendert_von, angelegt_von, mitteilung, gruppe) VALUES (?, 'rueckfrage', ?, '', 'neu', 'bearbeitung', ?, ?, ?, ?, ?, ?, ?)",
                               (pid, titel, konto["id"], jetzt, jetzt, wer, wer, art, gruppe)).lastrowid
             notieren(con, aid, "lehrkraft", wer, was="mitteilung", mitteilung=art, teams=len(ziele))
-            nid = notieren(con, aid, "lehrkraft", wer, art="nachricht", text=text)
+            nid = notieren(con, aid, "lehrkraft", wer, art="nachricht", text=text, bild=bild, anhang_id=anhang_id)
             _gelesen(con, aid, "l%d" % konto["id"], nid)
             db.ereignis(con, pid, "lehrkraft", wer, "mitteilung_neu", anfrage_id=aid, mitteilung=art, titel=titel, text=text[:200])
             ids.append(aid)
@@ -436,10 +444,11 @@ def mitteilungen_team(con, pid):
     aus = []
     for a in con.execute("SELECT * FROM anfrage WHERE projekt_id = ? AND mitteilung IS NOT NULL AND bestaetigt IS NULL "
                          "AND stand != 'erledigt' ORDER BY id DESC", (pid,)).fetchall():
-        n = con.execute("SELECT text FROM nachricht WHERE anfrage_id = ? AND art = 'nachricht' AND wer_art = 'lehrkraft' ORDER BY id LIMIT 1",
-                        (a["id"],)).fetchone()
+        n = con.execute("SELECT text, bild, anhang_id FROM nachricht WHERE anfrage_id = ? AND art = 'nachricht' AND wer_art = 'lehrkraft' "
+                        "ORDER BY id LIMIT 1", (a["id"],)).fetchone()
         aus.append({"id": a["id"], "art": a["mitteilung"], "titel": a["titel"], "text": n["text"] if n else "", "zeit": a["erstellt"],
-                    "von": (a["angelegt_von"] or "").upper(), "name": namen.get(a["angelegt_von"])})
+                    "von": (a["angelegt_von"] or "").upper(), "name": namen.get(a["angelegt_von"]),
+                    "bild": n["bild"] if n else None, "anhang": anhaenge.sicht(con, n["anhang_id"]) if n else None})
     aus.sort(key=lambda m: m["art"] != "wichtig")   # Wichtiges zuerst, sonst das Neueste oben (stabil)
     return aus
 
@@ -498,7 +507,10 @@ def _ungelesen(con, a, leser, kuerzel=None):
 def _letzte(con, aid, mit_intern):
     z = con.execute("SELECT * FROM nachricht WHERE anfrage_id = ? AND art != 'ereignis'%s ORDER BY id DESC LIMIT 1"
                     % ("" if mit_intern else " AND art != 'intern'"), (aid,)).fetchone()
-    return {"text": z["text"][:140], "wer_art": z["wer_art"], "wer": z["wer"], "zeit": z["zeit"], "intern": z["art"] == "intern"} if z else None
+    if z is None:
+        return None
+    text = z["text"][:140] or ("Anhang" if z["anhang_id"] else "Foto" if z["bild"] else "")
+    return {"text": text, "wer_art": z["wer_art"], "wer": z["wer"], "zeit": z["zeit"], "intern": z["art"] == "intern"}
 
 
 def _meine_projekte(con, konto):
@@ -593,7 +605,9 @@ def vorgang(con, pid, aid, konto=None):
         if a["gruppe"]:
             d["gesendet_an"] = gruppe_stand(con, a["gruppe"], konto)
     sql = "SELECT * FROM nachricht WHERE anfrage_id = ?" + ("" if konto else " AND art != 'intern'") + " ORDER BY id"
-    d["verlauf"] = [{"id": n["id"], "art": n["art"], "text": n["text"], "bild": n["bild"], "daten": json.loads(n["daten"]),
+    d["anhang"] = anhaenge.sicht(con, a["anhang_id"])
+    d["verlauf"] = [{"id": n["id"], "art": n["art"], "text": n["text"], "bild": n["bild"], "anhang": anhaenge.sicht(con, n["anhang_id"]),
+                     "daten": json.loads(n["daten"]),
                      "zeit": n["zeit"], "wer_art": n["wer_art"], "wer": n["wer"]} for n in con.execute(sql, (a["id"],))]
     if a["bestellliste_id"]:
         d["positionen"] = con.execute("SELECT COUNT(*) FROM position WHERE liste_id = ? AND gestrichen = 0",

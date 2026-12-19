@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from app import db, konten, projekte, server, sheet, termine
+from app.projekte import ProjektFehler
 
 DI = 1
 
@@ -172,6 +173,26 @@ class Termine(unittest.TestCase):
         # Woche ohne Projekttag (KW 46): nur die naechste Projektwoche zaehlt, ihr Schluss ist erst Mo 16.11.
         self.uhr("2026-11-10T09:00:00")
         self.assertEqual(self.arten(self.klima).get("termin_offen"), "hinweis")
+
+
+    def test_warnung_der_woche_erledigen(self):
+        """0.29.0: Die Lehrkraft blendet "kein Termin" und "Ampeln fehlen" aus, fuer alle; andere Warnungen bleiben."""
+        self.aufgabe(self.klima, "Lüfter auslegen", plan=["2026-10-26", "2026-11-02"], ende="2026-10-26")
+        self.uhr("2026-11-02T18:05:00")
+        w = {x["art"]: x for x in termine.warnungen(self.con, self.klima)}
+        self.assertEqual(w["termin_fehlt"]["schluessel"], "termin_fehlt:2026-11-02")
+        self.assertNotIn("schluessel", w["endtermin"])   # ueberschrittener Endtermin: nur durch Erledigen weg
+        termine.warnung_erledigen(self.con, self.klima, "gob", "termin_fehlt:2026-11-02")
+        termine.warnung_erledigen(self.con, self.klima, "gob", w["nicht_aktualisiert"]["schluessel"])
+        a = self.arten(self.klima)
+        self.assertNotIn("termin_fehlt", a)
+        self.assertNotIn("nicht_aktualisiert", a)
+        self.assertEqual(a["endtermin"], "warnung")
+        self.assertTrue(self.ereignisse(self.klima, "warnung_erledigt")[0]["text"].startswith("Kein Besprechungstermin"))
+        with self.assertRaises(ProjektFehler):   # schon weg, oder gar keine Warnung der Woche
+            termine.warnung_erledigen(self.con, self.klima, "gob", "termin_fehlt:2026-11-02")
+        with self.assertRaises(ProjektFehler):
+            termine.warnung_erledigen(self.con, self.klima, "gob", "endtermin")
 
     def test_version_zum_buchungsschluss(self):
         termine.buchen(self.con, self.klima, "team", "Team", self.regel, "2026-11-03", "08:30")

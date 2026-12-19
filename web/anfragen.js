@@ -114,8 +114,8 @@ const Anfragen = (() => {
         menge: el('input', { maxlength: '40', value: '1' }),
         von: el('input', { type: 'date', required: true, value: heute }),
         bis: el('input', { type: 'date', required: true, value: heute }),
-        foto: el('input', { type: 'file', accept: 'image/*', capture: 'environment' }),
       };
+      const anh = Vorgang.anhangWahl({ text: 'Foto oder Datei wählen' });
       const ok = await T.dialog({
         titel: { rueckfrage: 'Rückfrage', ausleihe: 'Material ausleihen', abnahme: 'Abnahme / Freigabe' }[art], knopf: 'Absenden',
         inhalt: el('div', { class: 'felder' },
@@ -123,13 +123,13 @@ const Anfragen = (() => {
           art === 'ausleihe' ? el('div', { class: 'felder drei' }, T.feld('Wie viele?', f.menge), T.feld('Ab', f.von), T.feld('Bis', f.bis)) : null,
           T.feld('Details', f.text), T.feld('Zur Tätigkeit', f.aufgabe),
           art === 'rueckfrage' ? el('label', { class: 'haken' }, f.tafel, 'in der Besprechung klären (kommt als Frage auf die Tafel)') : null,
-          art === 'abnahme' ? T.feld('Foto (optional)', f.foto, 'Aufbau fotografieren, keine Personen') : null),
+          T.feld('Anhang (optional)', el('div', { class: 'zeile' }, anh.knopf, anh.eingabe, anh.chip),
+            art === 'abnahme' ? 'Aufbau fotografieren (keine Personen) oder eine Datei anhängen' : 'Foto oder Datei (PDF, Word, Excel …), bis 20 MB')),
         speichern: async () => {
-          let bild = null;
-          if (art === 'abnahme' && f.foto.files.length) bild = await Besprechung.verkleinern(f.foto.files[0]);
-          D = await T.api('POST', basis + '/anfragen', { aktion: 'neu', art, titel: f.titel.value, text: f.text.value,
+          const mit = await anh.daten();
+          D = await T.api('POST', basis + '/anfragen', Object.assign({ aktion: 'neu', art, titel: f.titel.value, text: f.text.value,
             aufgabe_id: f.aufgabe.value ? Number(f.aufgabe.value) : null, in_besprechung: f.tafel.checked,
-            menge: f.menge.value, von: f.von.value, bis: f.bis.value, bild });
+            menge: f.menge.value, von: f.von.value, bis: f.bis.value }, mit));
           return true;
         },
       });

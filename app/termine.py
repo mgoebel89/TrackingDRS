@@ -951,7 +951,7 @@ def warnungen(con, pid):
                 liste.append({"art": "termin_offen", "stufe": "hinweis", "woche": w,
                               "text": "Noch kein Besprechungstermin für %s. Buchen bis %s." % (kw_text(w), zeitpunkt_text(frist))})
             elif abgesagt is None:   # hatte das Team gebucht und die Lehrkraft abgesagt, gibt es keine Warnung
-                liste.append({"art": "termin_fehlt", "stufe": "warnung", "woche": w,
+                liste.append({"art": "termin_fehlt", "stufe": "warnung", "woche": w, "schluessel": "termin_fehlt:" + w,
                               "text": "Kein Besprechungstermin für %s gebucht (Buchungsschluss war %s)." % (kw_text(w), zeitpunkt_text(frist))})
         # Ampeln: fuer die Woche, in der der Buchungsschluss liegt (fruehere geht nicht, spaetere noch nicht)
         aw = montag(schluss[:10]).isoformat()
@@ -962,7 +962,7 @@ def warnungen(con, pid):
         if offen:
             n = "%d Tätigkeit%s" % (len(offen), "" if len(offen) == 1 else "en")
             if vorbei:
-                liste.append({"art": "nicht_aktualisiert", "stufe": "warnung", "woche": aw,
+                liste.append({"art": "nicht_aktualisiert", "stufe": "warnung", "woche": aw, "schluessel": "nicht_aktualisiert:" + aw,
                               "text": "%s ohne Ampel für %s zum Buchungsschluss." % (n, kw_text(aw))})
             else:
                 liste.append({"art": "ampel_offen", "stufe": "hinweis", "woche": aw,
@@ -996,7 +996,20 @@ def warnungen(con, pid):
                       "text": "Die Hauptbetreuung %s hat keine Projektzeit für die Klasse %s und wirkt deshalb nicht: die Teams "
                               "buchen bei allen betreuenden Lehrkräften. Unter „Termine“ eine Projektzeit für genau diese "
                               "Klasse anlegen." % (h, p["klasse"].strip())})
-    return liste
+    erledigt = {z[0] for z in con.execute("SELECT schluessel FROM warnung_erledigt WHERE projekt_id = ?", (pid,))}
+    return [w for w in liste if w.get("schluessel") not in erledigt]
+
+
+def warnung_erledigen(con, pid, wer, schluessel):
+    """Die Lehrkraft blendet eine Warnung der Woche aus (kein Termin gebucht, Ampeln fehlen): fuer alle, gespeichert mit
+    Kuerzel und Zeit. Nur Warnungen, die gerade anstehen und einen Schluessel haben."""
+    w = next((w for w in warnungen(con, pid) if w.get("schluessel") == schluessel), None)
+    if w is None:
+        raise ProjektFehler("Diese Warnung gibt es nicht mehr.")
+    with db.transaktion(con):
+        con.execute("INSERT INTO warnung_erledigt (projekt_id, schluessel, wer, zeit) VALUES (?, ?, ?, ?)",
+                    (pid, schluessel, wer, db.jetzt()))
+        db.ereignis(con, pid, "lehrkraft", wer, "warnung_erledigt", schluessel=schluessel, text=w["text"])
 
 
 def haupt_ohne_zeit(con, p):

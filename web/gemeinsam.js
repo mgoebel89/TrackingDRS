@@ -640,16 +640,22 @@ const T = {
       lastenheft_zurueck: () => 'Lastenheft Version ' + d.version + ' zurückgeholt: „' + d.titel + '“',
       dokument_neu: () => 'Dokument bereitgestellt: „' + d.titel + '“',
       dokument_entfernt: () => 'Dokument entfernt: „' + d.titel + '“',
+      warnung_erledigt: () => 'Warnung als erledigt markiert: ' + d.text,
       version: () => (d.versionsart === 'basisplan' ? 'Basisplan festgelegt' : 'Version gespeichert') + ': ' + d.name,
     };
     try { return (texte[e.art] || (() => e.art))(); } catch (f) { return e.art; }
   },
 
   // Warnungen und Hinweise als Banner (stufe 'warnung' rot, 'hinweis' blau)
-  warnungen(liste) {
+  // erledigen(w) (nur Lehrkraft): Warnungen der Woche mit schluessel bekommen rechts einen Knopf "Erledigt"
+  warnungen(liste, erledigen) {
     if (!liste || !liste.length) return null;
     return T.el('div', { class: 'warnungen' }, liste.map(w =>
-      T.el('div', { class: 'banner' + (w.stufe !== 'hinweis' ? ' warnung' : '') }, w.stufe !== 'hinweis' ? '⚠ ' : '', w.text)));
+      T.el('div', { class: 'banner' + (w.stufe !== 'hinweis' ? ' warnung' : '') + (erledigen && w.schluessel ? ' mit-knopf' : '') },
+        T.el('span', {}, w.stufe !== 'hinweis' ? '⚠ ' : '', w.text),
+        erledigen && w.schluessel ? T.el('button', { type: 'button', class: 'klein banner-erledigt',
+          title: 'Warnung ausblenden – für alle Lehrkräfte und das Team', onclick: ev => { ev.currentTarget.disabled = true; erledigen(w); } },
+        '✓ Erledigt') : null)));
   },
 
   werText(e) { return e.wer_art === 'team' ? 'Team' : e.wer_art === 'system' ? 'System' : e.wer.toUpperCase(); },

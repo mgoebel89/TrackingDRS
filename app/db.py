@@ -654,6 +654,29 @@ MIGRATIONEN = [
         geaendert TEXT);
     CREATE INDEX sondertermin_projekt ON sondertermin (projekt_id, datum)
     """,
+    # 30: Anhaenge an Anfragen (0.29.0): PDF, Word, Excel ... an Nachrichten und Anfragen. Die Datei liegt einmal in
+    # bilder/<name>.dok (wie die Dokumente); eine Nachricht an mehrere Teams verweist mit jeder ihrer Nachrichten auf
+    # denselben Anhang. Fotos bleiben in der Spalte bild. warnung_erledigt: die Lehrkraft hat eine Warnung der Woche
+    # (kein Termin gebucht, Ampeln fehlen) als erledigt markiert; sie bleibt dann fuer alle ausgeblendet. Nur anhaengen.
+    """
+    CREATE TABLE anhang (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        typ TEXT NOT NULL,
+        dateiname TEXT NOT NULL,
+        groesse INTEGER NOT NULL,
+        erstellt TEXT NOT NULL,
+        wer TEXT NOT NULL);
+    ALTER TABLE nachricht ADD COLUMN anhang_id INTEGER REFERENCES anhang(id);
+    ALTER TABLE anfrage ADD COLUMN anhang_id INTEGER REFERENCES anhang(id);
+    CREATE TABLE warnung_erledigt (
+        id INTEGER PRIMARY KEY,
+        projekt_id INTEGER NOT NULL REFERENCES projekt(id) ON DELETE CASCADE,
+        schluessel TEXT NOT NULL,
+        wer TEXT NOT NULL,
+        zeit TEXT NOT NULL);
+    CREATE INDEX warnung_erledigt_projekt ON warnung_erledigt (projekt_id)
+    """,
 ]
 
 

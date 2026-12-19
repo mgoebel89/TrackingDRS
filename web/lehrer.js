@@ -264,7 +264,13 @@ async function projektZeigen(id, reiter, unter) {
   T.reiterAktiv(leiste, wahl);
 
   const warnOrt = el('div');
-  const warnungenZeigen = liste => T.setzen(warnOrt, T.warnungen((liste || []).filter(w => w.stufe !== 'hinweis')));
+  const warnungErledigen = async w => {
+    try {
+      warnungenZeigen((await T.api('POST', '/api/projekte/' + p.id + '/warnungen', { schluessel: w.schluessel })).warnungen);
+      T.meldung('Warnung ausgeblendet.');
+    } catch (e) { T.meldung(e.message, true); warnungenLaden(); }
+  };
+  const warnungenZeigen = liste => T.setzen(warnOrt, T.warnungen((liste || []).filter(w => w.stufe !== 'hinweis'), warnungErledigen));
   warnungenZeigen(p.warnungen);
   const warnungenLaden = async () => {
     try { warnungenZeigen((await T.api('GET', '/api/projekte/' + p.id + '/termine')).warnungen); } catch (e) { /* bleibt */ }

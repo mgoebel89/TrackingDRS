@@ -33,12 +33,14 @@ SCHUELERDATEN = {
     "eintrag", "anfrage", "nachricht", "bestellliste", "position", "datei", "hilfe", "buchung", "ereignis",
     "postit_antwort",   # Antworten der Lehrkraft am Post-it: Teil des Gespraechs mit dem Team, haengt nur an
     "sondertermin",     # Online-Besprechungen (0.27.0): Termine des Teams wie buchung, abgesagt heisst aktiv = 0
+    "anhang",           # Anhaenge an Anfragen (0.29.0): Dateien von Team und Lehrkraft im Gespraech, haengt nur an
 }
 # Daten der Lehrkraefte und des Systems. Auch hier gilt: nur ergaenzen. Ausnahmen in ERLAUBT_VERAENDERT mit Grund.
 LEHRKRAFT_UND_SYSTEM = {
     "einstellung", "lehrkraft", "abgemeldet", "projekt_lehrkraft", "projektzeit", "projekttag", "bestellfenster", "ausfall",
     "ferien", "kalender_abo", "kalender_termin", "vorlage", "gelesen", "notiz", "lehrernotiz", "lehrernotiz_gelesen",
     "besprechungsfrei", "dokument", "projekt_dokument", "projekt_tag", "lastenheft", "vertrautes_geraet",
+    "warnung_erledigt",   # Warnung der Woche von der Lehrkraft ausgeblendet (0.29.0), haengt nur an
 }
 # Tabelle -> Grund. Nur Tabellen aus LEHRKRAFT_UND_SYSTEM. Deren Zeilen duerfen sich beim Update aendern.
 ERLAUBT_VERAENDERT = {}
