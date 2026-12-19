@@ -1188,3 +1188,16 @@ button.nur-app { display: none; }
 }
 button.neu-laden { padding: 4px 10px; }
 button.neu-laden .symbol { width: 18px; height: 18px; }
+
+/* PDF als Ebene in der App (0.30.3): ganzer Bildschirm, oben Schliessen, darunter der PDF-Betrachter (PC) oder Teilen */
+dialog.pdf-ebene { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: none; border-radius: 0;
+  display: flex; flex-direction: column; background: #fff; }
+dialog.pdf-ebene:not([open]) { display: none; }
+.pdf-leiste { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px;
+  padding-top: max(10px, env(safe-area-inset-top)); border-bottom: 1px solid var(--linie); background: #fff; }
+.pdf-titel { flex: 1; min-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
+.pdf-inhalt { flex: 1; min-height: 0; display: flex; }
+.pdf-inhalt > p { margin: 24px; }
+.pdf-rahmen { flex: 1; width: 100%; height: 100%; border: 0; }
+.pdf-hinweis { margin: 24px; max-width: 34em; }

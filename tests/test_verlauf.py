@@ -1,13 +1,16 @@
 """Tests fuer 0.30.0: Verlauf je Woche zusammengefasst (Reiter "Projekt & Team", Bericht) und als PDF."""
+import http.client
 import json
+import os
 import pathlib
 import re
 import shutil
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
-from app import db, export, konten, projekte, verlauf
+from app import db, export, konten, projekte, server, verlauf
 
 WEB = pathlib.Path(__file__).resolve().parent.parent / "web"
 
@@ -96,6 +99,47 @@ class Wochen(unittest.TestCase):
         self.assertNotIn(b"Alle Einzelereignisse", kurz)
         self.assertIn(b"Alle Einzelereignisse", lang)
         self.assertEqual(verlauf.dateiname(self.con, self.pid), "Verlauf Klimaanlage - 2026-11-19.pdf")
+
+
+class PdfAbruf(unittest.TestCase):
+    """0.30.3: das PDF steht in einer Ebene der App (Rahmen). Nur mit ?ansehen=1 darf es die eigene Seite einbetten."""
+
+    def setUp(self):
+        self.ordner = tempfile.mkdtemp()
+        con = db.oeffnen(self.ordner)
+        with db.transaktion(con):
+            gob = konten.anlegen(con, "gob", "Matthias Göbel", "admin", "geheim123", vorlaeufig=False)
+        self.pid = projekte.anlegen(con, "gob", "Klimaanlage", "BSMT 22b", "2026-10-26", "2027-01-15", [gob["id"]], [])
+        with db.transaktion(con):
+            self.sitzung = konten.sitzung_erzeugen(con, gob["id"])
+        con.close()
+        self.srv = server.HTTPServer(("127.0.0.1", 0), server.Handler, os.path.join(self.ordner, "trackingdrs.sqlite"))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def holen(self, pfad):
+        v = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        v.request("GET", pfad, headers={"Cookie": "tdrs=" + self.sitzung})
+        a = v.getresponse()
+        a.read()
+        v.close()
+        return a
+
+    def test_nur_ansehen_im_rahmen(self):
+        a = self.holen("/api/projekte/%d/verlauf.pdf?ansehen=1" % self.pid)
+        self.assertEqual((a.status, a.getheader("Content-Type")), (200, "application/pdf"))
+        self.assertTrue(a.getheader("Content-Disposition").startswith("inline;"))
+        self.assertEqual(a.getheader("X-Frame-Options"), "SAMEORIGIN")
+        self.assertIn("frame-ancestors 'self'", a.getheader("Content-Security-Policy"))
+        a = self.holen("/api/projekte/%d/verlauf.pdf" % self.pid)
+        self.assertTrue(a.getheader("Content-Disposition").startswith("attachment;"))
+        self.assertEqual(a.getheader("X-Frame-Options"), "DENY")
+        self.assertIn("frame-ancestors 'none'", a.getheader("Content-Security-Policy"))
+        self.assertEqual(self.holen("/lehrer").getheader("X-Frame-Options"), "DENY")   # Seiten nie im Rahmen
 
 
 if __name__ == "__main__":

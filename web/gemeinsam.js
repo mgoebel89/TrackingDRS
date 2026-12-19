@@ -214,35 +214,58 @@ const T = {
       'aria-label': 'Seite neu laden', onclick: () => T.neuLaden() }, T.symbol('refresh'));
   },
 
-  // PDF in einem eigenen Fenster zeigen (0.30.2): dort drucken, speichern und wieder schliessen – auch aus der
-  // installierten App heraus, die das PDF sonst ohne Zurueck-Knopf im App-Fenster zeigt.
-  // MUSS direkt im Tippen/Klicken aufgerufen werden (nicht nach einem await): Safari (iPhone, iPad, Mac) laesst ein
-  // Fenster nur dann zu. ziel: Adresse oder async-Funktion, die nach einer Vorarbeit die Adresse liefert – dann geht
-  // das Fenster sofort leer auf und bekommt das PDF, sobald es da ist. Sperrt der Browser trotzdem, erscheint ein
-  // Knopf "PDF öffnen" (ein echter Link, den jeder Browser zulaesst) statt eines Downloads, der in der App festsitzt.
-  pdfOeffnen(ziel) {
-    const mitAnsehen = url => url + (url.includes('?') ? '&' : '?') + 'ansehen=1';
-    const sofort = typeof ziel === 'string';
-    const w = window.open(sofort ? mitAnsehen(ziel) : '', '_blank');
-    if (sofort) { if (!w) T.pdfLink(mitAnsehen(ziel)); return Promise.resolve(); }
+  // PDF in der App zeigen (0.30.3): als Ebene ueber der Seite mit "✕ Schließen", ohne neues Fenster – ein Fenster
+  // der installierten App (iPhone, Android, Windows, Linux) hat weder Zurueck noch Schliessen. Am PC zeigt die Ebene
+  // das PDF mit dem Betrachter des Browsers (drucken, speichern); am Handy/Tablet kann die App PDFs nicht einbetten,
+  // dort gibt es "Teilen / Sichern" (Teilen-Menue: drucken, in Dateien sichern, weitergeben) und unter Android den
+  // Download. ziel: Adresse oder async-Funktion, die nach einer Vorarbeit die Adresse liefert.
+  pdfOeffnen(ziel, titel = 'PDF') {
+    const el = T.el;
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const vorschau = navigator.pdfViewerEnabled !== false && matchMedia('(pointer: fine)').matches && !ios;
+    const knoepfe = el('span', { class: 'pdf-knoepfe' });
+    const inhalt = el('div', { class: 'pdf-inhalt' }, el('p', { class: 'leise', text: 'PDF wird erstellt …' }));
+    const zu = el('button', { type: 'button', class: 'haupt pdf-zu', onclick: () => schliessen() }, '✕ Schließen');
+    const d = el('dialog', { class: 'pdf-ebene', 'aria-label': titel },
+      el('div', { class: 'pdf-leiste' }, zu, el('strong', { class: 'pdf-titel', text: titel }), knoepfe), inhalt);
+    let blobUrl = null;
+    const schliessen = () => { d.close(); d.remove(); if (blobUrl) URL.revokeObjectURL(blobUrl); };
+    d.addEventListener('cancel', ev => { ev.preventDefault(); schliessen(); });
+    document.body.appendChild(d);
+    d.showModal();
+    zu.focus();
     return (async () => {
       try {
-        const url = mitAnsehen(await ziel());
-        if (w && !w.closed) w.location.href = url; else T.pdfLink(url);
+        const url = typeof ziel === 'string' ? ziel : await ziel();
+        const antwort = await fetch(url, { credentials: 'same-origin' });
+        if (!antwort.ok) {
+          let text = 'Fehler ' + antwort.status;
+          try { text = (await antwort.json()).fehler || text; } catch (e) { /* leer */ }
+          throw new Error(text);
+        }
+        const name = decodeURIComponent(((antwort.headers.get('Content-Disposition') || '').match(/filename\*=UTF-8''(.+)$/) || [])[1] || 'datei.pdf');
+        const blob = await antwort.blob();
+        if (!d.isConnected) return;
+        blobUrl = URL.createObjectURL(blob);
+        const datei = new File([blob], name, { type: 'application/pdf' });
+        const teilbar = !!(navigator.canShare && navigator.canShare({ files: [datei] }));
+        if (teilbar && !vorschau) knoepfe.appendChild(el('button', { type: 'button', onclick: async () => {
+          try { await navigator.share({ files: [datei], title: name }); } catch (e) { /* abgebrochen */ }
+        } }, 'Teilen / Sichern'));
+        if (!ios) knoepfe.appendChild(el('a', { class: 'knopf', href: blobUrl, download: name }, 'Herunterladen'));
+        if (vorschau) {
+          T.setzen(inhalt, el('iframe', { class: 'pdf-rahmen', title: name, src: url + (url.includes('?') ? '&' : '?') + 'ansehen=1' }));
+        } else {
+          T.setzen(inhalt, el('div', { class: 'pdf-hinweis' },
+            el('p', {}, el('strong', { text: name }), ' ist fertig.'),
+            el('p', { class: 'leise', text: teilbar
+              ? '„Teilen / Sichern“ öffnet das Teilen-Menü: dort drucken, in Dateien sichern oder weitergeben.'
+              : '„Herunterladen“ legt das PDF in deinen Downloads ab.' })));
+        }
       } catch (e) {
-        if (w && !w.closed) w.close();
-        T.meldung(e.message, true);
+        if (d.isConnected) T.setzen(inhalt, el('p', { class: 'fehlertext', role: 'alert', text: e.message }));
       }
     })();
-  },
-
-  // Rueckfall, wenn der Browser das Fenster gesperrt hat: kleiner Dialog mit einem Link ins neue Fenster
-  pdfLink(url) {
-    let zu = null;
-    const link = T.el('a', { class: 'knopf haupt', href: url, target: '_blank', rel: 'noopener', onclick: () => setTimeout(() => zu && zu.click(), 300) }, 'PDF öffnen');
-    T.dialog({ titel: 'PDF ist fertig', knopf: 'Schließen', abbrechen: null,
-      inhalt: T.el('div', { class: 'felder' }, T.el('p', { text: 'Das PDF öffnet in einem eigenen Fenster. Dort drucken oder speichern und das Fenster wieder schließen.' }), T.el('p', {}, link)) });
-    zu = document.querySelector('dialog[open] .knoepfe button');
   },
 
   symbol(name) {

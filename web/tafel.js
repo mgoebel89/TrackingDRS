@@ -1136,15 +1136,14 @@ const Tafel = (() => {
     catch (e) { T.meldung(e.message, true); }
   }
 
-  // direkt im Tippen aufrufen (Safari), siehe T.pdfOeffnen
   function alsPdf(basis, p) {
     const url = basis + '/besprechung/' + p.id + '/pdf';
-    if (p.tafel_bild || !p.tafel) return T.pdfOeffnen(url);
+    if (p.tafel_bild || !p.tafel) return T.pdfOeffnen(url, 'Besprechungsprotokoll');
     return T.pdfOeffnen(async () => {   // Besprechungen von vor 0.10.6: Bild der Tafel einmal nachtragen
       const bild = (await eingefrorenesBild(basis + '/tafel/' + p.id, 'image/jpeg')).split(',')[1];
       p.tafel_bild = (await T.api('POST', basis + '/besprechung/' + p.id + '/tafelbild', { bild })).tafel_bild;
       return url;
-    });
+    }, 'Besprechungsprotokoll');
   }
 
   function downloadKnoepfe(basis, p, titel) {

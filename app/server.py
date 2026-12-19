@@ -101,14 +101,15 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- Hilfen ---
 
-    def _kopfzeilen(self, status, typ, laenge, extra=()):
+    def _kopfzeilen(self, status, typ, laenge, extra=(), rahmen=False):
         self.send_response(status)
         self.send_header("Content-Type", typ)
         self.send_header("Content-Length", str(laenge))
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
+        # rahmen: nur eigene PDFs zum Ansehen duerfen in einem Rahmen der eigenen Seite stehen (PDF-Ebene, 0.30.3)
+        self.send_header("X-Frame-Options", "SAMEORIGIN" if rahmen else "DENY")
         self.send_header("Referrer-Policy", "no-referrer")   # der Team-Link steht in der Adresse
-        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Content-Security-Policy", CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") if rahmen else CSP)
         if im_internet():
             # Einziger HSTS-Absender: 2 Jahre. Der Reverse-Proxy (NPM) darf keinen
             # zweiten Strict-Transport-Security-Header setzen (sonst Duplikat).
@@ -117,11 +118,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, wert)
         self.end_headers()
 
-    def antwort(self, status, inhalt, typ="application/json; charset=utf-8", extra=(), cache=False):
+    def antwort(self, status, inhalt, typ="application/json; charset=utf-8", extra=(), cache=False, rahmen=False):
         if not isinstance(inhalt, bytes):
             inhalt = json.dumps(inhalt, ensure_ascii=False).encode("utf-8")
         extra = list(extra) + ([] if cache else [("Cache-Control", "no-store")])
-        self._kopfzeilen(status, typ, len(inhalt), extra)
+        self._kopfzeilen(status, typ, len(inhalt), extra, rahmen)
         if self.command != "HEAD":
             self.wfile.write(inhalt)
 
@@ -917,12 +918,13 @@ def api_besprechung_aendern(h, con, daten, pid):
 # --- Nach der Besprechung: PDF (Tafel und Ergebnis) ---
 
 def _pdf_senden(h, inhalt, name):
-    """PDF ausliefern: mit ?ansehen=1 zeigt der Browser es im eigenen Fenster (0.30.1, zum Drucken und Schliessen),
-    sonst Download."""
+    """PDF ausliefern: mit ?ansehen=1 zeigt der Browser es an (PDF-Ebene der App, 0.30.3: im Rahmen der eigenen
+    Seite), sonst Download."""
     einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in name)
-    art = "inline" if _abfrage(h, "ansehen") == "1" else "attachment"
-    h.antwort(200, inhalt, "application/pdf", extra=[("Content-Disposition", "%s; filename=\"%s\"; filename*=UTF-8''%s"
-                                                     % (art, einfach, urllib.parse.quote(name)))])
+    ansehen = _abfrage(h, "ansehen") == "1"
+    h.antwort(200, inhalt, "application/pdf", rahmen=ansehen,
+              extra=[("Content-Disposition", "%s; filename=\"%s\"; filename*=UTF-8''%s"
+                      % ("inline" if ansehen else "attachment", einfach, urllib.parse.quote(name)))])
 
 
 def _pdf_antwort(h, con, pid, bid):

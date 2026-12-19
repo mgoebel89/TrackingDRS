@@ -374,12 +374,11 @@ function verlaufKarte(p) {
   const ort = el('div', { class: 'vw-liste' }, el('div', { class: 'leise', text: 'Lädt …' }));
   const pdfKnopf = el('button', { type: 'button', onclick: async () => {
     const alle = el('input', { type: 'checkbox' });
-    await T.dialog({ titel: 'Verlauf als PDF', knopf: 'PDF öffnen', inhalt: el('div', { class: 'felder' },
-      el('p', { text: 'Je Woche die Zusammenfassung, oben Projekt, Klasse, Team und Zeitraum. Das PDF öffnet in einem eigenen ' +
-        'Fenster: dort drucken oder speichern und das Fenster wieder schließen.' }),
+    const ok = await T.dialog({ titel: 'Verlauf als PDF', knopf: 'PDF öffnen', inhalt: el('div', { class: 'felder' },
+      el('p', { text: 'Je Woche die Zusammenfassung, oben Projekt, Klasse, Team und Zeitraum.' }),
       el('label', { class: 'haken' }, alle, 'mit allen Einzelereignissen (als Anhang hinten)')),
-      // direkt im Tippen auf "PDF öffnen" (Safari laesst das Fenster sonst nicht zu)
-      speichern: () => { T.pdfOeffnen('/api/projekte/' + p.id + '/verlauf.pdf' + (alle.checked ? '?alle=1' : '')); return true; } });
+      speichern: () => true });
+    if (ok) T.pdfOeffnen('/api/projekte/' + p.id + '/verlauf.pdf' + (alle.checked ? '?alle=1' : ''), 'Verlauf · ' + p.titel);
   } }, 'Verlauf (PDF)');
   (async () => {
     try {
