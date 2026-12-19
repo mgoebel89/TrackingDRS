@@ -32,7 +32,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (VERSION, anfragen, anhaenge, besprechung, bestellung, cockpit, db, dokumente, einstellungen, export, extras, hilfe, kalender, konten, lastenheft, notizen, pdf,
-               projekte, qr, sheet, tafel, teamzugang, termine, updates, vpn, wiederherstellung, zweifaktor)
+               projekte, qr, sheet, tafel, teamzugang, termine, updates, verlauf, vpn, wiederherstellung, zweifaktor)
 
 BASIS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(BASIS, "web")
@@ -1384,6 +1384,20 @@ def api_export_xlsx(h, con, daten, pid):
               extra=[("Content-Disposition", 'attachment; filename="%s"' % export.dateiname(titel, "xlsx"))])
 
 
+def api_verlauf_wochen(h, con, daten, pid):
+    _k, pid = _projekt(h, con, pid)
+    h.antwort(200, {"wochen": verlauf.wochen(con, pid)})
+
+
+def api_verlauf_pdf(h, con, daten, pid):
+    _k, pid = _projekt(h, con, pid)
+    inhalt = verlauf.pdf(con, pid, _abfrage(h, "alle") == "1")
+    name = verlauf.dateiname(con, pid)
+    einfach = "".join(c if c.isascii() and (c.isalnum() or c in " -_.") else "_" for c in name)
+    h.antwort(200, inhalt, "application/pdf", extra=[("Content-Disposition", "attachment; filename=\"%s\"; filename*=UTF-8''%s"
+                                                     % (einfach, urllib.parse.quote(name)))])
+
+
 def api_bericht(h, con, daten, pid):
     _k, pid = _projekt(h, con, pid)
     h.antwort(200, {"bericht": export.bericht(con, pid, _abfrage(h, "notizen") == "1")})
@@ -1676,6 +1690,8 @@ ROUTEN = [(m, re.compile(p), f) for m, p, f in [
     ("POST", r"/api/projekte/(\d+)/vorlage", api_vorlage_speichern),
     ("POST", r"/api/projekte/(\d+)/loeschen", api_loeschen),
     ("GET", r"/api/projekte/(\d+)/export\.xlsx", api_export_xlsx),
+    ("GET", r"/api/projekte/(\d+)/verlauf", api_verlauf_wochen),
+    ("GET", r"/api/projekte/(\d+)/verlauf\.pdf", api_verlauf_pdf),
     ("GET", r"/api/projekte/(\d+)/bericht", api_bericht),
     ("POST", r"/api/projekte/archivieren-schuljahr", api_archivieren_schuljahr),
     ("POST", r"/api/vorlagen/(eigen-\d+)/entfernen", api_vorlage_entfernen),

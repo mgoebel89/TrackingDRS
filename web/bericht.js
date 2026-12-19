@@ -109,7 +109,11 @@
       el('img', { src: basis + '/bild/' + f.name, alt: f.titel || 'Foto' }), el('figcaption', { text: (f.titel || 'Foto') + ' · ' + T.zeitText(f.erstellt) }))))) : null,
     mitNotizen && B.notizen && B.notizen.length ? abschnitt('Lehrernotizen', liste(B.notizen, n => [el('b', { text: (n.art === 'besprechung' ? 'Besprechung ' +
       T.kwText(n.woche) : T.zeitText(n.erstellt) + ' ' + n.wer.toUpperCase()) + ': ' }), n.text])) : null,
-    abschnitt('Verlauf', el('table', { class: 'b-tabelle b-verlauf' }, el('tbody', {}, p.verlauf.slice().reverse().map(e => el('tr', {},
-      el('td', { text: T.zeitText(e.zeit) }), el('td', { text: T.werText(e) }), el('td', { text: T.verlaufText(e) })))))));
+    // Verlauf je Woche zusammengefasst (0.30.0, aelteste zuerst); alle Einzelereignisse gibt es als "Verlauf (PDF)" im Projekt
+    abschnitt('Verlauf', el('table', { class: 'b-tabelle b-verlauf' }, el('tbody', {}, B.verlauf_wochen.slice().reverse().map(w =>
+      w.bereiche.length ? w.bereiche.map((b, i) => el('tr', {},
+        i === 0 ? el('td', { rowspan: String(w.bereiche.length), text: w.kw + ' · ' + T.datum(w.von).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) }) : null,
+        el('td', { text: b.name }), el('td', { text: b.text })))
+        : el('tr', { class: 'leise' }, el('td', { text: w.kw }), el('td', { colspan: '2', text: w.ferien || 'keine Einträge' })))))));
   for (const x of protokolle) if (x.rahmen) Tafel.einbetten(x.rahmen, x.daten, basis);
 })();

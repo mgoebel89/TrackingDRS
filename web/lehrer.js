@@ -298,7 +298,7 @@ async function projektZeigen(id, reiter, unter) {
   } else if (wahl === 'bestellung') {
     await Anfragen.projektBestellung(p.id, ort);
   } else if (wahl === 'projekt') {
-    T.setzen(ort, projektVerwaltung(p), Extras.lehrerKarten(p.id, p.archiviert));
+    T.setzen(ort, projektVerwaltung(p), Extras.lehrerKarten(p.id, p.archiviert), verlaufKarte(p));
   } else {
     projektUebersicht(p, ort, warnungenZeigen, warnungenLaden);
   }
@@ -364,13 +364,45 @@ function projektVerwaltung(p) {
       p.archiviert ? el('button', { type: 'button', class: 'warnen', onclick: () => endgueltigLoeschen(p) }, 'Endgültig löschen') : null),
     p.archiviert ? el('p', { class: 'leise', text: 'Archivierte Projekte sind über den Team-Link nicht erreichbar.' }) : null);
 
-  const verlauf = el('section', { class: 'karte' },
-    el('h2', { class: 'dreieck', text: 'Verlauf' }),
-    el('div', { class: 'verlauf' }, p.verlauf.map(e => el('div', {},
-      el('span', { class: 'zeit', text: T.zeitText(e.zeit) }),
-      el('span', {}, el('b', { text: T.werText(e) }), ' ', T.verlaufText(e))))));
+  return [verwaltung, p.archiviert ? null : teamlink, mitglieder, Oberpunkte.karte({ basis: '/api/projekte/' + p.id + '/phasen', lehrkraft: true, vorlageSpeichern: () => vorlageSpeichern(p) })];
+}
 
-  return [verwaltung, p.archiviert ? null : teamlink, mitglieder, Oberpunkte.karte({ basis: '/api/projekte/' + p.id + '/phasen', lehrkraft: true, vorlageSpeichern: () => vorlageSpeichern(p) }), verlauf];
+// Verlauf je Woche zusammengefasst (0.30.0), ganz unten im Reiter "Projekt & Team": neueste Woche aufgeklappt, je Bereich
+// eine Zeile, darunter auf Wunsch die Einzelereignisse; "Verlauf (PDF)" mit oder ohne alle Einzelereignisse
+function verlaufKarte(p) {
+  const ort = el('div', { class: 'vw-liste' }, el('div', { class: 'leise', text: 'Lädt …' }));
+  const pdfKnopf = el('button', { type: 'button', onclick: async () => {
+    const alle = el('input', { type: 'checkbox' });
+    const ok = await T.dialog({ titel: 'Verlauf als PDF', knopf: 'Herunterladen', inhalt: el('div', { class: 'felder' },
+      el('p', { text: 'Je Woche die Zusammenfassung, oben Projekt, Klasse, Team und Zeitraum.' }),
+      el('label', { class: 'haken' }, alle, 'mit allen Einzelereignissen (als Anhang hinten)')), speichern: () => true });
+    if (ok) location.href = '/api/projekte/' + p.id + '/verlauf.pdf' + (alle.checked ? '?alle=1' : '');
+  } }, 'Verlauf (PDF)');
+  (async () => {
+    try {
+      const W = (await T.api('GET', '/api/projekte/' + p.id + '/verlauf')).wochen;
+      let erste = true;
+      T.setzen(ort, W.length ? W.map(w => {
+        const datum = T.datum(w.von).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + '–' +
+          T.datum(w.bis).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        if (!w.anzahl) return el('div', { class: 'vw-leer' }, el('b', { text: w.kw }), ' · ' + datum + ' · ' + (w.ferien || 'keine Einträge'));
+        const offen = erste;
+        erste = false;
+        const einzeln = el('details', { class: 'vw-einzeln' }, el('summary', { text: 'Einzelereignisse (' + w.anzahl + ')' }),
+          el('div', { class: 'verlauf' }, w.ereignisse.map(e => el('div', {},
+            el('span', { class: 'zeit', text: e.zeit_text }), el('span', {}, el('b', { text: e.wer }), ' ', e.text)))));
+        return el('details', { class: 'vw-woche', open: offen },
+          el('summary', {}, el('b', { text: w.kw }), el('span', { class: 'leise', text: ' · ' + datum }),
+            el('span', { class: 'rechts leise klein-text', text: w.anzahl === 1 ? '1 Ereignis' : w.anzahl + ' Ereignisse' })),
+          el('div', { class: 'vw-bereiche' }, w.bereiche.map(b => [el('span', { class: 'vw-name', text: b.name }), el('span', { text: b.text })])),
+          einzeln);
+      }) : el('div', { class: 'leer', text: 'Noch nichts passiert.' }));
+    } catch (e) { T.setzen(ort, el('div', { class: 'leer', text: e.message })); }
+  })();
+  return el('section', { class: 'karte stapel-eng', id: 'verlauf' },
+    el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Verlauf' }), el('span', { class: 'rechts' }, pdfKnopf)),
+    el('p', { class: 'leise klein-text', text: 'Je Woche zusammengefasst, die neueste oben. Ein Tipp auf eine Woche klappt sie auf oder zu.' }),
+    ort);
 }
 
 async function vorlageSpeichern(p) {

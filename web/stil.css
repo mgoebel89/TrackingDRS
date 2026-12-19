@@ -1166,3 +1166,17 @@ table.r-tab:focus-visible td.w.sel { box-shadow: inset 0 0 0 3px var(--blau); }
 .anhang-link:hover { background: var(--blau-hell); }
 .anhang-link .anhang-art { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--blau); color: #fff; font-size: .75em; font-weight: 600; }
 .anhang-link .anhang-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* Verlauf je Woche (0.30.0) */
+.vw-liste { display: grid; gap: 6px; }
+.vw-woche { border: 1px solid var(--linie, #dde3ea); border-radius: 8px; padding: 6px 10px; background: #fff; }
+.vw-woche > summary { cursor: pointer; display: flex; align-items: baseline; gap: 4px; padding: 2px 0; }
+.vw-woche > summary .rechts { margin-left: auto; }
+.vw-woche[open] > summary { margin-bottom: 6px; }
+.vw-bereiche { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: .92em; }
+.vw-name { font-weight: 600; color: var(--blau); }
+.vw-einzeln { margin-top: 8px; font-size: .9em; }
+.vw-einzeln > summary { cursor: pointer; color: var(--blau); }
+.vw-einzeln .verlauf { margin-top: 6px; }
+.vw-leer { padding: 2px 10px; font-size: .88em; color: var(--leise); }
+@media (max-width: 600px) { .vw-bereiche { grid-template-columns: 1fr; gap: 0 0; } .vw-name { margin-top: 4px; } }

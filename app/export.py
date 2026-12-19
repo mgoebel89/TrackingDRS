@@ -11,7 +11,7 @@ import re
 import zipfile
 from xml.sax.saxutils import escape
 
-from . import anfragen, besprechung, bestellung, extras, lastenheft, projekte, sheet, tafel
+from . import anfragen, besprechung, bestellung, extras, lastenheft, projekte, sheet, tafel, verlauf
 
 # Stile (Index in cellXfs von styles.xml)
 NORMAL, FETT, PLAN, GRUEN, GELB, ROT, PHASE, KOPF, MEILENSTEIN, FREI, TITEL, UMBRUCH = range(12)
@@ -206,4 +206,5 @@ def bericht(con, pid, mit_notizen=False):
         "anfragen": anfragen.liste(con, pid), "bestellung": bestellung.team_sicht(con, pid)["eingereicht"],
         "fotos": extras.fotos(con, pid), "lastenheft": lastenheft.aktuell(con, pid),
         "notizen": extras.notizen(con, pid) if mit_notizen else None,
+        "verlauf_wochen": verlauf.wochen(con, pid),   # 0.30.0: Verlauf je Woche zusammengefasst
     }
