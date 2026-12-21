@@ -573,6 +573,11 @@ a.anfr-plakette:hover { box-shadow: 0 0 0 2px rgba(0,99,156,.25); }
 .pi.problem { background: #ffe0ec; } .pi.problem.amp-y { background: #ffefcc; }
 .pi.frage { background: #dbeefa; } .pi.thema { background: #e6e9fb; } .pi.idee { background: #e7f4c8; }
 .pi.aenderung { background: #eef0f3; } .pi.absprache { background: #d6f0cf; } .pi.meilenstein { background: #fff; box-shadow: inset 0 0 0 2px var(--blau), 0 2px 6px rgba(16,24,40,.18); }
+/* Frage, Thema oder Idee der Lehrkraft (0.31.0): blauer Streifen links und Kuerzel hinter der Art */
+.pi.von-lk { box-shadow: inset 5px 0 0 var(--blau), 0 2px 6px rgba(16,24,40,.18); }
+.pi-lk { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--blau); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .04em; }
+.chip.lk-marke { background: var(--blau); border-color: var(--blau); color: #fff; font-weight: 700; }
+.ez.von-lk { box-shadow: inset 3px 0 0 var(--blau); padding-left: 8px; border-radius: 2px; }
 .pi.erl { opacity: .6; } .pi.erl .pi-text { text-decoration: line-through; }
 .pi.erl .pi-text .md-z, .pi.erl .pi-text li { text-decoration: line-through; }
 .pi-menue { position: absolute; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; max-width: 470px; background: var(--karte); padding: 6px; border-radius: 10px; box-shadow: var(--schatten-3); }

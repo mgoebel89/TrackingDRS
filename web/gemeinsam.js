@@ -377,6 +377,15 @@ const T = {
     return T.el('div', { class: 'pi-antw' + (klasse ? ' ' + klasse : '') }, liste.map(a => T.el('div', { class: 'antw', title: T.zeitText(a.zeit) },
       T.el('b', { class: 'antw-wer', text: a.wer + ':' }), T.md(a.text, 'antw-text'))));
   },
+  // Frage, Thema oder Idee, die eine Lehrkraft eingebracht hat (0.31.0): auf der Tafel, beim Team und in der Lehreransicht
+  // erkennbar mit "von GOB". Auftraege, Absprachen und Meilensteine kommen ohnehin von der Lehrkraft.
+  vonLehrkraft(e) {
+    return !!e && e.wer_art === 'lehrkraft' && !!e.wer && ['frage', 'thema', 'idee'].includes(e.art);
+  },
+  lkMarke(e) {
+    return T.vonLehrkraft(e) ? T.el('span', { class: 'chip lk-marke', title: 'von der Lehrkraft ' + e.wer.toUpperCase(),
+      text: 'von ' + e.wer.toUpperCase() }) : null;
+  },
   // Plakette zum Vorgang aus einem Post-it: Stand der Anfrage, antippbar (ziel: Adresse des Vorgangs)
   anfragePlakette(a, ziel) {
     if (!a) return null;

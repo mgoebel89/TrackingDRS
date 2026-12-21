@@ -79,15 +79,17 @@ const Tafel = (() => {
     if (z.art === 'meilenstein') return z.frist ? T.kwText(z.frist) : '';
     if (z.erledigt) return '✓ geklärt';
     if (z.wer_art === 'team') return 'Team · ' + T.zeitText(z.erstellt).split(' ').pop();
+    if (T.vonLehrkraft(z)) return 'Lehrkraft ' + z.wer.toUpperCase() + (z.erstellt ? ' · ' + T.zeitText(z.erstellt).split(' ').pop() : '');
     return '';
   }
 
   // haken(z, nr, an): Kaestchen einer Abhakliste antippbar (interaktive Tafel), sonst nur Anzeige. ziel(a): Adresse des
   // Vorgangs zur Plakette (interaktive Tafel), sonst nur Anzeige
   function zettelElement(z, pos, bildBasis, haken, ziel) {
-    return el('div', { class: 'pi ' + z.art + (z.ampel ? ' amp-' + z.ampel : '') + (z.erledigt ? ' erl' : '') + (z.ueberfaellig ? ' ueber' : ''),
+    return el('div', { class: 'pi ' + z.art + (z.ampel ? ' amp-' + z.ampel : '') + (z.erledigt ? ' erl' : '') + (z.ueberfaellig ? ' ueber' : '') + (T.vonLehrkraft(z) ? ' von-lk' : ''),
       'data-key': z.key, style: 'left:' + pos[0] + 'px;top:' + pos[1] + 'px;width:' + breite(z) + 'px' },
-      el('div', { class: 'pi-art' }, el('span', { text: ART[z.art] || z.art }), T.anfragePlakette(z.anfrage, z.anfrage && ziel ? ziel(z.anfrage) : null)),
+      el('div', { class: 'pi-art' }, el('span', {}, ART[z.art] || z.art,
+        T.vonLehrkraft(z) ? el('span', { class: 'pi-lk', title: 'von der Lehrkraft', text: z.wer.toUpperCase() }) : null), T.anfragePlakette(z.anfrage, z.anfrage && ziel ? ziel(z.anfrage) : null)),
       z.bild ? el('img', { class: 'pi-bild', src: bildBasis + '/bild/' + z.bild, alt: T.mdKlar(z.text), draggable: 'false' }) : null,
       T.md(z.text, 'pi-text', haken && z.key.startsWith('e') ? (nr, an) => haken(z, nr, an) : null),
       el('span', { class: 'pi-mehr', hidden: true, text: '… mehr' }),
@@ -269,7 +271,16 @@ const Tafel = (() => {
       ctx.restore();
       if (z.art === 'meilenstein') { ctx.strokeStyle = '#00639C'; ctx.lineWidth = 2; ctx.strokeRect(p[0] + 1, p[1] + 1, w - 2, h - 2); }
       ctx.fillStyle = 'rgba(29,36,51,.6)'; ctx.font = '700 11px Barlow, "Segoe UI", sans-serif';
-      ctx.fillText((ART[z.art] || z.art).toUpperCase(), p[0] + 9, p[1] + 17);
+      const artText = (ART[z.art] || z.art).toUpperCase();
+      ctx.fillText(artText, p[0] + 9, p[1] + 17);
+      if (T.vonLehrkraft(z)) {   // Post-it der Lehrkraft (0.31.0): blauer Streifen links und Kuerzel hinter der Art
+        ctx.fillStyle = '#00639C'; ctx.fillRect(p[0], p[1], 5, h);
+        const lk = z.wer.toUpperCase(), lx = p[0] + 9 + ctx.measureText(artText).width + 7;
+        ctx.font = '800 10px Barlow, "Segoe UI", sans-serif';
+        const lb = ctx.measureText(lk).width + 10;
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx, p[1] + 6, lb, 15, 7) : ctx.rect(lx, p[1] + 6, lb, 15); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.fillText(lk, lx + 5, p[1] + 17);
+      }
       mdMalen(ctx, z.text, p[0] + 9, p[1] + 36, w - 18, 6, ZH);
       antwortenMalen(ctx, z, p[0] + 9, p[1] + h, w - 18);
       if (z.anfrage) {   // Plakette rechts oben

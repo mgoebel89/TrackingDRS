@@ -115,12 +115,20 @@ const Besprechung = (() => {
           z.verlauf.map(v => el('span', { class: 'punkt ' + (v.ampel || 'ohne'), title: T.kwText(v.woche) + ': ' + (AMPEL[v.ampel] || 'keine Ampel') })))) : null),
       abschnitt('Stand des Teams', z.vorbereitung ? [T.md(z.vorbereitung),
         el('div', { class: 'leise klein-text', text: 'eingetragen ' + T.zeitText(z.vorbereitet) })] : null, 'Das Team hat nichts vorbereitet.'),
-      abschnitt('Fragen und Themen des Teams', (z.fragen || []).map(e => el(abhaken ? 'label' : 'div', { class: 'ez' },
-        abhaken ? el('input', { type: 'checkbox', onchange: ev => abhaken(e, ev.target.checked) }) : el('span', { class: 'ez-m', text: '?' }),
-        el('span', { class: 'chip', text: ARTEN[e.art] }), textMit(e, mehr.haken ? (nr, an) => mehr.haken(e, nr, an) : null, mehr),
-        el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }),
-        postitKnoepfe(e, mehr, mehr.bearbeiten ? stiftKnopf(() => mehr.bearbeiten(e)) : null))),
-        'Keine offenen Fragen.'),
+      // mehr.neu(art): Lehrkraft bringt vorab selbst eine Frage, ein Thema oder eine Idee ein (0.31.0); mehr.verwerfen: eigene zurueckziehen
+      el('div', { class: 'zf' },
+        el('div', { class: 'zeile' }, el('div', { class: 'etikett', text: 'Fragen, Themen und Ideen' }),
+          mehr.neu ? el('span', { class: 'rechts' }, [['frage', '+ Frage'], ['thema', '+ Thema'], ['idee', '+ Idee']].map(([art, text]) =>
+            el('button', { type: 'button', class: 'leicht', title: ARTEN[art] + ' für die Besprechung vorbereiten (erscheint an der Tafel mit deinem Kürzel)',
+              onclick: () => mehr.neu(art) }, text))) : null),
+        (z.fragen || []).length ? z.fragen.map(e => el(abhaken ? 'label' : 'div', { class: 'ez' + (T.vonLehrkraft(e) ? ' von-lk' : '') },
+          abhaken ? el('input', { type: 'checkbox', onchange: ev => abhaken(e, ev.target.checked) }) : el('span', { class: 'ez-m', text: '?' }),
+          el('span', { class: 'chip', text: ARTEN[e.art] }), textMit(e, mehr.haken ? (nr, an) => mehr.haken(e, nr, an) : null, mehr),
+          T.vonLehrkraft(e) ? T.lkMarke(e) : el('span', { class: 'leise klein-text', text: (e.wer_art === 'team' ? 'Team' : e.wer.toUpperCase()) + ' · ' + T.zeitText(e.erstellt) }),
+          postitKnoepfe(e, mehr, mehr.bearbeiten ? stiftKnopf(() => mehr.bearbeiten(e)) : null,
+            mehr.verwerfen && e.wer_art === 'lehrkraft' ? el('button', { type: 'button', class: 'leicht', title: 'zurückziehen', 'aria-label': 'zurückziehen',
+              onclick: ev => { ev.preventDefault(); mehr.verwerfen(e); } }, '✕') : null)))
+          : el('div', { class: 'leise klein-text', text: 'Keine offenen Fragen.' })),
       abschnitt('Probleme', (z.probleme || []).map(p => el('div', { class: 'ez' },
         el('span', { class: 'punkt ' + p.ampel }), el('span', { class: 'ez-text' }, el('b', { text: p.aufgabe }), ': ' + p.problem,
           el('div', { class: 'leise klein-text', text: '→ ' + p.massnahme + (p.verantwortlich ? ' (' + p.verantwortlich + ')' : '') + ' · seit ' + T.kwText(p.seit) +
@@ -154,7 +162,7 @@ const Besprechung = (() => {
           teil('Meilensteine', nach('meilenstein'), e => el('div', { class: 'ez' }, el('span', { class: 'ez-m ms', text: '◆' }),
             T.md(e.text, 'ez-text'), e.frist ? el('span', { class: 'leise klein-text', text: T.kwText(e.frist) }) : null)),
           teil('Geklärt', p.geklaert || [], e => el('div', { class: 'ez' }, el('span', { class: 'ez-m', text: '✓' }),
-            el('span', { class: 'chip', text: ARTEN[e.art] }), T.md(e.text, 'ez-text'))),
+            el('span', { class: 'chip', text: ARTEN[e.art] }), T.lkMarke(e), T.md(e.text, 'ez-text'))),
           p.vorbereitung ? el('div', {}, el('div', { class: 'etikett', text: 'Stand des Teams' }), T.md(p.vorbereitung)) : null,
           lehrkraft && p.notizen ? el('div', { class: 'notiz-alt' }, el('div', { class: 'etikett', text: 'Lehrernotizen (nur Lehrkräfte)' }),
             el('p', { class: 'vortext', text: p.notizen })) : null,
@@ -220,6 +228,8 @@ const Besprechung = (() => {
       antworten: z => antwortDialog(z, B.ich, d => senden(d, d.text.trim() ? 'Antwort steht am Post-it.' : 'Antwort zurückgenommen.')),
       anfrage: z => anfrageDialog(z, true, d => senden(d, 'Anfrage an das Team gesendet.')),
       ziel: a => '#projekt/' + pid + '/anfragen/' + a.id,
+      neu: art => eintragDialog(art),
+      verwerfen: e => senden({ aktion: 'verwerfen', eintrag_id: e.id }, 'Zurückgezogen.'),
     };
 
     function ergebnis() {
@@ -242,14 +252,22 @@ const Besprechung = (() => {
 
     async function eintragDialog(art) {
       const naechste = new Date(); naechste.setDate(naechste.getDate() + 7);
+      // Frage, Thema, Idee (0.31.0): vorab fuer die Besprechung, an der Tafel mit dem Kuerzel der Lehrkraft
+      const VORAB = {
+        frage: ['Frage an das Team', 'Was möchtest du vom Team wissen?', 'z. B. Welche Spannung braucht euer Motor?'],
+        thema: ['Thema für die Besprechung', 'Worüber wollt ihr sprechen?', 'z. B. Sicherheitskonzept der Anlage'],
+        idee: ['Idee für die Tafel', 'Welche Idee bringst du ein?', 'z. B. Lichtschranke statt Endschalter?'],
+      };
+      const vorab = VORAB[art];
       const f = {
-        text: T.mdText({ required: true, maxlength: '500', placeholder: art === 'auftrag' ? 'z. B. 2 Lüfter vergleichen' : 'z. B. 24 V ist freigegeben' }),
+        text: T.mdText({ required: true, maxlength: '500', placeholder: vorab ? vorab[2] : art === 'auftrag' ? 'z. B. 2 Lüfter vergleichen' : 'z. B. 24 V ist freigegeben' }),
         frist: el('input', { type: 'date', required: true, value: T.isoDatum(naechste) }),
         wer: el('select', {}, el('option', { value: '', text: 'ganzes Team' }), B.mitglieder.map(m => el('option', { value: String(m.id), text: m.name }))),
       };
       await T.dialog({
-        titel: art === 'auftrag' ? 'Auftrag' : 'Absprache', knopf: 'Festhalten',
-        inhalt: el('div', { class: 'felder' }, T.feld(art === 'auftrag' ? 'Was ist zu tun?' : 'Was wurde abgesprochen?', f.text),
+        titel: vorab ? vorab[0] : art === 'auftrag' ? 'Auftrag' : 'Absprache', knopf: vorab ? 'Für die Besprechung notieren' : 'Festhalten',
+        inhalt: el('div', { class: 'felder' }, T.feld(vorab ? vorab[1] : art === 'auftrag' ? 'Was ist zu tun?' : 'Was wurde abgesprochen?', f.text,
+          vorab ? 'Das Team sieht es gleich unter „Besprechung“, an der Tafel steht es mit deinem Kürzel (' + (B.ich || 'Lehrkraft') + ').' : undefined),
           art === 'auftrag' ? el('div', { class: 'felder zwei' }, T.feld('Frist', f.frist), T.feld('Verantwortlich', f.wer)) : null),
         speichern: async () => {
           const r = await T.api('POST', basis + '/besprechung', { aktion: 'eintrag_neu', woche: B.woche, art, text: f.text.value,
@@ -564,7 +582,7 @@ const Besprechung = (() => {
               '. Was ihr hier eintragt, kommt in die nächste Besprechung.' }) : null),
           el('div', { class: 'b-marken' },
             el('span', { class: B.vorbereitung ? 'ok' : '', text: 'Stand eingetragen' }),
-            el('span', { class: themen.length ? 'ok' : '', text: 'Themen notiert' })),
+            el('span', { class: themen.some(e => e.wer_art === 'team') ? 'ok' : '', text: 'Themen notiert' })),
           tafelStatus),
         el('div', { class: 'b-kacheln' },
           kachel('stand', 'stift', 'Stand eintragen', 'Was habt ihr geschafft, was hakt?', 'blau'),
@@ -581,14 +599,15 @@ const Besprechung = (() => {
             : el('div', { class: 'leise klein-text', text: 'Noch nicht eingetragen.' })),
         el('section', { class: 'karte stapel-eng' },
           el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Für die Besprechung' }), themen.length ? el('span', { class: 'chip', text: String(themen.length) }) : null),
-          themen.length ? themen.map(e => el('div', { class: 'ez' }, el('span', { class: 'chip', text: ARTEN[e.art] }), textMit(e, haken(e), mehr),
+          themen.length ? themen.map(e => el('div', { class: 'ez' + (T.vonLehrkraft(e) ? ' von-lk' : '') }, el('span', { class: 'chip', text: ARTEN[e.art] }),
+            T.lkMarke(e), textMit(e, haken(e), mehr),
             postitKnoepfe(e, mehr, stift(e), weg(e))))
             : el('div', { class: 'leise klein-text', text: 'Noch nichts notiert.' })),
         el('section', { class: 'karte stapel-eng' },
           el('h2', { class: 'dreieck', text: 'An die Tafel geschickt' }),
-          tafel.length ? tafel.map(e => el('div', { class: 'ez' },
+          tafel.length ? tafel.map(e => el('div', { class: 'ez' + (T.vonLehrkraft(e) ? ' von-lk' : '') },
             e.bild ? el('img', { class: 'ez-bild', src: basis + '/bild/' + e.bild, alt: 'Foto', loading: 'lazy' }) : el('span', { class: 'chip', text: 'Idee' }),
-            textMit(Object.assign({}, e, { text: e.bild && e.text === 'Foto' ? 'Foto' : e.text }), haken(e), mehr), postitKnoepfe(e, mehr, stift(e), weg(e))))
+            T.lkMarke(e), textMit(Object.assign({}, e, { text: e.bild && e.text === 'Foto' ? 'Foto' : e.text }), haken(e), mehr), postitKnoepfe(e, mehr, stift(e), weg(e))))
             : el('div', { class: 'leise klein-text', text: 'Noch nichts. Post-its und Fotos landen in der nächsten Besprechung bei den Ideen.' })),
         el('section', { class: 'karte stapel-eng' },
           el('div', { class: 'zeile' }, el('h2', { class: 'dreieck', text: 'Aufträge' }), offenAuftraege ? el('span', { class: 'chip', text: offenAuftraege + ' offen' }) : null),

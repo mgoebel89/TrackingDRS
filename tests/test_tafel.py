@@ -66,6 +66,27 @@ class Tafel(unittest.TestCase):
         self.assertNotIn("aenderung", [x["art"] for x in z])   # Sheet-Aenderungen gehoeren nicht an die Tafel (0.22.1)
         self.assertTrue([x for x in z if x["text"] == "Datenblatt suchen"][0]["ueberfaellig"])
 
+    def test_lehrkraft_bereitet_fragen_themen_ideen_vor(self):
+        # 0.31.0: die Lehrkraft bringt vorab Fragen, Themen und Ideen ein; an der Tafel und beim Team mit ihrem Kuerzel
+        lk = lambda **d: besprechung.aendern(self.con, self.pid, "lehrkraft", "gob", dict(d, woche=self.woche))
+        self.zeit = "2026-10-30T15:00:00"   # vor dem Besprechungstag
+        lk(aktion="eintrag_neu", art="frage", text="Welche Spannung?")
+        lk(aktion="eintrag_neu", art="thema", text="Sicherheitskonzept")
+        idee = lk(aktion="eintrag_neu", art="idee", text="Lichtschranke?")["eintrag_id"]
+        z = {x["text"]: x for x in self.zettel().values()}
+        for text, zone in (("Welche Spannung?", "seit"), ("Sicherheitskonzept", "seit"), ("Lichtschranke?", "ideen")):
+            self.assertEqual(z[text]["zone"], zone)
+            self.assertEqual((z[text]["wer_art"], z[text]["wer"]), ("lehrkraft", "gob"))
+        team = {e["text"]: e for e in besprechung.lesen(self.con, self.pid)["eintraege"]}
+        self.assertEqual(team["Welche Spannung?"]["wer"], "gob")
+        self.assertFalse(team["Welche Spannung?"]["aenderbar"])   # das Team aendert Post-its der Lehrkraft nicht
+        fragen = besprechung.lesen(self.con, self.pid, lehrkraft=True)["zusammenfassung"]["fragen"]
+        self.assertEqual({e["text"] for e in fragen}, {"Welche Spannung?", "Sicherheitskonzept", "Lichtschranke?"})
+        with self.assertRaises(projekte.ProjektFehler):   # zurueckziehen darf das Team sie nicht
+            self.team(aktion="verwerfen", eintrag_id=idee)
+        lk(aktion="verwerfen", eintrag_id=idee)
+        self.assertNotIn("Lichtschranke?", {x["text"] for x in self.zettel().values()})
+
     def test_seit_zone_ohne_sheet_aenderungen_und_alte_erledigte(self):
         # 0.22.1: Aenderungen am Sheet kommen nicht an die Tafel; zwischen den Besprechungen erledigte Fragen auch nicht,
         # an der Tafel geklaerte bleiben durchgestrichen stehen

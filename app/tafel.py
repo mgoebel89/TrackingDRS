@@ -140,7 +140,7 @@ def postits(con, pid, woche):
         live = e["besprechung_id"] == bid and (e["art"] == "idee" or (termin and e["erstellt"][:10] == termin["datum"]))
         zone = "ideen" if live else "seit"
         liste.append(_zettel("e%d" % e["id"], e["art"], zone, e["text"], eintrag_id=e["id"], wer_art=e["wer_art"],
-                             erstellt=e["erstellt"], bild=e.get("bild")))
+                             wer=e["wer"], erstellt=e["erstellt"], bild=e.get("bild")))
     # an der Tafel geklaerte Fragen bleiben durchgestrichen stehen (und lassen sich wieder oeffnen); was schon zwischen den
     # Besprechungen erledigt wurde, kommt nicht mehr an die Tafel (0.22.1). Aenderungen am Sheet stehen nicht mehr hier.
     tage = {besprechung._heute().isoformat()} | ({termin["datum"]} if termin else set())
@@ -148,7 +148,7 @@ def postits(con, pid, woche):
                          "AND erledigt > ? ORDER BY id", (pid, zus["seit"])):
         if e["erledigt"][:10] in tage:
             liste.append(_zettel("e%d" % e["id"], e["art"], "seit", e["text"], eintrag_id=e["id"], erledigt=e["erledigt"],
-                                 bild=e["bild"]))
+                                 bild=e["bild"], wer_art=e["wer_art"], wer=e["wer"]))
     if bid:
         kuerzel = besprechung._kuerzel(con, pid)
         for e in con.execute("SELECT * FROM eintrag WHERE besprechung_id = ? AND art IN ('absprache', 'auftrag', 'meilenstein') "
